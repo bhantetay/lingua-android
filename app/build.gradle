@@ -32,3 +32,10 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'org.jsoup:jsoup:1.18.3'
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+    implementation 'com.google.re2j:re2j:1.8'
+}

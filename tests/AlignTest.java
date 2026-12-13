@@ -1,0 +1,3 @@
+package org.lingua.reader;
+import java.util.*;
+public class AlignTest {public static void main(String[] args){Random r=new Random(42);int count=0;for(int n=1;n<=40;n++)for(int m=1;m<=40;m++){List<String>a=new ArrayList<>(),b=new ArrayList<>();for(int i=0;i<n;i++)a.add("a"+i+"x".repeat(r.nextInt(20)));for(int i=0;i<m;i++)b.add("b"+i+"y".repeat(r.nextInt(30)));List<ParallelAlign.Pair> p=ParallelAlign.align(a,b);List<String>x=new ArrayList<>(),y=new ArrayList<>();for(var z:p){x.add(z.original);y.add(z.translation);}if(!String.join("\n",x).equals(String.join("\n",a))||!String.join("\n",y).equals(String.join("\n",b)))throw new AssertionError(n+" "+m);count++;}System.out.println("Alignment coverage: "+count+" cases, all original and translated sections retained in order");}}

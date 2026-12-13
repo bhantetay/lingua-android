@@ -1,0 +1,19 @@
+package org.lingua.reader;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+final class OnlineBooks {
+    static final String RELEASE="https://github.com/bhantetay/lingua-android/releases/latest";
+    static byte[] get(String url,String token,String accept,int limit)throws Exception {
+        URL u=new URL(url);if(!"https".equals(u.getProtocol()))throw new IOException("Only HTTPS downloads allowed");
+        for(int i=0;i<5;i++){HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(40000);c.setRequestProperty("User-Agent","Lingua-Android");c.setRequestProperty("Accept",accept);if(!token.isEmpty()&&u.getHost().equals("api.github.com"))c.setRequestProperty("Authorization","Bearer "+token);
+            try{int s=c.getResponseCode();if(s>=300&&s<400){String next=c.getHeaderField("Location");if(next==null)throw new IOException("Invalid redirect");u=new URL(u,next);if(!"https".equals(u.getProtocol()))throw new IOException("Insecure redirect blocked");continue;}if(s!=200)throw new IOException("Server returned HTTP "+s);try(InputStream in=c.getInputStream()){return BookFormats.bytes(in,limit);}}finally{c.disconnect();}}
+        throw new IOException("Too many redirects");
+    }
+    static JSONObject json(String url,String token)throws Exception{return new JSONObject(new String(get(url,token,"application/json",4_000_000),StandardCharsets.UTF_8));}
+    static JSONObject catalogue(String lang,String query)throws Exception {String u="https://gutendex.com/books/?copyright=false";if(!lang.isEmpty())u+="&languages="+URLEncoder.encode(lang,"UTF-8");if(!query.isEmpty())u+="&search="+URLEncoder.encode(query,"UTF-8");return json(u,"");}
+    static JSONObject release(String token)throws Exception {return json("https://api.github.com/repos/bhantetay/lingua-android/releases/latest",token);}
+    static String epubUrl(JSONObject book){JSONObject f=book.optJSONObject("formats");if(f==null)return "";String u=f.optString("application/epub+zip");if(u.isEmpty()){Iterator<String> keys=f.keys();while(keys.hasNext()){String k=keys.next();if(k.startsWith("application/epub+zip")){u=f.optString(k);break;}}}return u.replaceFirst("^http://www\\.gutenberg\\.org/","https://www.gutenberg.org/");}
+}
