@@ -1,3 +1,43 @@
+# Lingua — Editorial design system 2.0
+
+**Current authoritative design contract.** This section supersedes conflicting sizes, colors, and geometry in the historical implementation notes below.
+
+## Visual identity
+
+Lingua is an editorial reading instrument, not a dashboard or collection of tiles. Use typography, alignment, thin rules and whitespace to communicate hierarchy. No pill buttons, tinted navigation plates, nested rounded cards, or decorative shadows. Reserve a filled action for a genuinely primary commitment. No Apple artwork, assets or proprietary fonts.
+
+| Token | Standard |
+|---|---|
+| Canvas light / dark | #F9F8F5 / #15171A |
+| Surface light / dark | #FDFCF9 / #1D2024 |
+| Ink light / dark | #222326 / #EAE9E6 |
+| Secondary light / dark | #656971 / #A6ABB3 |
+| Accent light / dark | #345989 / #A4C4EF |
+| Screen title | 24sp regular |
+| Section | 16sp medium |
+| UI body | 14sp regular |
+| Secondary / caption | 13 / 11sp |
+| Thai reading / translation defaults | 20 / 14sp; user's saved settings win |
+| Word headword | 20sp regular |
+| Margin / control radius / sheet radius | 20 / 6 / 16dp |
+| Touch target | 48dp for buttons and rows; compact drag grip is a dedicated gesture area |
+
+Use native sans-serif with Thai fallback; serif reserved for Latin book display titles and typographic cover treatments. No artificial letter spacing for Thai. Respect Android text scaling. Body and controls should wrap rather than clip at larger font sizes. Use underlined text tabs rather than filled pills. Avoid chevrons on immediate commands; reserve them for rows opening another level. Light and dark themes share geometry. Existing reader theme/typography overrides are intentionally retained.
+
+## Interaction principles
+
+Maintain a continuous relationship with the reading material. The reader and lookup inspector remain mounted together. Default to compact dictionary senses, with part of speech inline and optional detail expansion. Keep source attribution, explicit tones and pronunciation uncertainty visible. Select meanings inline without a modal confirmation. Secondary choices use custom sheets; destructive confirmations and OS permission/file-picker flows may still use system UI. Respect reduced motion. No settings without a consumer. Do not certify visual quality until actual phone screenshots, gestures and enlarged-text behavior are reviewed.
+
+## This update
+
+Shared tokens, flat group layout, smaller type scale, thin icons, underline navigation, restrained primary/secondary actions, custom language selection sheet, simplified menu rows, compact inspector typography, and neutral default reader palette. No changes to data schema, AI requests, signing or application identity. Existing old style preferences may produce a different appearance; do not reset them without consent.
+
+Validation: 23 Java files parsed; XML parsed; all eight existing JVM test suites passed; default text contrast >=4.5:1 against both light and dark backgrounds and surfaces. Android compile, runtime rendering, gesture, large-font and device accessibility checks are not performed here.
+
+---
+
+# Historical design notes (superseded where inconsistent)
+
 # Lingua native design standard
 
 This is the continuing design contract for the native Android app. Inspired by the clarity and editorial quality of Apple Books and iOS settings, not a reproduction of Apple assets. No browser or WebView.
@@ -97,3 +137,6 @@ Thai spelling and pronunciation belong together in vocabulary rows; use a smalle
 
 ### Offline dictionary interface
 Keep dictionary source separate from AI; label actual source, language direction, no-match and cached states. Preserve Thai pronunciation alongside the word. Do not auto-submit an AI request for a dictionary miss. Import and index on a worker; do not expose buttons for unsupported formats or claim catalogue links are integrations. Retain user-edited vocabulary and source attribution independently of installed packs.
+
+## Compact lexical inspector (word panel)
+See WORD-PANEL.md. Avoid repeating title, pronunciation, dictionary labels or context. Render actual senses individually, with details collapsed. Inline selection replaces modal meaning selection. Default inspector height 46%; no filled footer buttons. Preserve established dictionary ordering and make the distinction between lookup and contextual AI explicit.

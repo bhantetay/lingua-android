@@ -1,19 +1,19 @@
 <resources>
     <style name="LinguaDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:colorAccent">#285F4C</item>
+        <item name="android:colorAccent">#345989</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowAnimationStyle">@style/LinguaDialogMotion</item>
-        <item name="android:colorBackground">#FFFFFF</item>
-        <item name="android:textColorPrimary">#202421</item>
-        <item name="android:textColorSecondary">#626963</item>
+        <item name="android:colorBackground">#FDFCF9</item>
+        <item name="android:textColorPrimary">#222326</item>
+        <item name="android:textColorSecondary">#656971</item>
     </style>
     <style name="LinguaDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#A7D5BA</item>
+        <item name="android:colorAccent">#A4C4EF</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowAnimationStyle">@style/LinguaDialogMotion</item>
-        <item name="android:colorBackground">#202421</item>
-        <item name="android:textColorPrimary">#F1F3EF</item>
-        <item name="android:textColorSecondary">#B0B8B0</item>
+        <item name="android:colorBackground">#1D2024</item>
+        <item name="android:textColorPrimary">#EAE9E6</item>
+        <item name="android:textColorSecondary">#A6ABB3</item>
     </style>
     <style name="LinguaSheetMotion" parent="android:style/Animation">
         <item name="android:windowEnterAnimation">@anim/lingua_sheet_enter</item>
