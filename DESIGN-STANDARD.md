@@ -140,3 +140,6 @@ Keep dictionary source separate from AI; label actual source, language direction
 
 ## Compact lexical inspector (word panel)
 See WORD-PANEL.md. Avoid repeating title, pronunciation, dictionary labels or context. Render actual senses individually, with details collapsed. Inline selection replaces modal meaning selection. Default inspector height 46%; no filled footer buttons. Preserve established dictionary ordering and make the distinction between lookup and contextual AI explicit.
+
+### Thai reading aids
+Word separation is optional and display-only. Preserve the original text and map lookup, selection, copying and playback offsets back to it. Use spaces, not word cards. Never claim estimated segmentation is infallible. Offer a clean reader preset explicitly rather than silently replacing a reader's saved preferences; paragraph controls hidden from the margin must remain accessible through Reading tools.
