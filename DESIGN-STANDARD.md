@@ -8,8 +8,8 @@ Use `Design.java` as the source of shared tokens. All text uses scalable sp and 
 
 | Role | Default |
 | --- | --- |
-| Screen title | 28sp medium |
-| Section | 18sp medium |
+| Screen title | 25sp medium |
+| Section | 17sp medium |
 | Emphasis | 16sp medium |
 | UI body / button | 15sp |
 | Label | 13sp |
@@ -18,15 +18,15 @@ Use `Design.java` as the source of shared tokens. All text uses scalable sp and 
 | Thai reading | 21sp |
 | Other original text | 19sp |
 | Translation | 15sp |
-| Dictionary headword | 27sp |
+| Dictionary headword | 24sp |
 
 Reader preferences override new defaults. Thai reading retains font padding and 5dp additional line spacing with 1.08 line-spacing multiplier. Other originals use 4dp, translation 3dp. Never constrain long text to a fixed-height box; ellipsize only short previews or metadata. Support larger accessibility font settings, smaller phones, and wrapping labels; verify on device.
 
-Spacing grid: 4, 8, 12, 16, 20, 24, 32dp. Default screen inset 20dp; group internal inset 16dp; use 8–12dp between related items and 24dp between sections. Minimum interactive target 48dp even for visually small icons; settings row minimum 52dp. Use 12dp controls, 16dp groups and 24dp sheets. Thin 1px separators rather than outlines around every item. Keep elevation subtle and only where it conveys depth. Navigation icons 22dp, no oversized active capsule. Use a single clear primary action where needed; use native grouped rows for settings and secondary actions. Preserve familiar Android back and system installer behavior.
+Spacing grid: 4, 8, 12, 16, 20, 24, 32dp. Default screen inset 20dp; group internal inset 16dp; use 8–12dp between related items and 24dp between sections. Minimum interactive target 48dp even for visually small icons; settings row minimum 50dp. Use 10dp controls, 14dp groups and 24dp sheets. Thin 1px separators rather than outlines around every item. Keep elevation subtle and only where it conveys depth. Navigation icons 21dp, a quiet 44 × 26dp selection plate, no oversized active capsule. Use a single clear primary action where needed; use native grouped rows for settings and secondary actions. Preserve familiar Android back and system installer behavior.
 
 ## Color and interaction
 
-Default neutral paper, restrained forest accent, light/dark palettes shared in `Design.java`. Reader colors and wallpaper remain separately customizable. For filled primary actions choose black or white foreground based on luminance. Do not rely on color alone to convey interactive state. Keep selected states, touch feedback, accessibility names and headings; do not force vibration for every interaction. Avoid animation for its own sake; future animations must respect reduced-motion and system duration settings. No custom fonts bundled or Apple artwork used.
+Default neutral paper, restrained forest accent, light/dark palettes shared in `Design.java`. Reader colors and wallpaper remain separately customizable. For filled primary actions choose black or white foreground based on luminance. Do not rely on color alone to convey interactive state. Keep selected states, touch feedback, accessibility names and headings; do not force vibration for every interaction. Avoid animation for its own sake; animations must respect reduced-motion and system duration settings. No custom fonts bundled or Apple artwork used.
 
 ## Implementation in this patch
 
@@ -47,4 +47,39 @@ Default neutral paper, restrained forest accent, light/dark palettes shared in `
 4. Review alignment, spacing, clipped text, scroll positions and contrast on real screenshots before declaring production-ready. Customized reader colors can reduce contrast; default palette is checked separately.
 5. Do not claim Apple-quality finish until device review; animations, edge cases, remaining legacy dialogs and custom font rendering need further verification.
 
-Validation performed here: Java 17 syntax parsing, XML parsing, alignment regression tests, default contrast calculations and ZIP integrity. Android SDK compilation and actual visual/device tests not available locally.
+Validation performed for this revision: Java syntax parsing, XML parsing, alignment regression tests and ZIP integrity. Android SDK compilation and actual visual/device tests not available locally.
+
+## Design refinement 1.1 — motion and hierarchy
+
+- UI titles 25sp, sections 17sp, dictionary titles 24sp; no blanket downsizing of the Thai reading text. Preserve fallback line spacing and font padding for non-Latin text.
+- Screen entry: 200ms eased fade/8dp movement. Reader page entry: 220ms, 16dp movement in the turn direction; do not animate same-page refreshes. Appearance subpages: 180ms with directional movement. All view motion bypassed if Android animators are disabled.
+- Modal dialogs use subtle fade and scale; bottom sheets use 260ms entry and 190ms exit, rounded top corners and dimmed background. System window animation scale applies. This is entry/exit motion, not interactive drag-to-dismiss.
+- Dictionary uses a fixed title/action selector and bottom action bar, with scrolling result and context. Long phrases remain readable in the body.
+- The composer keeps Save book in a bottom bar; library has compact, varied matte covers; redundant vocabulary edit buttons are removed in favor of row tap and menu.
+- Keep layout compact but never sacrifice accessible touch targets. Test actual screenshots and screen recordings before claiming visual quality.
+- Existing data formats, app ID, signing and GitHub workflow unchanged. This revision does not change AI behavior or add language learning features.
+
+
+## Live reading appearance (revision 1.2)
+
+Appearance is an inline split view, not a modal dialog or duplicated sample.
+The real reader remains in the upper portion of the screen and stays scrollable.
+The lower panel uses a fixed header with back and Done, and independently scrolling controls.
+The existing page, TextViews and request generation remain in place; opening, changing or closing
+appearance does not enqueue translation requests. The reader's normal header/footer are hidden
+while the panel is open and restored on dismissal.
+
+Sliders apply text size, line spacing, paragraph spacing, first-line indentation and independent
+margins immediately. Font selection, wallpaper, themes, colours and paragraph visibility
+preferences update the actual reader. Font imports and custom wallpaper selection use Android's
+document picker. Colour swatches apply immediately; hex values require Apply custom colour.
+Preferences continue to use existing storage; independent margins fall back to the previous
+symmetric margin value. Icon-size changes preserve the minimum touch target.
+
+Device verification required: check landscape/keyboard insets, scroll anchoring during reflow,
+all fonts including Thai, live dark/light palettes, in-flight translations, persistence after
+relaunch and accessibility font scaling. No draggable panel height or side-rail layout yet.
+
+## Phase 1 — Contextual native reader components
+
+The book is the primary surface. Dictionary and appearance controls share inline split panels and a resize grip, keep their content scrollable, and preserve the passage above them. Compact paragraph controls use a single side overflow rather than repeating a row of large buttons under every paragraph. Native selection handles are preferred over copying text into another form. Common option menus and editing forms share native sheet layout and motion. Do not claim a rendered quality level until checked on a real device, including dark mode, larger system fonts and gesture behavior. See PHASE-1.md for acceptance tests and implementation limitations.

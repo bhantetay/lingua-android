@@ -1,16 +1,26 @@
 <resources>
     <style name="LinguaDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">#285F4C</item>
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowAnimationStyle">@style/LinguaDialogMotion</item>
         <item name="android:colorBackground">#FFFFFF</item>
         <item name="android:textColorPrimary">#202421</item>
         <item name="android:textColorSecondary">#626963</item>
     </style>
     <style name="LinguaDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#A7D5BA</item>
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowAnimationStyle">@style/LinguaDialogMotion</item>
         <item name="android:colorBackground">#202421</item>
         <item name="android:textColorPrimary">#F1F3EF</item>
         <item name="android:textColorSecondary">#B0B8B0</item>
+    </style>
+    <style name="LinguaSheetMotion" parent="android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/lingua_sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/lingua_sheet_exit</item>
+    </style>
+    <style name="LinguaDialogMotion" parent="android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/lingua_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/lingua_dialog_exit</item>
     </style>
 </resources>

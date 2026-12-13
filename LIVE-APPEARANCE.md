@@ -1,0 +1,24 @@
+# Live appearance update
+
+Cumulative patch from Lingua_Refinement_update.zip. The separate sample preview has been removed.
+Appearance is now a non-modal split view of the real reading screen and a compact control panel.
+No dependency or signing configuration changes relative to the refinement patch.
+
+Validation: JDK Java source parser, XML parse, and 1,600 alignment regression cases.
+Android compile and real-device tests have not been performed.
+
+Device smoke test:
+1. Open a book and scroll partway down a page. Tap Aa.
+2. Confirm the same passage remains visible above the panel and can scroll.
+3. Choose Fonts & languages > Thai (or the book's source language). Drag text size and spacing.
+   Observe immediate reflow; select a font and verify the panel stays open.
+4. Go back to Paragraph. Change independent margins, icon size, spacing, dividers and button visibility.
+5. Change colours and themes and verify the actual text and background update before Done.
+6. Close the panel and check navigation, reading progress, translation and saved words.
+7. Relaunch and check preferences persist. Test without network and during a pending translation.
+8. Test a font and wallpaper import and Android Back. Verify keyboard/landscape behavior.
+
+Limitations: The source has not been built against the Android SDK. No independent bookmark
+indicator or side-rail placement is implemented. The dictionary/editor are unchanged from the
+previous refinement patch. Scroll position is not semantically anchored to a particular word
+during text reflow.
