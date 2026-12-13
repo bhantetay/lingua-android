@@ -83,3 +83,17 @@ relaunch and accessibility font scaling. No draggable panel height or side-rail 
 ## Phase 1 — Contextual native reader components
 
 The book is the primary surface. Dictionary and appearance controls share inline split panels and a resize grip, keep their content scrollable, and preserve the passage above them. Compact paragraph controls use a single side overflow rather than repeating a row of large buttons under every paragraph. Native selection handles are preferred over copying text into another form. Common option menus and editing forms share native sheet layout and motion. Do not claim a rendered quality level until checked on a real device, including dark mode, larger system fonts and gesture behavior. See PHASE-1.md for acceptance tests and implementation limitations.
+
+## Phase 3 — study and data surfaces
+- Vocabulary remains a compact list, with search, small filter controls, due count and a separate contextual review screen; no oversized dashboard tiles.
+- Review uses the existing reading size for context, one primary reveal action, and compact rating rows with visible next intervals. No automatic speech or AI request on reveal.
+- Progress uses aligned label/value rows and honest position/visit metrics, not decorative completion scores.
+- Backups and updates are accessible through grouped settings; never require clearing app data for an update. Unencrypted export privacy and Android install confirmation are explicit.
+- Real-device font scale, TalkBack, dark mode, transition smoothness and layout audits are release acceptance work, not inferred from successful source parsing.
+
+## Quality pass: Thai vocabulary and working controls
+
+Thai spelling and pronunciation belong together in vocabulary rows; use a smaller, muted, naturally wrapping romanization beside the word and concise tone labels below. Distinguish source, ambiguity and manual/unknown readings. Never display generated guesses as verified facts. Do not hide this library information via a reader-only setting. Keep review answers hidden until reveal. Controls must have an actual state consumer, clear applicability and immediate feedback when possible; when conditional, label the condition. Maintain 48dp touch targets, interruptible motion, and preserve reading position and navigation context. See QUALITY-AUDIT.md for source mapping and pending device acceptance tests.
+
+### Offline dictionary interface
+Keep dictionary source separate from AI; label actual source, language direction, no-match and cached states. Preserve Thai pronunciation alongside the word. Do not auto-submit an AI request for a dictionary miss. Import and index on a worker; do not expose buttons for unsupported formats or claim catalogue links are integrations. Retain user-edited vocabulary and source attribution independently of installed packs.
