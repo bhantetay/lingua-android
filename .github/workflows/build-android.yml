@@ -1,0 +1,55 @@
+name: Publish Lingua APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: lingua-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - name: Build and verify signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LINGUA_KEYSTORE_BASE64 }}
+          LINGUA_KEYSTORE_PASSWORD: ${{ secrets.LINGUA_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$LINGUA_KEYSTORE_PASSWORD" || { echo 'Permanent signing secrets must be configured before building.'; exit 1; }
+          umask 077
+          export LINGUA_KEYSTORE_PATH="$RUNNER_TEMP/lingua.p12"
+          trap 'rm -f "$LINGUA_KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$LINGUA_KEYSTORE_PATH"
+          gradle :app:assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk Lingua.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose Lingua.apk
+      - name: Publish APK to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Do not make a stale commit the latest downloadable release.
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head_sha" != "$GITHUB_SHA" ]; then
+            echo 'A newer commit is on main; skipping release.'
+            exit 0
+          fi
+          tag="build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" Lingua.apk --target "$GITHUB_SHA" --title "Lingua 0.1.${GITHUB_RUN_NUMBER}" --notes "Signed Android build. Install over your existing Lingua app to retain local data. Commit: $GITHUB_SHA" --latest

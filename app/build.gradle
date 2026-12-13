@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' }
+
+def ciRun = System.getenv('GITHUB_RUN_NUMBER')
+def signingPath = System.getenv('LINGUA_KEYSTORE_PATH')
+def signingPassword = System.getenv('LINGUA_KEYSTORE_PASSWORD')
+android {
+    namespace 'org.lingua.reader'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.lingua.reader'
+        minSdk 26
+        targetSdk 35
+        versionCode ciRun ? 100 + ciRun.toInteger() : 1
+        versionName ciRun ? "0.1.${ciRun}" : '0.1.0'
+    }
+    signingConfigs {
+        if (signingPath && signingPassword) {
+            release {
+                storeFile file(signingPath)
+                storePassword signingPassword
+                keyAlias 'lingua'
+                keyPassword signingPassword
+                storeType 'PKCS12'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingPath && signingPassword) signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

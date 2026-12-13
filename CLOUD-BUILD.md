@@ -1,0 +1,31 @@
+# One-time setup, then direct APK updates
+
+This edition publishes a signed, non-debuggable Android APK to GitHub Releases on each successful build of main. The application ID stays org.lingua.reader. Build numbers increase with the workflow run number. The latest release page is stable; the APK is a direct download, not an artifact ZIP. The repo is private by default, so sign in to GitHub in your browser to download. In-app update checking is not included yet.
+
+## One-time setup on Android (Termux)
+
+Create your GitHub account first. Save Lingua_Android_easy_update.zip to Downloads. Use a current Termux installation. Run these commands in Termux (use a new empty directory):
+
+```sh
+pkg update
+pkg install git gh unzip openjdk-21
+termux-setup-storage
+mkdir -p ~/lingua-release
+unzip ~/storage/downloads/Lingua_Android_easy_update.zip -d ~/lingua-release
+cd ~/lingua-release
+bash setup-termux.sh
+```
+
+The script opens GitHub authentication, requests workflow permission, creates a private repository named lingua-android, creates a signing key on your phone, uploads the key and password as encrypted GitHub Actions repository secrets, and pushes the source. No Android SDK is needed on your phone. Keep a secure backup of both files in ~/.lingua-signing (keystore and password); never commit, paste or send the files or password in chat. If the script stops partway through, do not delete the key or run it again blindly: check the error and resume safely. Do not install earlier debug APKs before the signed release; they may use a different signing certificate.
+
+## Install and update
+
+In your phone browser, sign in to GitHub and open your repository's Releases page. Bookmark https://github.com/YOUR-USERNAME/lingua-android/releases/latest (replace YOUR-USERNAME). Open the Lingua.apk asset and accept Android's installation prompt. Allow installation from your browser/file manager only if needed. Open Lingua from the home screen. For every future release, download Lingua.apk from that same page and accept Update; do not uninstall. Existing local data should survive normal compatible updates. No app data migration or backup feature has been tested yet.
+
+## Future development
+
+Every push to main triggers the build and release workflow. If a build fails, no new release is published; inspect Actions logs. Keep the same repository, workflow file, signing secrets, and application ID. Do not reset the workflow version counter. Do not store API keys in source. Translation API keys are configured in the installed app. A private repository requires a signed-in browser; a future in-app checker will need an appropriate authenticated distribution approach or a deliberately public release feed. The Android OS normally requires confirmation to install sideloaded updates.
+
+## Limitations
+
+The reader code is unchanged. The workflow and setup script have been statically checked, but neither has been run against GitHub nor has the APK been compiled or tested in this environment. The GitHub account owner must authorize any connection or source uploads. GitHub Actions usage is plan-dependent.
