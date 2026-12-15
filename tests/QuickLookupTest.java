@@ -8,6 +8,10 @@ public class QuickLookupTest {
         return QuickLookup.key("th-TH","en",word,"OpenRouter","openrouter/free","Translation",context,wide);
     }
     public static void main(String[] args)throws Exception {
+        assert QuickLookup.thaiOnly("“อ่าน” 2");
+        assert !QuickLookup.thaiOnly("อ่าน means ‘read’.");
+        assert !QuickLookup.thaiOnly("read");
+        assert !QuickLookup.thaiOnly("…");
         assert key("อ่าน","A",false).equals(key(" อ่าน ","A",false));
         assert !key("อ่าน","A",false).equals(key("อ่าน","B",false));
         assert !key("อ่าน","A",false).equals(key("อ่าน","A",true));

@@ -2155,7 +2155,10 @@ public class MainActivity extends Activity {
                         weight(tools,inspectorAction("Translate",()->actionTabs.get("Translation").performClick()));
                     add(panel,tools);
                 }
-            }else if(!answer[0].isEmpty()){TextView result=thaiLabel(answer[0],chosen[0].device()||active[0].id.equals("Translation")?18:16,ink);inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);if(chosen[0].device()){gap(panel,8);add(panel,googleCredit(dark));}}
+            }else if(!answer[0].isEmpty()){
+                int size=chosen[0].device()||active[0].id.equals("Translation")?18:16;
+                TextView result=QuickLookup.thaiOnly(answer[0])?thaiLabel(answer[0],size,ink):text(answer[0],size,ink,false);
+                inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);if(chosen[0].device()){gap(panel,8);add(panel,googleCredit(dark));}}
             if(!dictionaryMode[0]&&!selecting[0]&&!chosen[0].device()&&!busy[0]){
                 if(!message[0].isEmpty()){
                     gap(panel,12);divider(panel);gap(panel,10);

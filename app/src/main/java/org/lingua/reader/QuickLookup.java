@@ -8,6 +8,18 @@ import java.util.Locale;
 final class QuickLookup {
     private QuickLookup(){}
     static final String ROUTER="openrouter/free";
+    // A mixed-script explanation already includes the surrounding prose.
+    static boolean thaiOnly(String answer){
+        boolean thai=false;
+        for(int i=0;i<answer.length();){
+            int cp=answer.codePointAt(i);
+            i+=Character.charCount(cp);
+            if(!Character.isLetter(cp))continue;
+            if(Character.UnicodeScript.of(cp)!=Character.UnicodeScript.THAI)return false;
+            thai=true;
+        }
+        return thai;
+    }
     static String backup(String provider,String model){
         if(!PersonalLexicon.freeRoute(provider,model))return "";
         return ROUTER.equals(model)?"nvidia/nemotron-3.5-lightning:free":ROUTER;
