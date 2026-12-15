@@ -2,6 +2,13 @@ package org.lingua.reader;
 
 public class TranslationPolicyTest {
     public static void main(String[] args) {
+        assert TranslationPolicy.locale("Thai").toLanguageTag().equals("th-TH");
+        for(String source:new String[]{"Thai","th-TH","th_TH","TH"," th "})
+            assert TranslationPolicy.modelLanguage(source).equals("th");
+        assert TranslationPolicy.modelLanguage("English").equals("en");
+        assert TranslationPolicy.modelLanguage("en-GB").equals("en");
+        assert TranslationPolicy.modelLanguage("zh-Hant-TW").equals("zh");
+        assert TranslationPolicy.modelLanguage("Sinhala").equals("si");
         assert TranslationPolicy.parent("automatic").equals("paragraph");
         assert TranslationPolicy.parent("translator").equals("word");
         assert TranslationPolicy.parent("research").equals("research");

@@ -15,8 +15,8 @@ final class DeviceTranslation {
     private DeviceTranslation() {}
 
     static String translate(String source, String target, String text) throws IOException, InterruptedException {
-        String from = TranslateLanguage.fromLanguageTag(MainActivity.locale(source).toLanguageTag());
-        String to = TranslateLanguage.fromLanguageTag(MainActivity.locale(target).toLanguageTag());
+        String from = TranslateLanguage.fromLanguageTag(TranslationPolicy.modelLanguage(source));
+        String to = TranslateLanguage.fromLanguageTag(TranslationPolicy.modelLanguage(target));
         if (from == null || to == null)
             throw new IOException("Google ML Kit doesn’t support this language pair. Choose another translator.");
         if (from.equals(to)) throw new IOException("Choose a different target language.");
