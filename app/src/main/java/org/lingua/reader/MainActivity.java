@@ -1813,7 +1813,7 @@ public class MainActivity extends Activity {
         }
         divider(parent);
     }
-    private void lookupContext(LinearLayout panel,Book b,int index){
+    private String lookupSentence(Book b,int index){
         String paragraph=b.paragraphs.get(index);
         int start=0,end=paragraph.length();
         if(selectedIndex==index&&selectedStart>=0&&selectedEnd>selectedStart&&selectedEnd<=end){
@@ -1822,7 +1822,12 @@ public class MainActivity extends Activity {
             if(start==BreakIterator.DONE)start=0;
             if(end==BreakIterator.DONE)end=paragraph.length();
         }
-        SpannableString sentence=new SpannableString(paragraph.substring(start,end));
+        return paragraph.substring(start,end);
+    }
+    private void lookupContext(LinearLayout panel,Book b,int index){
+        String raw=lookupSentence(b,index);
+        int start=b.paragraphs.get(index).lastIndexOf(raw,Math.max(0,selectedStart)),end=start+raw.length();
+        SpannableString sentence=new SpannableString(raw);
         if(selectedIndex==index&&selectedStart>=start&&selectedEnd<=end&&selectedEnd>selectedStart)
             sentence.setSpan(new android.text.style.ForegroundColorSpan(accent),selectedStart-start,selectedEnd-start,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView original=text("",isThai(b.source)?18:15,ink,false);original.setText(sentence);
@@ -1939,6 +1944,10 @@ public class MainActivity extends Activity {
     }
     private Ai.Config wordProfile(StudioAction action,Ai.Config selected){
         if(TranslationPolicy.supports(action.id))return selected;
+        if(selected.device()&&Ai.freeOnly.getAsBoolean()){
+            Ai.Config router=providerProfile("OpenRouter");
+            if(router.ready()&&router.free())return actionProfile(action,router);
+        }
         return actionProfile(action,selected.device()?cloudConfig("word"):selected);
     }
     private void studioSheet(Book b,int i,String word,Ai.Config initial){
@@ -1965,6 +1974,7 @@ public class MainActivity extends Activity {
         if(enabled.isEmpty())enabled.add(new StudioAction("Meaning","Meaning",STUDIO_PROMPTS[0],null));
         StudioAction first=enabled.get(0);
         for(StudioAction option:enabled)if(option.id.equals(wordAction()))first=option;
+        final StudioAction[] active={first};
         final Ai.Config[] chosen={wordProfile(first,initial)};final String[] actionName={first.title},prompt={first.prompt},answer={""},pronunciation={""},lemma={""};
         final int[] sequence={0};final boolean[] busy={false},dictionaryMode={(findEntry(b,word)!=null&&prefs.getBoolean("settings:personal",true))||wordAction().equals("Dictionary")||wordAction().equals("Listen")},selecting={false};
         String src=locale(b.source).getLanguage(),dst=locale(b.target).getLanguage();
@@ -1973,6 +1983,34 @@ public class MainActivity extends Activity {
         String[] sourceName={"All sources"};
         final ArrayList<WordSenses.Sense> senses=new ArrayList<>();final LinkedHashSet<String> selected=new LinkedHashSet<>(),expanded=new LinkedHashSet<>();
         final String[] message={""};JSONObject saved=findEntry(b,word);String local="";if(local.isEmpty()&&isThai(b.source)&&locale(b.target).getLanguage().equals("en"))for(String[] pair:DICT)if(pair[0].equals(word)){local=pair[1];break;}final String offline=local;
+        String sentence=lookupSentence(b,i);
+        int offset=Math.max(0,selectedStart-b.paragraphs.get(i).lastIndexOf(sentence,Math.max(0,selectedStart)));
+        String shortText=QuickLookup.window(sentence,offset,Math.min(sentence.length(),offset+word.length()),350);
+        String selectedParagraph=b.paragraphs.get(i);
+        int focus=selectedIndex==i&&selectedStart>=0?selectedStart:Math.max(0,selectedParagraph.indexOf(word));
+        String extended=(i>0?QuickLookup.window(b.paragraphs.get(i-1),b.paragraphs.get(i-1).length(),b.paragraphs.get(i-1).length(),500)+"\n":"")
+            +QuickLookup.window(selectedParagraph,focus,Math.min(selectedParagraph.length(),focus+word.length()),950)
+            +(i+1<b.paragraphs.size()?"\n"+QuickLookup.window(b.paragraphs.get(i+1),0,0,500):"");
+        boolean[] wide={false};
+        String[] credit={""},partial={""},status={""};
+        boolean[] reused={false};
+        WordSenses.Sense[] instant={saved==null?null:personalSense(saved)};
+        FreeStream[] pending={null};
+        TextView streamBody=text("",16,ink,false),streamStatus=text("",12,muted,false);
+        inspectorTextStyle(streamBody);
+        Runnable stop=()->{
+            sequence[0]++;
+            if(pending[0]!=null)pending[0].cancel();
+            pending[0]=null;partial[0]="";status[0]="";busy[0]=false;
+        };
+        shell.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){}
+            public void onViewDetachedFromWindow(View v){stop.run();}
+        });
+        java.util.function.Supplier<String> aiPassage=()->wide[0]?extended:shortText;
+        java.util.function.Supplier<String> lookupKey=()->QuickLookup.key(locale(b.source).toLanguageTag(),locale(b.target).toLanguageTag(),
+            word,chosen[0].provider,chosen[0].model,active[0].id+"\n"+prompt[0],chosen[0].device()?"":aiPassage.get(),wide[0]);
+        Runnable[] reload={null};
         LinearLayout head=horizontal(),identity=vertical();
         lookupHeading(identity,word,b.source,saved);
         LinearLayout addWord=inspectorIcon("plus","Save meaning",()->{});
@@ -1983,7 +2021,6 @@ public class MainActivity extends Activity {
         HorizontalScrollView tabs=lookupStrip(nav);
         TextView dict=inspectorAction("Dictionary",()->{});nav.addView(dict);
         final Ai.Config[] manualProfile={null};
-        final StudioAction[] active={first};
         Map<String,TextView> actionTabs=new LinkedHashMap<>();
         for(StudioAction a:enabled){
             TextView tab=inspectorAction(a.title,()->{});
@@ -2042,6 +2079,12 @@ public class MainActivity extends Activity {
             if(!dictionaryMode[0]&&!selecting[0]){
                 Ai.Config profile=chosen[0];boolean free=profile.free();
                 boolean blocked=Ai.freeOnly.getAsBoolean()&&!free;
+                boolean fast=free&&!profile.device();
+                if(fast&&instant[0]!=null&&answer[0].isEmpty()&&partial[0].isEmpty()){
+                    gap(panel,6);
+                    TextView meaning=thaiLabel(instant[0].meaning,18,ink);meaning.setMaxLines(2);meaning.setEllipsize(TextUtils.TruncateAt.END);
+                    add(panel,meaning);gap(panel,3);add(panel,text(instant[0].source,12,muted,false));gap(panel,10);divider(panel);
+                }
                 LinearLayout route=horizontal();
                 TextView model=inspectorAction(profile.provider+" · "+(profile.model.isEmpty()?"Choose model":profile.model)+" ▾",()->{
                     if(!profile.ready()){run.performClick();return;}
@@ -2052,7 +2095,7 @@ public class MainActivity extends Activity {
                         if(name.isEmpty()||name.length()>160){id.setError("Enter a model ID");return;}
                         dialog.dismiss();if(dictionaryFrame!=shell||chosen[0]!=profile)return;
                         manualProfile[0]=chosen[0]=new Ai.Config(profile.provider,name,profile.key);sequence[0]++;busy[0]=false;
-                        answer[0]=cache.getString(studioKey(chosen[0],b,i,word,prompt[0]),"");message[0]="";render[0].run();
+                        reload[0].run();
                     });
                 });
                 if(profile.device()){
@@ -2061,14 +2104,26 @@ public class MainActivity extends Activity {
                 model.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);model.setPadding(0,0,d(6),0);weight(route,model);
                 run.setEnabled(!busy[0]&&(!profile.ready()||!blocked));run.setAlpha(run.isEnabled()?1:.45f);
                 run.setText(!profile.ready()?"Set up":answer[0].isEmpty()?(actionName[0].equals("Translation")?"Translate":"Ask AI"):"Refresh");
+                if(fast&&busy[0]){run.setText("Stop");run.setEnabled(true);run.setAlpha(1);}
                 if(run.getParent() instanceof ViewGroup parent)parent.removeView(run);
                 route.addView(run);add(panel,route);
-                if(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty()))
+                if(fast){
+                    if(busy[0]){
+                        for(TextView line:new TextView[]{streamStatus,streamBody}){
+                            if(line.getParent() instanceof ViewGroup parent)parent.removeView(line);
+                            add(panel,line);
+                        }
+                        streamStatus.setText(status[0]);streamBody.setText(partial[0]);
+                    }else{
+                        if(answer[0].isEmpty())add(panel,text(wide[0]?"Nearby paragraphs · Up to two free requests":"This sentence · Up to two free requests",12,muted,false));
+                        else add(panel,text(reused[0]?"Saved result · "+credit[0]:"Free · "+credit[0],12,muted,false));
+                    }
+                }else if(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty()))
                     add(panel,text(profile.device()?DEVICE_HINT:blocked?"Free models only is on. Choose ML Kit for translations or a free OpenRouter model.":
                     "Sends the selection and nearby text to "+profile.provider+". "+(free?"Free model · limits apply.":"API charges may apply."),12,muted,false));
                 gap(panel,10);
             }
-            if(busy[0]){LinearLayout row=horizontal();ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);p.setIndeterminateTintList(ColorStateList.valueOf(accent));row.addView(p,new LinearLayout.LayoutParams(d(16),d(16)));space(row,8);weight(row,text(dictionaryMode[0]?"Looking up…":chosen[0].device()?DEVICE_WAIT:"Waiting for "+chosen[0].provider+"…",13,muted,false));add(panel,row);}
+            if(busy[0]&&pending[0]==null){LinearLayout row=horizontal();ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);p.setIndeterminateTintList(ColorStateList.valueOf(accent));row.addView(p,new LinearLayout.LayoutParams(d(16),d(16)));space(row,8);weight(row,text(dictionaryMode[0]?"Looking up…":chosen[0].device()?DEVICE_WAIT:"Waiting for "+chosen[0].provider+"…",13,muted,false));add(panel,row);}
             if(!message[0].isEmpty()){TextView note=text(message[0],13,muted,false);inspectorTextStyle(note);add(panel,note);}
             if(dictionaryMode[0]||selecting[0]){
                 if(selecting[0]){
@@ -2100,11 +2155,28 @@ public class MainActivity extends Activity {
                         weight(tools,inspectorAction("Translate",()->actionTabs.get("Translation").performClick()));
                     add(panel,tools);
                 }
-            }else if(!answer[0].isEmpty()){TextView result=thaiLabel(answer[0],chosen[0].device()?18:14,ink);inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);if(chosen[0].device()){gap(panel,8);add(panel,googleCredit(dark));}}
+            }else if(!answer[0].isEmpty()){TextView result=thaiLabel(answer[0],chosen[0].device()||active[0].id.equals("Translation")?18:16,ink);inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);if(chosen[0].device()){gap(panel,8);add(panel,googleCredit(dark));}}
+            if(!dictionaryMode[0]&&!selecting[0]&&!chosen[0].device()&&!busy[0]){
+                gap(panel,10);divider(panel);
+                TextView scope=inspectorAction(wide[0]?"Use sentence only":"Extend context",()->{
+                    wide[0]=!wide[0];reload[0].run();
+                });
+                scope.setPadding(0,0,0,0);scope.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);add(panel,scope);
+            }
             updateFooter.run();scroll.post(()->{if(scroll.isAttachedToWindow())scroll.scrollTo(0,oldY);});
         };
-        Runnable reset=()->{sequence[0]++;busy[0]=false;selecting[0]=false;senses.clear();selected.clear();expanded.clear();message[0]="";answer[0]="";scroll.scrollTo(0,0);};
-        Runnable showAi=()->{reset.run();dictionaryMode[0]=false;if(shell.getHeight()>0&&compactLookup(shell.getHeight()))resizePanel(shell,lookupHeight(1));String cached=cache.getString(studioKey(chosen[0],b,i,word,prompt[0]),"");if(cached.isEmpty()&&actionName[0].equals("Meaning"))cached=cache.getString(cacheKey(chosen[0],b,i,word,true),"");answer[0]=cached;if(actionName[0].equals("Transcription")&&!cached.isEmpty())pronunciation[0]=cached;if(actionName[0].equals("Initial form")&&!cached.isEmpty())lemma[0]=cached;render[0].run();};
+        Runnable reset=()->{stop.run();selecting[0]=false;senses.clear();selected.clear();expanded.clear();message[0]="";answer[0]="";scroll.scrollTo(0,0);};
+        Runnable showAi=()->{reset.run();dictionaryMode[0]=false;if(shell.getHeight()>0&&compactLookup(shell.getHeight()))resizePanel(shell,lookupHeight(1));
+            String key=lookupKey.get();
+            String cached=cache.getString(key,"");
+            if(cached.isEmpty()&&chosen[0].device())cached=cache.getString(studioKey(chosen[0],b,i,word,prompt[0]),"");
+            credit[0]=cache.getString(key+".model",chosen[0].model);
+            answer[0]=chosen[0].device()?cached:QuickLookup.clean(cached);reused[0]=!answer[0].isEmpty();
+            if(actionName[0].equals("Transcription")&&!cached.isEmpty())pronunciation[0]=cached;
+            if(actionName[0].equals("Initial form")&&!cached.isEmpty())lemma[0]=cached;
+            render[0].run();
+        };
+        reload[0]=showAi;
         Runnable showLocal=()->{
             reset.run();dictionaryMode[0]=true;busy[0]=true;int request=sequence[0];
             String requested=prefs.getString(sourceKey,"");
@@ -2129,11 +2201,18 @@ public class MainActivity extends Activity {
                 }
                 boolean incomplete=failed;
                 runOnUiThread(()->{
-                    if(dictionaryFrame!=shell||request!=sequence[0]||current!=b||isDestroyed())return;
+                    if(dictionaryFrame!=shell||current!=b||isDestroyed())return;
+                    if(request!=sequence[0]){
+                        if(!dictionaryMode[0]&&instant[0]==null&&!found.isEmpty()){
+                            instant[0]=found.get(0);render[0].run();
+                        }
+                        return;
+                    }
                     busy[0]=false;packs.clear();packs.addAll(installed.values());
                     sourceName[0]=picked.isEmpty()?"All sources":installed.get(picked).name;
                     JSONObject personal=findEntry(b,word);
                     senses.addAll(ReaderLookup.results(personal==null?null:personalSense(personal),found,parallelContext,offline,picked.isEmpty()));
+                    instant[0]=senses.isEmpty()?null:senses.get(0);
                     if(incomplete)message[0]="Some sources could not be read. Check Manage dictionaries.";
                     else if(!requested.equals(picked))message[0]="Preferred dictionary unavailable. Showing all sources.";
                     else if(!picked.isEmpty()&&found.isEmpty())message[0]="No match in "+sourceName[0]+". Tap Local and choose All sources.";
@@ -2170,6 +2249,7 @@ public class MainActivity extends Activity {
         for(Map.Entry<String,LinearLayout> item:providers.entrySet()){
             String name=item.getKey();
             item.getValue().setOnClickListener(v->{
+                if(name.equals(TranslationPolicy.DEVICE))wide[0]=false;
                 if(dictionaryMode[0]||name.equals(TranslationPolicy.DEVICE)){
                     for(StudioAction a:enabled)if(a.id.equals("Translation")){active[0]=a;break;}
                     actionName[0]=active[0].title;prompt[0]=active[0].prompt;
@@ -2185,9 +2265,49 @@ public class MainActivity extends Activity {
                 manualProfile[0]=chosen[0]=profile;showAi.run();
             });
         }
-        run.setOnClickListener(v->{if(busy[0]||dictionaryMode[0])return;Ai.Config c=chosen[0];if(!c.ready()){profileEditor(c.provider,()->{if(dictionaryFrame!=shell)return;manualProfile[0]=chosen[0]=providerProfile(c.provider);showAi.run();});return;}int token=++sequence[0];String instruction=prompt[0],key=studioKey(c,b,i,word,instruction);busy[0]=true;message[0]="";render[0].run();io.execute(()->{try{String response=Ai.ask(c,b.source,b.target,word,context(b,i),instruction);
+        run.setOnClickListener(v->{
+            if(dictionaryMode[0])return;
+            if(busy[0]){if(pending[0]!=null)reload[0].run();return;}
+            Ai.Config c=chosen[0];
+            if(!c.ready()){
+                profileEditor(c.provider,()->{if(dictionaryFrame!=shell)return;manualProfile[0]=chosen[0]=providerProfile(c.provider);showAi.run();});
+                return;
+            }
+            int token=++sequence[0];
+            boolean fast=c.free()&&!c.device();
+            String instruction=fast?QuickLookup.instruction(active[0].id,prompt[0]):prompt[0];
+            String key=lookupKey.get(),excerpt=aiPassage.get();
+            FreeStream stream=fast?new FreeStream(c.model,(model,chunk)->runOnUiThread(()->{
+                if(dictionaryFrame!=shell||token!=sequence[0]||!busy[0])return;
+                boolean redraw=partial[0].isEmpty()!=chunk.isEmpty();
+                partial[0]=chunk;
+                status[0]=chunk.isEmpty()?"Trying another free model…":"Writing · "+model;
+                if(redraw)render[0].run();
+                else {streamStatus.setText(status[0]);streamBody.setText(chunk);}
+            })):null;
+            pending[0]=stream;status[0]="Connecting · Free";busy[0]=true;message[0]="";answer[0]="";render[0].run();
+            io.execute(()->{
+                try{
+                    String response=Ai.ask(c,b.source,b.target,word,excerpt,instruction,stream);
                     if(TRANSLATE_WORD.equals(instruction)&&!PersonalLexicon.validMeaning(response))throw new IOException("Try a model that returns one concise meaning.");
-                    cache.edit().putString(key,response).apply();runOnUiThread(()->{if(dictionaryFrame==shell&&token==sequence[0]){busy[0]=false;answer[0]=response;if(actionName[0].equals("Transcription"))pronunciation[0]=response;if(actionName[0].equals("Initial form"))lemma[0]=response;render[0].run();}});}catch(Exception e){runOnUiThread(()->{if(dictionaryFrame==shell&&token==sequence[0]){busy[0]=false;message[0]=(c.device()?"":"AI request failed: ")+e.getMessage();render[0].run();}});}});});
+                    runOnUiThread(()->{
+                        if(dictionaryFrame!=shell||token!=sequence[0]||current!=b||isDestroyed())return;
+                        credit[0]=stream==null?c.model:stream.route;
+                        cache.edit().putString(key,response).putString(key+".model",credit[0]).apply();
+                        stop.run();reused[0]=false;answer[0]=response;
+                        if(actionName[0].equals("Transcription"))pronunciation[0]=response;
+                        if(actionName[0].equals("Initial form"))lemma[0]=response;
+                        render[0].run();
+                    });
+                }catch(Exception e){
+                    runOnUiThread(()->{
+                        if(dictionaryFrame!=shell||token!=sequence[0]||isDestroyed())return;
+                        stop.run();message[0]=fast?"Free models are busy. Try again or use Local.":"Translation unavailable. "+e.getMessage();
+                        render[0].run();
+                    });
+                }
+            });
+        });
         Runnable edit=()->editEntry(b,i,word,"",pronunciation[0],lemma[0],findEntry(b,word),()->{refreshSelection();if(dictionaryFrame==shell)studioSheet(b,i,word,initial);});
         mine.setOnClickListener(v->edit.run());
         addWord.setOnClickListener(v->{
@@ -2198,7 +2318,7 @@ public class MainActivity extends Activity {
         });
         more.setOnClickListener(v->{String k=learnedKey(b,word);ArrayList<String> options=new ArrayList<>(Arrays.asList(prefs.getBoolean(k,false)?"Mark as learning":"Mark as learned","Edit vocabulary entry","Pronunciation details","Original passage","Review meaning with AI","Close lookup"));int partCount=0;for(int[] range:lexicalRanges(b,b.paragraphs.get(i)))if(range[0]>=selectedStart&&range[1]<=selectedEnd&&b.paragraphs.get(i).substring(range[0],range[1]).codePoints().anyMatch(Character::isLetterOrDigit))partCount++;if(partCount>1)options.add("Look up individual words");sheetMenu(word,options.toArray(new String[0]),n->{if(n==0){prefs.edit().putBoolean(k,!prefs.getBoolean(k,false)).apply();refreshSelection();toast(prefs.getBoolean(k,false)?"Marked as learned":"Marked as learning");}if(n==1)edit.run();if(n==4)verify.run();if(n==5)closeDictionary();if(n==6){ArrayList<int[]> parts=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();String p=b.paragraphs.get(i);for(int[] range:lexicalRanges(b,p))if(range[0]>=selectedStart&&range[1]<=selectedEnd&&p.substring(range[0],range[1]).codePoints().anyMatch(Character::isLetterOrDigit)){parts.add(range);labels.add(p.substring(range[0],range[1]));}if(parts.size()<2){toast("Select a multiword phrase first");return;}sheetMenu("Words in selection",labels.toArray(new String[0]),k2->{int[] r=parts.get(k2);lookupSelection(b,i,r[0],r[1]);});}if(n==2||n==3){LinearLayout content=studioForm();if(n==2){if(isThai(b.source))addThaiDetail(content,word,findEntry(b,word));else add(content,text("Listen to the selected word or use AI pronunciation.",13,muted,false));}else{TextView passage=text(b.paragraphs.get(i),14,ink,false);inspectorTextStyle(passage);passage.setTextLocale(locale(b.source));add(content,passage);}Dialog detail=new Dialog(this);detail.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout frame=vertical();frame.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(16),0,d(8),0);weight(header,text(n==2?"Pronunciation":"Original passage",15,ink,true));header.addView(inspectorIcon("close","Close",detail::dismiss));add(frame,header);frame.addView(studioScroll(content),new LinearLayout.LayoutParams(-1,0,1));detail.setContentView(frame);showSheet(detail,panelHeight(.46f));}});});
         cancel.setOnClickListener(v->{selecting[0]=false;selected.clear();if(!dictionaryMode[0])senses.clear();render[0].run();});
-        save.setOnClickListener(v->{if(busy[0])return;if(!selecting[0]){if(!dictionaryMode[0]){senses.clear();if(actionName[0].equals("Translation")||actionName[0].equals("Meaning")||actionName[0].equals("Definitions")||actionName[0].equals("Concise meaning"))senses.addAll(WordSenses.lines("AI · "+chosen[0].provider+" · "+chosen[0].model,answer[0]));}if(senses.isEmpty()){edit.run();return;}selected.clear();JSONObject old=findEntry(b,word);if(old!=null){Set<String> prior=new HashSet<>(Arrays.asList(old.optString("meaning").split("\\r?\\n")));for(WordSenses.Sense s:senses)if(prior.contains(s.meaning))selected.add(s.key());}if(senses.size()==1)selected.add(senses.get(0).key());if(!ReaderLookup.quickSave(senses,old!=null,dictionaryMode[0])){
+        save.setOnClickListener(v->{if(busy[0])return;if(!selecting[0]){if(!dictionaryMode[0]){senses.clear();if(actionName[0].equals("Translation")||actionName[0].equals("Meaning")||actionName[0].equals("Definitions")||actionName[0].equals("Concise meaning"))senses.addAll(WordSenses.lines("AI · "+chosen[0].provider+" · "+credit[0],answer[0]));}if(senses.isEmpty()){edit.run();return;}selected.clear();JSONObject old=findEntry(b,word);if(old!=null){Set<String> prior=new HashSet<>(Arrays.asList(old.optString("meaning").split("\\r?\\n")));for(WordSenses.Sense s:senses)if(prior.contains(s.meaning))selected.add(s.key());}if(senses.size()==1)selected.add(senses.get(0).key());if(!ReaderLookup.quickSave(senses,old!=null,dictionaryMode[0])){
                 selecting[0]=true;if(shell.getHeight()<lookupHeight(1))resizePanel(shell,lookupHeight(1));scroll.scrollTo(0,0);render[0].run();return;
             }}
             WordSenses.Selection selection=WordSenses.choose(senses,selected);if(selection.meanings.isEmpty())return;JSONObject old=findEntry(b,word);try{JSONObject j=old==null?new JSONObject():old;String merged=WordSenses.merge(old==null?"":old.optString("meaning"),selection.meanings);String previousSource=old==null?"":old.optString("dictionarySource");recordRevision(j,merged,"Saved dictionary senses");

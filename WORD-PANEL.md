@@ -30,3 +30,11 @@ ReaderLookupTest covers drag thresholds, pair direction, scripts, fallback, pers
 3. Tap another word without closing panel. Switch AI and source, request an explanation, check late responses don't overwrite another word. Confirm all custom actions available and saved data retained.
 4. Drag panel, rotate, switch light/dark, try long definitions and narrow screens. Compare a single grip tap from Expanded to Compact with a slow drag. Both should expose the first short meaning without scrolling. Check bottom system inset, reading anchor, contrast and TalkBack. More actions should remain accessible without the stock selection dialog.
 5. Existing source picker and secondary menus still use custom sheets; full-app menu/editor visual redesign is outside this focused patch.
+
+## Fast reader lookups
+
+- The dictionary opens locally. Free-only mode uses the saved free OpenRouter route for generative tabs when the translation default is ML Kit. A cloud request still requires Ask AI or Translate. An available local sense stays visible until the first answer text arrives.
+- The reader uses a sentence around the selection. Extend context switches to a bounded excerpt with adjacent paragraphs. Review the scope before sending. Use sentence only returns to the original scope. ML Kit remains on device.
+- The translation preferences file stores complete results by language direction, spelling, task, prompt, provider, requested model and exact excerpt. Book identity is deliberately excluded. Identical inputs can share results across books. ML Kit uses the expression alone. Old cache records remain stored separately.
+- Free OpenRouter word actions stream plain text, request low latency and enforce zero pricing on both attempts. An overload, timeout or invalid stream allows one retry via the free router or an explicit free Gemma model. Both routes use the same OpenRouter account. Authentication failures do not trigger a retry. Stop, switching away and closing the panel invalidate pending output. A request already received by the service may count against its free allowance.
+- Run QuickLookupTest with the standalone suite. For stream fixtures compile tests/integration/FreeStreamTest.java with org.json:json:20240303 on the JVM classpath and run with assertions enabled. Exercise new and repeated lookups, changing context and stopping in flight on Android.
