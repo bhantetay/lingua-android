@@ -25,6 +25,11 @@ public class FreeStreamTest {
         String data=": ping\n"+event("\"**read\"")+event("\" aloud**\"")+done;
         assert stream.read(new Fake(200,data),route,new byte[0]).equals("read aloud");
         assert emitted.get(0).equals("read");
+        String credited=data.replace("{\"choices\":","{\"model\":\"google/gemma-4-26b-a4b-it\",\"choices\":");
+        stream.read(new Fake(200,credited),route,new byte[0]);
+        assert stream.attribution().equals("google/gemma-4-26b-a4b-it")&&stream.route.equals(route);
+        stream.read(new Fake(200,data),route,new byte[0]);
+        assert stream.attribution().equals(route);
         for(String bad:new String[]{"",event("\"read\""),event("null")+done,event("\"null\"")+done,"data: {\"error\":{}}\n"+done,"data: bad\n"}){
             try{stream.read(new Fake(200,bad),route,new byte[0]);throw new AssertionError();}
             catch(QuickLookup.Retry expected){}

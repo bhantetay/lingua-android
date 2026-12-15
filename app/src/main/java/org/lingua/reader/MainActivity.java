@@ -1183,6 +1183,7 @@ public class MainActivity extends Activity {
         note(col,"Existing books keep their language pair.");
         int keys=0;for(String provider:Ai.PROVIDERS)if(!providerProfile(provider).key.isEmpty())keys++;
         option(col,"Own API keys",String.valueOf(keys),this::profilesMenu);
+        option(col,"Translation speed","Test a sample",this::speedMenu);
         flag(col,"Free models only","Allow Google ML Kit and approved free OpenRouter models only.","ai:freeOnly",false);
         category(col,"Words");note(col,"When you tap a word in a book");
         option(col,"Action",wordAction(),()->pickOption("Word action",new String[]{"Dictionary","Translation","Meaning","Listen"},name->{
@@ -1654,6 +1655,71 @@ public class MainActivity extends Activity {
     private String readSecret(String name){try{return Ai.decrypt(prefs.getString(name,""));}catch(Exception e){return "";}}
     private Ai.Config providerProfile(String provider){int n=Math.max(0,Arrays.asList(Ai.PROVIDERS).indexOf(provider));String k="profile:"+provider+":";if(prefs.contains(k+"model"))return new Ai.Config(provider,prefs.getString(k+"model",Ai.MODELS[n]),readSecret(k+"key"));for(String task:new String[]{"word","paragraph"})if(prefs.getString(task+":provider","OpenAI").equals(provider)){String key=readSecret(task+":key");if(!key.isEmpty())return new Ai.Config(provider,prefs.getString(task+":model",Ai.MODELS[n]),key);}return new Ai.Config(provider,Ai.MODELS[n],"");}
     private String providerCatalog(String provider){switch(provider){case "OpenRouter":return "https://openrouter.ai/collections/free-models";case "Groq":return "https://console.groq.com/docs/models";case "NVIDIA":return "https://build.nvidia.com/";case "Gemini":return "https://ai.google.dev/gemini-api/docs/models";case "OpenAI":return "https://platform.openai.com/docs/models";case "Claude":return "https://console.anthropic.com/";case "DeepSeek":return "https://platform.deepseek.com/";default:return "";}}
+    private void speedMenu(){
+        String[] providers={TranslationPolicy.DEVICE,"OpenRouter","Gemini","Groq"};
+        String[] labels=new String[providers.length];
+        for(int i=0;i<providers.length;i++){
+            String name=providers[i];
+            labels[i]=name;
+        }
+        sheetMenu("Translation speed",labels,i->speedSample(providers[i]));
+    }
+    private void speedSample(String provider){
+        boolean local=TranslationPolicy.DEVICE.equals(provider);
+        String model=SpeedSample.model(provider);
+        Ai.Config sample=local?Ai.DEVICE:new Ai.Config(provider,model,providerProfile(provider).key);
+        if(!sample.ready()){profileEditor(provider,()->speedSample(provider));return;}
+        Dialog dialog=new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout shell=vertical();shell.setBackground(sheetShape());
+        LinearLayout head=horizontal();head.setPadding(d(16),d(4),d(8),0);
+        weight(head,text(provider,Design.SECTION,ink,true));
+        head.addView(iconButton("close","Close",dialog::dismiss));add(shell,head);divider(shell);
+        LinearLayout form=studioForm();
+        note(form,"Thai → English");
+        add(form,text("อ่าน   [àan]",Design.WORD,ink,false));gap(form,6);
+        note(form,SpeedSample.SENTENCE+"  ·  I read a book.");
+        divider(form);gap(form,14);
+        boolean blocked=Ai.freeOnly.getAsBoolean()&&!sample.free();
+        note(form,local?"Runs on this device. The first run may download a language model.":
+            blocked?"Free models only is on. Lingua cannot verify this account’s billing status. Direct tests are blocked.":
+            sample.free()?"One free request with this sample only. No retry or saved result.":
+            "One sample request. Confirm your account is on the free tier with no billing linked. Paid accounts can incur charges.");
+        TextView status=text("",Design.BODY,ink,false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(form,status);
+        if(!blocked){
+            TextView run=link(sample.free()?"Run test":"I use an unbilled account · Run test",()->{});
+            add(form,run);
+            java.util.concurrent.atomic.AtomicBoolean closed=new java.util.concurrent.atomic.AtomicBoolean();
+            dialog.setOnDismissListener(d->closed.set(true));
+            run.setOnClickListener(v->{
+                run.setEnabled(false);status.setText("Translating…");
+                io.execute(()->{
+                    if(closed.get()||Thread.currentThread().isInterrupted())return;
+                    long start=android.os.SystemClock.elapsedRealtime();
+                    String result;
+                    try{
+                        String answer=Ai.ask(sample,"Thai","English",SpeedSample.WORD,SpeedSample.SENTENCE,TRANSLATE_WORD);
+                        result=SpeedSample.elapsed(android.os.SystemClock.elapsedRealtime()-start)+"   ·   "+answer;
+                    }catch(java.net.SocketTimeoutException timeout){result="Timed out. Try again later.";}
+                    catch(Exception failure){
+                        String detail=failure.getMessage();
+                        result=detail!=null&&(detail.startsWith("Provider returned HTTP ")||detail.startsWith(provider+" reached a rate"))?
+                            detail:"Test failed. Check your connection, model access and free quota.";
+                    }
+                    String message=result;
+                    runOnUiThread(()->{
+                        if(closed.get()||!dialog.isShowing()||isDestroyed()||isFinishing())return;
+                        status.setText(message);run.setEnabled(true);
+                    });
+                });
+            });
+        }
+        shell.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));
+        dialog.setContentView(shell);
+        showSheet(dialog,Math.min(d(420),getResources().getDisplayMetrics().heightPixels*85/100));
+    }
     private void profilesMenu(){String[] labels=new String[Ai.PROVIDERS.length];for(int i=0;i<labels.length;i++){Ai.Config c=providerProfile(Ai.PROVIDERS[i]);labels[i]=c.provider+" · "+(c.ready()?c.model:"Not configured");}sheetMenu("Provider profiles",labels,i->profileEditor(Ai.PROVIDERS[i],()->{if(screen==3)showSettings();}));}
     private LinearLayout studioForm(){LinearLayout form=vertical();form.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X3));return form;}
     private ScrollView studioScroll(LinearLayout content){ScrollView sc=new ScrollView(this);sc.setVerticalScrollBarEnabled(false);sc.addView(content);return sc;}
@@ -1661,6 +1727,11 @@ public class MainActivity extends Activity {
     private void profileEditor(String provider,Runnable done){Ai.Config old=providerProfile(provider);LinearLayout form=studioForm();EditText model=studioField(form,"Model ID",old.model,false),key=studioField(form,"API key",old.key,false);key.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);add(form,text("Stored encrypted on this device. Model IDs are editable. Free allowances depend on your account. Strict free mode only permits OpenRouter free IDs. Set a provider-side spending limit.",Design.CAPTION,muted,false));if(provider.equals("OpenAI")){
             add(form,text("OpenAI API usage is billed separately from ChatGPT subscriptions.",Design.LABEL,muted,false));
             add(form,link("OpenAI API keys",()->openUrl("https://platform.openai.com/api-keys")));
+        }else if(provider.equals("Gemini")||provider.equals("Groq")){
+            boolean google=provider.equals("Gemini");
+            note(form,google?"Choose a free-tier project without linked billing. Google may use free-tier content to improve its products.":"Check your organization is on the Free plan before use.");
+            add(form,link(google?"Google AI Studio keys":"Groq API keys",()->openUrl(google?"https://aistudio.google.com/api-keys":"https://console.groq.com/keys")));
+            add(form,link("Use "+SpeedSample.model(provider),()->model.setText(SpeedSample.model(provider))));
         }else if(provider.equals("OpenRouter")){
             add(form,text("Use openrouter/free with an OpenRouter API key. Free models have availability and rate limits.",Design.LABEL,muted,false));
             add(form,link("Use free models",()->model.setText(R.string.free_model_id)));
@@ -1756,7 +1827,7 @@ public class MainActivity extends Activity {
         render[0]=()->{if(!dialog.isShowing())return;form.removeAllViews();edited[0]=null;TextView wordTitle=text(word,20,ink,false);JSONObject currentEntry=findPersonal(source,target,word);bindReading(wordTitle,word,source,currentEntry);add(form,wordTitle);gap(form,8);add(form,text("My Dictionary",12,muted,false));add(form,text(currentEntry==null?"No saved meaning":preferred(currentEntry),16,ink,false));if(currentEntry!=null&&PersonalLexicon.meanings(currentEntry.optString("meaning")).size()>1){List<String> others=PersonalLexicon.meanings(currentEntry.optString("meaning"));others.remove(preferred(currentEntry));add(form,text("Other senses: "+String.join(" · ",others),12,muted,false));}divider(form);
             add(form,text("Evidence",12,muted,false));if(!passage.isEmpty()){TextView contextView=text(passage,12,muted,false);contextView.setMaxLines(3);add(form,contextView);TextView passageToggle=link("Show full passage",()->{});passageToggle.setOnClickListener(v->{boolean open=contextView.getMaxLines()==3;contextView.setMaxLines(open?Integer.MAX_VALUE:3);passageToggle.setText(open?"Show less":"Show full passage");});add(form,passageToggle);}if(!local[0].isEmpty()){TextView details=text(local[0],13,ink,false);if(!evidenceExpanded[0])details.setMaxLines(7);details.setTextIsSelectable(true);add(form,details);TextView expand=link(evidenceExpanded[0]?"Show less":"Show installed evidence",()->{captureEdit.run();evidenceExpanded[0]=!evidenceExpanded[0];render[0].run();});expand.setEnabled(!busy[0]);add(form,expand);}else if(localDone[0])add(form,text("No installed exact-headword evidence retrieved.",13,muted,false));
             if(!online[0].isEmpty()){add(form,text("Wiktionary · retrieved entry · CC BY-SA 4.0",11,muted,false));TextView onlineDetails=text(online[0],12,ink,false);if(!onlineExpanded[0])onlineDetails.setMaxLines(5);onlineDetails.setTextIsSelectable(true);add(form,onlineDetails);TextView expand=link(onlineExpanded[0]?"Show less":"Show online excerpt",()->{captureEdit.run();onlineExpanded[0]=!onlineExpanded[0];render[0].run();});expand.setEnabled(!busy[0]);add(form,expand);add(form,link("Open source revision",()->openUrl(onlineUrl[0])));}TextView web=link(online[0].isEmpty()?"Retrieve Wiktionary reference":"Refresh reference",()->{captureEdit.run();busy[0]=true;result[0]=null;status[0]="Fetching reference…";render[0].run();dictionaryIo.execute(()->{try{OnlineLexicalReference.Evidence e=OnlineLexicalReference.fetch(word,lang);runOnUiThread(()->{if(!dialog.isShowing())return;online[0]=e.text;onlineUrl[0]=e.url;busy[0]=false;status[0]="Reference retrieved; AI has not reviewed it yet.";render[0].run();});}catch(Exception e){runOnUiThread(()->{if(!dialog.isShowing())return;busy[0]=false;status[0]="Online reference unavailable; no new evidence retrieved. "+e.getMessage();render[0].run();});}});});web.setEnabled(!busy[0]);add(form,web);divider(form);
-            TextView model=link(selectedModel[0].provider+" · "+(selectedModel[0].model.isEmpty()?"Set up":selectedModel[0].model)+" ›",()->{captureEdit.run();sheetMenu("Review provider",Ai.PROVIDERS,n->{String provider=Ai.PROVIDERS[n];Runnable use=()->{Ai.Config profile=providerProfile(provider);LinearLayout fields=studioForm();EditText id=studioField(fields,"Model ID",profile.model,false);add(fields,text("Use a specific model ID to compare models from the same provider. Free-only mode accepts only explicitly free OpenRouter IDs.",12,muted,false));formSheet("Review model",fields,formDialog->{String m=id.getText().toString().trim();if(m.isEmpty()){id.setError("Enter a model ID");return;}selectedModel[0]=new Ai.Config(provider,m,profile.key);formDialog.dismiss();render[0].run();});};if(providerProfile(provider).ready())use.run();else profileEditor(provider,use);});});model.setEnabled(!busy[0]);add(form,model);add(form,text("Only the headword is sent to Wiktionary. Asking AI sends the passage, saved senses and retrieved excerpts to the chosen provider. It may charge unless free-only mode is enabled.",11,muted,false));if(!status[0].isEmpty())add(form,text(status[0],12,muted,false));
+            TextView model=link("Choose translator ›",()->{captureEdit.run();sheetMenu("Review provider",Ai.PROVIDERS,n->{String provider=Ai.PROVIDERS[n];Runnable use=()->{Ai.Config profile=providerProfile(provider);LinearLayout fields=studioForm();EditText id=studioField(fields,"Model ID",profile.model,false);add(fields,text("Use a specific model ID to compare models from the same provider. Free-only mode accepts only explicitly free OpenRouter IDs.",12,muted,false));formSheet("Review model",fields,formDialog->{String m=id.getText().toString().trim();if(m.isEmpty()){id.setError("Enter a model ID");return;}selectedModel[0]=new Ai.Config(provider,m,profile.key);formDialog.dismiss();render[0].run();});};if(providerProfile(provider).ready())use.run();else profileEditor(provider,use);});});model.setEnabled(!busy[0]);add(form,model);add(form,text("Only the headword is sent to Wiktionary. Asking AI sends the passage, saved senses and retrieved excerpts to the chosen provider. It may charge unless free-only mode is enabled.",11,muted,false));if(!status[0].isEmpty())add(form,text(status[0],12,muted,false));
             TextView ask=link(result[0]==null?"Ask AI for one meaning":"Compare with selected model",()->{Ai.Config cfg=selectedModel[0];if(!cfg.ready()){profileEditor(cfg.provider,()->{selectedModel[0]=providerProfile(cfg.provider);render[0].run();});return;}captureEdit.run();if(result[0]!=null)compare[0]=resultModel[0]+"\n"+result[0].meaning+"\n"+result[0].reason;JSONObject existing=findPersonal(source,target,word);String before=existing==null?"":existing.optString("meaning");String evidence=local[0]+(!online[0].isEmpty()?"\nWiktionary retrieved excerpt (English-language dictionary):\n"+online[0]:"");String credit=localCredit[0]+(!onlineUrl[0].isEmpty()?"\nWiktionary contributors · CC BY-SA 4.0 · "+onlineUrl[0]:"");final String data;try{data=new JSONObject().put("passage",clip(passage,3000)).put("translation",clip(parallelText,1800)).put("existingApprovedSenses",clip(before,3000)).put("preferredMeaning",existing==null?"":preferred(existing)).put("retrievedEvidence",clip(evidence,10500)).toString();}catch(Exception e){toast("Could not prepare review");return;}busy[0]=true;result[0]=null;status[0]="Comparing meanings…";render[0].run();io.execute(()->{try{String key="meaning-review:"+researchHash(cfg.provider+"\n"+cfg.model+"\n"+source+"\n"+target+"\n"+word+"\n"+credit+"\n"+data);String raw=cache.getString(key,"");boolean cached=!raw.isEmpty();if(!cached)raw=Ai.ask(cfg,source,target,word,data,MeaningReview.PROMPT);MeaningReview proposal=MeaningReview.parse(raw);cache.edit().putString(key,raw).apply();runOnUiThread(()->{if(!dialog.isShowing())return;busy[0]=false;result[0]=proposal;resultModel[0]=cfg.provider+" · "+cfg.model;resultEvidence[0]=credit.trim();resultBefore[0]=before;status[0]=(cached?"Cached · ":"")+(credit.trim().isEmpty()?"AI suggestion · no retrieved references":"AI suggestion · based on retrieved references; not independently verified");render[0].run();});}catch(Exception e){runOnUiThread(()->{if(!dialog.isShowing())return;busy[0]=false;status[0]="Review failed: "+e.getMessage();render[0].run();});}});});ask.setEnabled(!busy[0]);add(form,ask);
             if(!compare[0].isEmpty()){divider(form);add(form,text("Previous model suggestion",11,muted,false));add(form,text(compare[0],12,muted,false));}
             if(result[0]!=null){divider(form);add(form,text("Proposed meaning · "+resultModel[0],12,muted,false));edited[0]=studioField(form,"Concise meaning",result[0].meaning,false);add(form,text(result[0].reason,13,ink,false));if(!resultEvidence[0].isEmpty())add(form,text(resultEvidence[0],11,muted,false));gap(form,8);
@@ -1908,15 +1979,16 @@ public class MainActivity extends Activity {
             case "Groq":return R.drawable.brand_groq;
             case "OpenRouter":return R.drawable.brand_openrouter;
             case "NVIDIA":return R.drawable.brand_nvidia;
+            case "Gemma":return R.drawable.brand_gemma;
+            case "Meta":return R.drawable.brand_meta;
+            case "Liquid":return R.drawable.brand_liquid;
+            case "Z.ai":return R.drawable.brand_zai;
             default:return 0;
         }
     }
     // The supplied marks are 640px square. Keep only a small display copy per theme.
     private final Map<String,Bitmap> serviceIcons=new HashMap<>();
-    private LinearLayout serviceChoice(String name){
-        LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setMinimumHeight(d(56));item.setMinimumWidth(d(63));
-        item.setPadding(d(7),d(4),d(7),0);item.setContentDescription(name);
-        item.setBackground(new RippleDrawable(ColorStateList.valueOf(dark?0x18FFFFFF:0x10000000),null,shape(Color.WHITE,6)));
+    private View serviceMark(String name){
         View mark=new Glyph("book",accent);
         int logo=brandResource(name);
         if(logo!=0){
@@ -1932,15 +2004,21 @@ public class MainActivity extends Activity {
             image.setImageBitmap(icon);
             image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);mark=image;
         }
-        item.addView(mark,new LinearLayout.LayoutParams(d(22),d(22)));gap(item,2);
-        TextView label=text(name.equals(TranslationPolicy.DEVICE)?"ML Kit":name,11,muted,false);label.setGravity(Gravity.CENTER);item.addView(label);
-        gap(item,3);View rule=new View(this);item.addView(rule,new LinearLayout.LayoutParams(-1,d(2)));
+        return mark;
+    }
+    private LinearLayout serviceChoice(String name){
+        LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setMinimumHeight(d(52));item.setMinimumWidth(d(50));
+        item.setPadding(0,d(6),0,0);
+        String description=name.equals("OpenRouter")?"Choose automatically with OpenRouter":name;
+        item.setContentDescription(description);item.setTooltipText(description);
+        item.setBackground(new RippleDrawable(ColorStateList.valueOf(dark?0x18FFFFFF:0x10000000),null,shape(Color.WHITE,6)));
+        item.addView(serviceMark(name),new LinearLayout.LayoutParams(d(23),d(23)));
+        gap(item,8);item.addView(new View(this),new LinearLayout.LayoutParams(d(26),d(2)));
         return item;
     }
     private void selectService(LinearLayout item,boolean active){
         item.setSelected(active);
-        ((TextView)item.getChildAt(2)).setTextColor(active?accent:muted);
-        item.getChildAt(4).setBackgroundColor(active?accent:Color.TRANSPARENT);
+        item.getChildAt(2).setBackgroundColor(active?accent:Color.TRANSPARENT);
     }
     private Ai.Config wordProfile(StudioAction action,Ai.Config selected){
         if(TranslationPolicy.supports(action.id))return selected;
@@ -2033,7 +2111,8 @@ public class MainActivity extends Activity {
         HorizontalScrollView rail=lookupStrip(services);
         LinearLayout localService=serviceChoice("Local");services.addView(localService);
         Map<String,LinearLayout> providers=new LinkedHashMap<>();
-        ArrayList<String> choices=new ArrayList<>(Arrays.asList(Ai.PROVIDERS));
+        boolean freeStrip=Ai.freeOnly.getAsBoolean();
+        ArrayList<String> choices=new ArrayList<>(Arrays.asList(freeStrip?LookupBrand.FREE:Ai.PROVIDERS));
         if(actionTabs.containsKey("Translation"))choices.add(0,TranslationPolicy.DEVICE);
         for(String name:choices){
             LinearLayout item=serviceChoice(name);
@@ -2060,11 +2139,14 @@ public class MainActivity extends Activity {
                 styleTab(item.getValue(),!dictionary&&item.getKey().equals(active[0].id));
             selectService(localService,dictionary);
             localService.setContentDescription(dictionary?"Choose dictionary · "+sourceName[0]:"Local dictionaries");
+            String pick=chosen[0].provider;
+            if(freeStrip&&pick.equals("OpenRouter"))pick=LookupBrand.maker(chosen[0].model);
             for(Map.Entry<String,LinearLayout> item:providers.entrySet())
-                selectService(item.getValue(),!dictionary&&item.getKey().equals(chosen[0].provider));
+                selectService(item.getValue(),!dictionary&&item.getKey().equals(pick));
             if(!picking){
                 revealChoice(tabs,dictionary?dict:actionTabs.get(active[0].id));
-                revealChoice(rail,dictionary?localService:providers.get(chosen[0].provider));
+                View activeService=dictionary?localService:providers.get(pick);
+                if(activeService!=null)revealChoice(rail,activeService);
             }
         };
         shell.prepare=height->{
@@ -2086,21 +2168,18 @@ public class MainActivity extends Activity {
                     add(panel,meaning);gap(panel,3);add(panel,text(instant[0].source,12,muted,false));gap(panel,10);divider(panel);
                 }
                 LinearLayout route=horizontal();
-                TextView model=inspectorAction(profile.provider+" · "+(profile.model.isEmpty()?"Choose model":profile.model)+" ▾",()->{
-                    if(!profile.ready()){run.performClick();return;}
-                    LinearLayout form=studioForm();EditText id=studioField(form,"Model ID",profile.model,false);
-                    note(form,"Use this model for the current lookup. Your saved profile stays unchanged.");
-                    formSheet(profile.provider,form,dialog->{
-                        String name=id.getText().toString().trim();
-                        if(name.isEmpty()||name.length()>160){id.setError("Enter a model ID");return;}
-                        dialog.dismiss();if(dictionaryFrame!=shell||chosen[0]!=profile)return;
-                        manualProfile[0]=chosen[0]=new Ai.Config(profile.provider,name,profile.key);sequence[0]++;busy[0]=false;
-                        reload[0].run();
-                    });
-                });
-                if(profile.device()){
-                    model=text("Google ML Kit · Free",Design.BODY,ink,true);
+                boolean hasResult=!answer[0].isEmpty();
+                String maker=profile.provider.equals("OpenRouter")?LookupBrand.maker(hasResult?credit[0]:profile.model):profile.provider;
+                if(!profile.device()&&hasResult){
+                    View mark=serviceMark(maker);
+                    mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                    mark.setContentDescription(maker);mark.setTooltipText(maker);
+                    LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(d(20),d(20));params.setMarginEnd(d(10));
+                    route.addView(mark,params);
                 }
+                String summary=profile.device()?"On this device":hasResult?(reused[0]?"Saved answer":"Answer"):
+                    wide[0]?"Nearby paragraphs":"This sentence";
+                TextView model=text(summary,Design.LABEL,muted,false);
                 model.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);model.setPadding(0,0,d(6),0);weight(route,model);
                 run.setEnabled(!busy[0]&&(!profile.ready()||!blocked));run.setAlpha(run.isEnabled()?1:.45f);
                 run.setText(!profile.ready()?"Set up":answer[0].isEmpty()?(actionName[0].equals("Translation")?"Translate":"Ask AI"):"Refresh");
@@ -2114,12 +2193,11 @@ public class MainActivity extends Activity {
                             add(panel,line);
                         }
                         streamStatus.setText(status[0]);streamBody.setText(partial[0]);
-                    }else{
-                        if(answer[0].isEmpty())add(panel,text(wide[0]?"Nearby paragraphs · Up to two free requests":"This sentence · Up to two free requests",12,muted,false));
-                        else add(panel,text(reused[0]?"Saved result · "+credit[0]:"Free · "+credit[0],12,muted,false));
+                    }else if(!hasResult&&!busy[0]&&message[0].isEmpty()){
+                        add(panel,text("Free through OpenRouter · One retry if needed",12,muted,false));
                     }
                 }else if(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty()))
-                    add(panel,text(profile.device()?DEVICE_HINT:blocked?"Free models only is on. Choose ML Kit for translations or a free OpenRouter model.":
+                    add(panel,text(profile.device()?DEVICE_HINT:blocked?"Choose a free service below.":
                     "Sends the selection and nearby text to "+profile.provider+". "+(free?"Free model · limits apply.":"API charges may apply."),12,muted,false));
                 gap(panel,10);
             }
@@ -2256,6 +2334,20 @@ public class MainActivity extends Activity {
         for(Map.Entry<String,LinearLayout> item:providers.entrySet()){
             String name=item.getKey();
             item.getValue().setOnClickListener(v->{
+                if(freeStrip&&!name.equals(TranslationPolicy.DEVICE)){
+                    if(dictionaryMode[0])for(StudioAction a:enabled)if(a.id.equals("Translation")){
+                        active[0]=a;actionName[0]=a.title;prompt[0]=a.prompt;break;
+                    }
+                    Runnable choose=()->{
+                        if(dictionaryFrame!=shell)return;
+                        Ai.Config router=providerProfile("OpenRouter");
+                        manualProfile[0]=chosen[0]=new Ai.Config("OpenRouter",LookupBrand.route(name),router.key);
+                        showAi.run();
+                    };
+                    if(providerProfile("OpenRouter").key.isEmpty())profileEditor("OpenRouter",choose);
+                    else choose.run();
+                    return;
+                }
                 if(name.equals(TranslationPolicy.DEVICE))wide[0]=false;
                 if(dictionaryMode[0]||name.equals(TranslationPolicy.DEVICE)){
                     for(StudioAction a:enabled)if(a.id.equals("Translation")){active[0]=a;break;}
@@ -2288,18 +2380,18 @@ public class MainActivity extends Activity {
                 if(dictionaryFrame!=shell||token!=sequence[0]||!busy[0])return;
                 boolean redraw=partial[0].isEmpty()!=chunk.isEmpty();
                 partial[0]=chunk;
-                status[0]=chunk.isEmpty()?"Trying another free model…":"Writing · "+model;
+                status[0]=chunk.isEmpty()?"Trying another free service…":"Writing…";
                 if(redraw)render[0].run();
                 else {streamStatus.setText(status[0]);streamBody.setText(chunk);}
             })):null;
-            pending[0]=stream;status[0]="Connecting · Free";busy[0]=true;message[0]="";answer[0]="";render[0].run();
+            pending[0]=stream;status[0]="Looking up…";busy[0]=true;message[0]="";answer[0]="";render[0].run();
             io.execute(()->{
                 try{
                     String response=Ai.ask(c,b.source,b.target,word,excerpt,instruction,stream);
                     if(TRANSLATE_WORD.equals(instruction)&&!PersonalLexicon.validMeaning(response))throw new IOException("Try a model that returns one concise meaning.");
                     runOnUiThread(()->{
                         if(dictionaryFrame!=shell||token!=sequence[0]||current!=b||isDestroyed())return;
-                        credit[0]=stream==null?c.model:stream.route;
+                        credit[0]=stream==null?c.model:stream.attribution();
                         cache.edit().putString(key,response).putString(key+".model",credit[0]).apply();
                         stop.run();reused[0]=false;answer[0]=response;
                         if(actionName[0].equals("Transcription"))pronunciation[0]=response;
@@ -2327,7 +2419,23 @@ public class MainActivity extends Activity {
                     ||(!dictionaryMode[0]&&answer[0].isEmpty())){edit.run();return;}
             save.performClick();
         });
-        more.setOnClickListener(v->{String k=learnedKey(b,word);ArrayList<String> options=new ArrayList<>(Arrays.asList(prefs.getBoolean(k,false)?"Mark as learning":"Mark as learned","Edit vocabulary entry","Pronunciation details","Original passage","Review meaning with AI","Close lookup"));int partCount=0;for(int[] range:lexicalRanges(b,b.paragraphs.get(i)))if(range[0]>=selectedStart&&range[1]<=selectedEnd&&b.paragraphs.get(i).substring(range[0],range[1]).codePoints().anyMatch(Character::isLetterOrDigit))partCount++;if(partCount>1)options.add("Look up individual words");sheetMenu(word,options.toArray(new String[0]),n->{if(n==0){prefs.edit().putBoolean(k,!prefs.getBoolean(k,false)).apply();refreshSelection();toast(prefs.getBoolean(k,false)?"Marked as learned":"Marked as learning");}if(n==1)edit.run();if(n==4)verify.run();if(n==5)closeDictionary();if(n==6){ArrayList<int[]> parts=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();String p=b.paragraphs.get(i);for(int[] range:lexicalRanges(b,p))if(range[0]>=selectedStart&&range[1]<=selectedEnd&&p.substring(range[0],range[1]).codePoints().anyMatch(Character::isLetterOrDigit)){parts.add(range);labels.add(p.substring(range[0],range[1]));}if(parts.size()<2){toast("Select a multiword phrase first");return;}sheetMenu("Words in selection",labels.toArray(new String[0]),k2->{int[] r=parts.get(k2);lookupSelection(b,i,r[0],r[1]);});}if(n==2||n==3){LinearLayout content=studioForm();if(n==2){if(isThai(b.source))addThaiDetail(content,word,findEntry(b,word));else add(content,text("Listen to the selected word or use AI pronunciation.",13,muted,false));}else{TextView passage=text(b.paragraphs.get(i),14,ink,false);inspectorTextStyle(passage);passage.setTextLocale(locale(b.source));add(content,passage);}Dialog detail=new Dialog(this);detail.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout frame=vertical();frame.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(16),0,d(8),0);weight(header,text(n==2?"Pronunciation":"Original passage",15,ink,true));header.addView(inspectorIcon("close","Close",detail::dismiss));add(frame,header);frame.addView(studioScroll(content),new LinearLayout.LayoutParams(-1,0,1));detail.setContentView(frame);showSheet(detail,panelHeight(.46f));}});});
+        more.setOnClickListener(v->{String k=learnedKey(b,word);ArrayList<String> options=new ArrayList<>(Arrays.asList(prefs.getBoolean(k,false)?"Mark as learning":"Mark as learned","Edit vocabulary entry","Pronunciation details","Original passage","Review meaning with AI","Close lookup"));int partCount=0;for(int[] range:lexicalRanges(b,b.paragraphs.get(i)))if(range[0]>=selectedStart&&range[1]<=selectedEnd&&b.paragraphs.get(i).substring(range[0],range[1]).codePoints().anyMatch(Character::isLetterOrDigit))partCount++;if(partCount>1)options.add("Look up individual words");
+            if(!dictionaryMode[0]&&!chosen[0].device())options.add("Translator settings");
+            sheetMenu(word,options.toArray(new String[0]),n->{
+                if(options.get(n).equals("Translator settings")){
+                    Ai.Config profile=chosen[0];
+                    LinearLayout form=studioForm();EditText id=studioField(form,"Model ID",profile.model,false);
+                    note(form,"For this lookup only. Your saved choice stays the same.");
+                    formSheet(profile.provider,form,dialog->{
+                        String name=id.getText().toString().trim();
+                        if(name.isEmpty()||name.length()>160){id.setError("Enter a model ID");return;}
+                        if(freeStrip&&!PersonalLexicon.freeRoute(profile.provider,name)){id.setError("Choose a free option");return;}
+                        dialog.dismiss();if(dictionaryFrame!=shell||chosen[0]!=profile)return;
+                        manualProfile[0]=chosen[0]=new Ai.Config(profile.provider,name,profile.key);
+                        showAi.run();
+                    });return;
+                }
+                if(n==0){prefs.edit().putBoolean(k,!prefs.getBoolean(k,false)).apply();refreshSelection();toast(prefs.getBoolean(k,false)?"Marked as learned":"Marked as learning");}if(n==1)edit.run();if(n==4)verify.run();if(n==5)closeDictionary();if(n==6){ArrayList<int[]> parts=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();String p=b.paragraphs.get(i);for(int[] range:lexicalRanges(b,p))if(range[0]>=selectedStart&&range[1]<=selectedEnd&&p.substring(range[0],range[1]).codePoints().anyMatch(Character::isLetterOrDigit)){parts.add(range);labels.add(p.substring(range[0],range[1]));}if(parts.size()<2){toast("Select a multiword phrase first");return;}sheetMenu("Words in selection",labels.toArray(new String[0]),k2->{int[] r=parts.get(k2);lookupSelection(b,i,r[0],r[1]);});}if(n==2||n==3){LinearLayout content=studioForm();if(n==2){if(isThai(b.source))addThaiDetail(content,word,findEntry(b,word));else add(content,text("Listen to the selected word or use AI pronunciation.",13,muted,false));}else{TextView passage=text(b.paragraphs.get(i),14,ink,false);inspectorTextStyle(passage);passage.setTextLocale(locale(b.source));add(content,passage);}Dialog detail=new Dialog(this);detail.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout frame=vertical();frame.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(16),0,d(8),0);weight(header,text(n==2?"Pronunciation":"Original passage",15,ink,true));header.addView(inspectorIcon("close","Close",detail::dismiss));add(frame,header);frame.addView(studioScroll(content),new LinearLayout.LayoutParams(-1,0,1));detail.setContentView(frame);showSheet(detail,panelHeight(.46f));}});});
         cancel.setOnClickListener(v->{selecting[0]=false;selected.clear();if(!dictionaryMode[0])senses.clear();render[0].run();});
         save.setOnClickListener(v->{if(busy[0])return;if(!selecting[0]){if(!dictionaryMode[0]){senses.clear();if(actionName[0].equals("Translation")||actionName[0].equals("Meaning")||actionName[0].equals("Definitions")||actionName[0].equals("Concise meaning"))senses.addAll(WordSenses.lines("AI · "+chosen[0].provider+" · "+credit[0],answer[0]));}if(senses.isEmpty()){edit.run();return;}selected.clear();JSONObject old=findEntry(b,word);if(old!=null){Set<String> prior=new HashSet<>(Arrays.asList(old.optString("meaning").split("\\r?\\n")));for(WordSenses.Sense s:senses)if(prior.contains(s.meaning))selected.add(s.key());}if(senses.size()==1)selected.add(senses.get(0).key());if(!ReaderLookup.quickSave(senses,old!=null,dictionaryMode[0])){
                 selecting[0]=true;if(shell.getHeight()<lookupHeight(1))resizePanel(shell,lookupHeight(1));scroll.scrollTo(0,0);render[0].run();return;

@@ -11,7 +11,8 @@ final class FreeStream {
     private final BiConsumer<String,String> progress;
     private volatile boolean cancelled;
     private volatile HttpURLConnection connection;
-    volatile String route;
+    volatile String route,reported="";
+    String attribution(){return reported.isEmpty()?route:reported;}
     FreeStream(String model,BiConsumer<String,String> listener){route=model;progress=listener;}
     void cancel(){
         cancelled=true;
@@ -24,7 +25,7 @@ final class FreeStream {
     String read(HttpURLConnection con,String model,byte[] payload) throws Exception {
         check();
         if(!PersonalLexicon.freeRoute("OpenRouter",model))throw new IOException("Free models only");
-        connection=con;
+        connection=con;reported="";
         try{
             check();
             if(!model.equals(route)){route=model;progress.accept(route,"");}
@@ -55,6 +56,8 @@ final class FreeStream {
                 }
                 JSONObject event=new JSONObject(data);
                 if(!event.isNull("error"))throw new QuickLookup.Retry("The provider interrupted this answer.");
+                String id=event.optString("model","");
+                if(id.length()<=160&&id.matches("[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+")&&!QuickLookup.ROUTER.equals(id))reported=id;
                 JSONArray choices=event.optJSONArray("choices");
                 if(choices==null||choices.length()==0)continue;
                 JSONObject choice=choices.getJSONObject(0);

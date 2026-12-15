@@ -13,7 +13,7 @@ import android.util.Base64;
 
 final class Ai {
     static final String[] PROVIDERS = {"OpenAI", "Gemini", "Claude", "DeepSeek", "Groq", "OpenRouter", "NVIDIA"};
-    static final String[] MODELS = {"gpt-4o-mini", "gemini-2.5-flash", "", "deepseek-flash", "", "openrouter/free", ""};
+    static final String[] MODELS = {"gpt-4o-mini", SpeedSample.GEMINI, "", "deepseek-flash", SpeedSample.GROQ, "openrouter/free", ""};
     static class Config {
         final String provider, model, key;
         Config(String p,String m,String k){provider=p;model=m;key=k;}
