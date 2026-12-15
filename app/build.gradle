@@ -35,7 +35,25 @@ android {
 
 dependencies {
     implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.recyclerview:recyclerview:1.4.0'
+    implementation 'com.google.android.material:material:1.12.0'
     implementation 'org.jsoup:jsoup:1.18.3'
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
     implementation 'com.google.re2j:re2j:1.8'
+}
+
+// Build-time acquisition of official OFL fonts and pinned Lucide vectors.
+// No runtime network access is needed for typography or icons.
+def visualDir = layout.buildDirectory.dir('generated/linguaVisual')
+def visualAssets = tasks.register('prepareVisualAssets', Exec) {
+    inputs.file('tools/visual_assets.py')
+    outputs.dir(visualDir)
+    commandLine 'python3', file('tools/visual_assets.py').absolutePath, visualDir.get().asFile.absolutePath
+}
+android.sourceSets.main.assets.srcDir(visualDir.map { it.dir('assets') })
+android.sourceSets.main.res.srcDir(visualDir.map { it.dir('res') })
+tasks.configureEach { task ->
+    if (task.name == 'preBuild' || task.name.matches('(merge|package|generate).*?(Resources|Assets)')) {
+        task.dependsOn(visualAssets)
+    }
 }

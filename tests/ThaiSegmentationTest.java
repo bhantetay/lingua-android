@@ -1,0 +1,8 @@
+package org.lingua.reader;
+import java.util.*;
+public class ThaiSegmentationTest {
+ static int n;static void ok(boolean v){n++;if(!v)throw new AssertionError("check "+n);}
+ public static void main(String[] args){String s="วันนี้เรียนรู้ภาษาไทย";List<Integer> b=Arrays.asList(0,3,6,11,14,18,21); // create boundaries from exact pieces instead
+ String[] pieces={"วัน","นี้","เรียน","รู้","ภาษา","ไทย"};b=new ArrayList<>();b.add(0);int pos=0;for(String p:pieces){pos+=p.length();b.add(pos);}ok(pos==s.length());List<int[]> ranges=ThaiSegmentation.segment(s,b,Set.of("ภาษาไทย","เรียนรู้"),Set.of());ok(ThaiSegmentation.annotated(s,ranges).equals("วัน|นี้|เรียนรู้|ภาษาไทย"));ok(ThaiSegmentation.correction(s,"วันนี้|เรียนรู้|ภาษาไทย")!=null);ok(ThaiSegmentation.correction(s,"วันนี้|เรียน|รู้|ภาษา") == null);ok(ThaiSegmentation.correction("ก้","ก|้")==null);ok(ThaiSegmentation.correction("x😀","x\ud83d|\ude00")==null);ok(ThaiSegmentation.correction("a|b","a|b")==null);ok(ThaiSegmentation.correction("abc","|abc")==null);
+ Random rng=new Random(31);for(int k=0;k<2000;k++){StringBuilder text=new StringBuilder();List<Integer> boundaries=new ArrayList<>();boundaries.add(0);for(int j=0;j<1+rng.nextInt(30);j++){text.append(pieces[rng.nextInt(pieces.length)]);boundaries.add(text.length());}String input=text.toString();List<int[]> r=ThaiSegmentation.segment(input,boundaries,Set.of("เรียนรู้","ภาษาไทย"),Set.of("วันนี้"));ok(ThaiSegmentation.annotated(input,r).replace("|","").equals(input));int at=0;for(int[] a:r){ok(a[0]==at&&a[1]>a[0]);at=a[1];}ok(at==input.length());}System.out.println("Thai segmentation: "+n+" assertions passed");}
+}

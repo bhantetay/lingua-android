@@ -143,3 +143,16 @@ See WORD-PANEL.md. Avoid repeating title, pronunciation, dictionary labels or co
 
 ### Thai reading aids
 Word separation is optional and display-only. Preserve the original text and map lookup, selection, copying and playback offsets back to it. Use spaces, not word cards. Never claim estimated segmentation is infallible. Offer a clean reader preset explicitly rather than silently replacing a reader's saved preferences; paragraph controls hidden from the margin must remain accessible through Reading tools.
+
+### Phases 4–6 reader refinements
+The reader should prioritize the text: one toolbar row, neutral canvas, unobtrusive optional margin menus, slim typography and preserved user appearance choices. Reading mode and Auto AI live in Reading tools. Show contextual dictionary ranking as a heuristic, never as authoritative disambiguation. Reference pronunciation must disclose unknown/ambiguous words rather than invent a phonetic form. Use custom confirmation sheets for high-friction reading actions; retain accessible 48dp targets. Validate on a device before claiming visual quality.
+
+## Native foundation: typography and icons
+
+Use the shared `EditorialType` for text surfaces; reader typeface choices are language-specific and live. Default Thai is Noto Sans Thai Looped, with Noto Serif Thai and modern Noto Sans Thai as alternatives. Latin default is Noto Sans, editorial serif is Noto Serif. Preserve regular/medium weights, proper Thai mark clearance and Latin pronunciation diacritics. Do not hardcode unrelated font families in new screens. Use the shared Lucide vector mapping, 24-unit viewport, 1.65 stroke, 18–20dp display size and 48dp touch target; avoid arbitrary emoji and drawn icons for controls. Use mature native component behaviour where appropriate, keeping our custom editorial appearance. See NATIVE-FOUNDATION.md for scope, provenance and acceptance gates.
+
+### Read destination and colour continuity
+Read is a searchable book-selection destination, never an implicit open-book action. Explicit selection restores the saved paragraph; leaving the reader returns to the shelf. Library remains the collection management destination. Neutral graphite/ivory surfaces, blue selection and slate-blue learned words replace legacy green. Migrate old green preferences once across both modes, without deleting reading data or unrelated preferences; custom colour and wallpaper remain opt-in.
+
+## Personal dictionary and AI review
+Personal preferred sense appears before external sources; additional senses are retained, collapsed where practical. One explicit user approval per changed entry. Distinguish retrieved references, AI suggestions and user approvals; do not label AI output as independently verified. Do not accept model-invented citation URLs as references. Free-only dispatch must fail closed for unrecognized models, without silent provider fallback. All new controls need real behavior, compact native sheets and device acceptance testing.
