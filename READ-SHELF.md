@@ -13,3 +13,7 @@ Cumulative update based on Native Foundation. The earlier 1508.mp4 reference was
 - All 12 JVM test suites pass, including prior dictionary, pronunciation, segmentation, backup, review and reader regressions.
 - Java syntax and XML parsing pass.
 - Native Android compilation, asset fetching and actual device rendering/navigation are not verified locally. Test light/dark, pre-existing Forest preferences, selection and playback highlights, Read tab, two different book positions, system back, toolbar back, rotation and search. A deliberate non-green custom palette or custom image is retained. No change to signing, package identity or persisted book schema.
+
+## Shelf presentation
+
+Library features the current book above a thin rule. Books without imported artwork use a locally drawn landscape on both shelves. The title stays beside the image so narrow thumbnails cannot split words. A book without saved page or paragraph state shows Start reading and its page count. Saved positions use the existing page-based progress indicator. Read retains search and recency ordering. Check narrow screens, enlarged type, imported artwork and Thai titles in both themes on device.

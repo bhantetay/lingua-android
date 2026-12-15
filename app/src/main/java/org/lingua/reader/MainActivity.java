@@ -135,7 +135,54 @@ public class MainActivity extends Activity {
     private int pageCount(Book b){return Math.max(1,(b.paragraphs.size()+PAGE-1)/PAGE);}
     private void importText(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/plain");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,IMPORT);}
     private void readBook(Book b){prefs.edit().putLong("opened:"+b.id,System.currentTimeMillis()).apply();current=b;page=Math.max(0,Math.min(pageCount(b)-1,prefs.getInt("page:"+b.id,0)));pendingParagraph=Math.max(0,Math.min(b.paragraphs.size()-1,prefs.getInt("paragraph:"+b.id,page*PAGE)));position();openReader();}
-    private View cover(Book b,boolean large){if(!b.cover.isEmpty()){Bitmap image=smallCover(b.cover,large);if(image!=null){ImageView v=new ImageView(this);v.setImageBitmap(image);v.setScaleType(ImageView.ScaleType.CENTER_CROP);v.setBackground(shape(paper,3));v.setClipToOutline(true);return v;}}String name=b.title.trim();String initial=name.isEmpty()?"·":new String(Character.toChars(name.codePointAt(0)));int[] colors={0xff465462,0xff716051,0xff535d6d,0xff6b5863};LinearLayout cover=vertical();cover.setBackground(shape(colors[Math.floorMod(b.id.hashCode(),colors.length)],3));cover.setPadding(d(5),d(6),d(4),d(5));cover.setGravity(Gravity.CENTER_VERTICAL);TextView title=text(large?name:initial,large?10:18,0xfff7f1e6,false);title.setTypeface(type().face(EditorialType.hasThai(title.getText())?"thai_serif":"latin_serif",400));title.setMaxLines(large?3:1);title.setEllipsize(TextUtils.TruncateAt.END);add(cover,title);if(large){gap(cover,5);View rule=new View(this);rule.setBackgroundColor(0x99f7f1e6);cover.addView(rule,new LinearLayout.LayoutParams(d(13),1));}return cover;}
+    private View cover(Book b,boolean large){if(!b.cover.isEmpty()){Bitmap image=smallCover(b.cover,large);if(image!=null){ImageView v=new ImageView(this);v.setImageBitmap(image);v.setScaleType(ImageView.ScaleType.CENTER_CROP);v.setBackground(shape(paper,3));v.setClipToOutline(true);return v;}}
+        View art=new ShelfCover(this,b.id);
+        art.setBackground(shape(paper,3));
+        art.setClipToOutline(true);
+        return art;
+    }
+
+    private EditText shelfSearch(String hint,String query){
+        EditText search=field(hint,query);
+        android.graphics.drawable.Drawable icon=getDrawable(R.drawable.lucide_search).mutate();
+        icon.setTint(muted);
+        icon.setBounds(0,0,d(18),d(18));
+        search.setCompoundDrawablesRelative(icon,null,null,null);
+        search.setCompoundDrawablePadding(d(10));
+        return search;
+    }
+
+    private TextView bookTitle(Book book,int size){
+        TextView title=text(book.title,size,ink,false);
+        if(book.title.codePoints().allMatch(cp->cp<0x300))
+            title.setTypeface(type().face("latin_serif",400));
+        title.setMaxLines(3);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        return title;
+    }
+
+    private View featuredBook(Book book){
+        boolean started=prefs.contains("paragraph:"+book.id)||prefs.contains("page:"+book.id);
+        int pages=pageCount(book);
+        int pageIndex=Math.max(0,Math.min(pages-1,prefs.getInt("page:"+book.id,0)));
+        LinearLayout row=horizontal(),meta=vertical();
+        row.setPadding(0,d(20),0,d(24));
+        boolean compact=getResources().getConfiguration().screenWidthDp<360;
+        row.addView(cover(book,true),new LinearLayout.LayoutParams(d(compact?88:108),d(compact?130:160)));
+        space(row,compact?14:20);
+        add(meta,text(started?"Continue reading":"Start reading",Design.LABEL,accent,true));
+        gap(meta,6);
+        add(meta,bookTitle(book,21));
+        if(!book.author.isEmpty())add(meta,text(book.author,Design.LABEL,muted,false));
+        gap(meta,4);
+        add(meta,text(book.source+" · "+book.target,Design.LABEL,muted,false));
+        gap(meta,16);
+        add(meta,text(started?"Page "+(pageIndex+1)+" of "+pages:pages+(pages==1?" page":" pages"),Design.CAPTION,muted,false));
+        if(started){gap(meta,6);progressLine(meta,pageIndex+1,pages);}
+        weight(row,meta);
+        touch(row,Color.TRANSPARENT,Design.RADIUS,()->readBook(book));
+        return row;
+    }
     
     private void gap(LinearLayout l,int h){l.addView(new View(this),new LinearLayout.LayoutParams(1,d(h)));}
     private void divider(LinearLayout l){View v=new View(this);v.setBackgroundColor(line);l.addView(v,new LinearLayout.LayoutParams(-1,1));}
@@ -157,7 +204,7 @@ public class MainActivity extends Activity {
         int activeTab=tab==READ_SHELF?1:tab;
         LinearLayout bar=horizontal();bar.setBackgroundColor(paper);bar.setPadding(d(8),d(3),d(8),d(3));
         String[] names={"Library","Read","Words","Settings"};String[] icons={"library","book","words","settings"};
-        for(int i=0;i<4;i++){final int n=i;LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setMinimumHeight(d(48));item.setPadding(0,d(2),0,d(2));int c=i==activeTab?ink:muted;
+        for(int i=0;i<4;i++){final int n=i;LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setMinimumHeight(d(48));item.setPadding(0,d(2),0,d(2));int c=i==activeTab?accent:muted;
             FrameLayout plate=new FrameLayout(this);FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(d(20),d(20),Gravity.CENTER);plate.addView(new Glyph(icons[i],c),ip);item.addView(plate,new LinearLayout.LayoutParams(d(40),d(24)));
             TextView label=text(names[i],Design.NAV,c,i==activeTab);label.setGravity(Gravity.CENTER);label.setMaxLines(2);item.addView(label);item.setContentDescription(names[i]);item.setSelected(i==activeTab);
             touch(item,Color.TRANSPARENT,12,()->{if(n==activeTab)return;auto=false;if(n==0)showLibrary();else if(n==1)showReadShelf();else if(n==2)showWords();else showSettings();});weight(bar,item);
@@ -172,29 +219,30 @@ public class MainActivity extends Activity {
     private void position(){prefs.edit().putString("last",current.id).putInt("page:"+current.id,page).apply();}
     private void showLibrary(){
         base(0);LinearLayout col=scroll();LinearLayout header=horizontal();weight(header,heading("Library"));header.addView(iconButton("plus","Add a book",this::chooseAdd));add(col,header);gap(col,Design.X3);
-        Book active=current==null?books.get(0):current;int p=Math.max(0,Math.min(prefs.getInt("page:"+active.id,0),pageCount(active)-1));
-        groupTitle(col,"Continue reading");LinearLayout hero=group();LinearLayout row=horizontal();row.setPadding(0,d(Design.X3),0,d(Design.X3));row.addView(cover(active,true),new LinearLayout.LayoutParams(d(52),d(76)));space(row,Design.X4);
-        LinearLayout meta=vertical();add(meta,text(active.source+" · "+active.target,Design.CAPTION,muted,false));gap(meta,Design.X1);TextView title=text(active.title,Design.EMPHASIS,ink,false);title.setLetterSpacing(-.01f);if(active.title.codePoints().allMatch(cp->cp<0x300))title.setTypeface(type().face(EditorialType.hasThai(title.getText())?"thai_serif":"latin_serif",400));title.setMaxLines(3);title.setEllipsize(TextUtils.TruncateAt.END);add(meta,title);gap(meta,Design.X2);add(meta,text("Page "+(p+1)+" of "+pageCount(active),Design.CAPTION,muted,false));gap(meta,Design.X2);progressLine(meta,p+1,pageCount(active));weight(row,meta);space(row,Design.X2);row.addView(new Glyph("next",accent),new LinearLayout.LayoutParams(d(18),d(18)));touch(row,Color.TRANSPARENT,Design.RADIUS,()->readBook(active));add(hero,row);add(col,hero);gap(col,Design.X5);
-        LinearLayout section=horizontal();weight(section,sectionTitle("Your books"));section.addView(link("Free books",this::showCatalogue));add(col,section);gap(col,Design.X1);EditText search=field("Search books or authors",libraryQuery);add(col,search);gap(col,Design.X2);
+        divider(col);
+        add(col,featuredBook(current==null?books.get(0):current));
+        divider(col);
+        gap(col,Design.X4);
+        LinearLayout section=horizontal();weight(section,sectionTitle("Your books"));section.addView(link("Free books",this::showCatalogue));add(col,section);gap(col,Design.X1);EditText search=shelfSearch("Search books or authors",libraryQuery);add(col,search);gap(col,Design.X2);
         LinearLayout filter=horizontal();weight(filter,text(showAllFolders?"All books":libraryFolder.isEmpty()?"Unfiled":libraryFolder,Design.LABEL,muted,true));filter.addView(link("Collections",()->chooseFolder(true,v->{showAllFolders=v.equals("\u0001");libraryFolder=showAllFolders?"":v;showLibrary();})));add(col,filter);
-        LinearLayout shelf=group();Runnable refresh=()->{shelf.removeAllViews();String q=libraryQuery.toLowerCase(Locale.ROOT).trim();int count=0;for(Book b:books){if(!showAllFolders&&!prefs.getString("book:folder:"+b.id,"").equals(libraryFolder))continue;if(!(b.title+" "+b.author+" "+b.source).toLowerCase(Locale.ROOT).contains(q))continue;if(count++>0)divider(shelf);LinearLayout item=horizontal();item.setPadding(0,d(6),0,d(6));item.addView(cover(b,false),new LinearLayout.LayoutParams(d(32),d(46)));space(item,Design.X3);LinearLayout info=vertical();TextView t=text(b.title,Design.BODY,ink,false);t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);add(info,t);if(!b.author.isEmpty()){TextView author=text(b.author,Design.CAPTION,muted,false);author.setMaxLines(1);author.setEllipsize(TextUtils.TruncateAt.END);add(info,author);}add(info,text(b.source+" · "+b.target,Design.CAPTION,muted,false));weight(item,info);touch(item,Color.TRANSPARENT,Design.RADIUS,()->readBook(b));View more=iconButton("more","Options for "+b.title,()->bookMenu(b));item.addView(more,new LinearLayout.LayoutParams(d(Design.TOUCH),-2));add(shelf,item);}if(count==0){TextView empty=text("No books found",Design.BODY,muted,false);empty.setPadding(0,d(Design.X4),0,d(Design.X4));add(shelf,empty);}};
+        LinearLayout shelf=group();Runnable refresh=()->{shelf.removeAllViews();String q=libraryQuery.toLowerCase(Locale.ROOT).trim();int count=0;for(Book b:books){if(!showAllFolders&&!prefs.getString("book:folder:"+b.id,"").equals(libraryFolder))continue;if(!(b.title+" "+b.author+" "+b.source).toLowerCase(Locale.ROOT).contains(q))continue;if(count++>0)divider(shelf);LinearLayout item=horizontal();item.setPadding(0,d(6),0,d(6));item.addView(cover(b,false),new LinearLayout.LayoutParams(d(48),d(71)));space(item,Design.X3);LinearLayout info=vertical();add(info,bookTitle(b,16));gap(info,4);if(!b.author.isEmpty()){TextView author=text(b.author,Design.CAPTION,muted,false);author.setMaxLines(1);author.setEllipsize(TextUtils.TruncateAt.END);add(info,author);}add(info,text(b.source+" · "+b.target,Design.CAPTION,muted,false));weight(item,info);touch(item,Color.TRANSPARENT,Design.RADIUS,()->readBook(b));View more=iconButton("more","Options for "+b.title,()->bookMenu(b));item.addView(more,new LinearLayout.LayoutParams(d(Design.TOUCH),-2));add(shelf,item);}if(count==0){TextView empty=text("No books found",Design.BODY,muted,false);empty.setPadding(0,d(Design.X4),0,d(Design.X4));add(shelf,empty);}};
         refresh.run();watchField(search,v->{libraryQuery=v;refresh.run();});add(col,shelf);gap(col,Design.X4);
     }
 
     // Read is a destination, not an instruction to resume the last book.
     private void showReadShelf(){
         base(READ_SHELF);LinearLayout col=scroll();add(col,heading("Read"));gap(col,Design.X2);
-        EditText search=field("Find a book",readQuery);add(col,search);gap(col,Design.X4);
+        EditText search=shelfSearch("Find a book",readQuery);add(col,search);gap(col,Design.X4);
         String last=prefs.getString("last","");ArrayList<Book> ordered=new ArrayList<>(books);
         ordered.sort((a,b)->{if(a.id.equals(last)!=b.id.equals(last))return a.id.equals(last)?-1:1;int recent=Long.compare(prefs.getLong("opened:"+b.id,0),prefs.getLong("opened:"+a.id,0));return recent!=0?recent:a.title.compareToIgnoreCase(b.title);});
         LinearLayout list=vertical();Runnable refresh=()->{list.removeAllViews();String q=readQuery.trim().toLowerCase(Locale.ROOT);int count=0;
             for(Book b:ordered){if(!(b.title+" "+b.author+" "+b.source+" "+b.target).toLowerCase(Locale.ROOT).contains(q))continue;
-                if(count++>0)divider(list);LinearLayout row=horizontal();row.setPadding(0,d(10),0,d(10));row.addView(cover(b,true),new LinearLayout.LayoutParams(d(44),d(64)));space(row,Design.X3);
-                LinearLayout meta=vertical();TextView name=text(b.title,Design.EMPHASIS,ink,false);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);add(meta,name);
+                if(count++>0)divider(list);LinearLayout row=horizontal();row.setPadding(0,d(10),0,d(10));row.addView(cover(b,true),new LinearLayout.LayoutParams(d(54),d(80)));space(row,Design.X3);
+                LinearLayout meta=vertical();add(meta,bookTitle(b,17));
                 if(!b.author.isEmpty()){TextView author=text(b.author,Design.CAPTION,muted,false);author.setMaxLines(1);author.setEllipsize(TextUtils.TruncateAt.END);add(meta,author);}
                 gap(meta,2);add(meta,text(b.source+" · "+b.target,Design.CAPTION,muted,false));
                 boolean started=prefs.contains("paragraph:"+b.id)||prefs.contains("page:"+b.id);int p=Math.max(0,Math.min(pageCount(b)-1,prefs.getInt("page:"+b.id,0)));
-                gap(meta,3);add(meta,text(started?"Page "+(p+1)+" of "+pageCount(b):"Not started",Design.CAPTION,b.id.equals(last)?accent:muted,false));weight(row,meta);space(row,Design.X2);row.addView(new Glyph("next",muted),new LinearLayout.LayoutParams(d(16),d(16)));
+                gap(meta,3);add(meta,text(started?"Page "+(p+1)+" of "+pageCount(b):"Not started",Design.CAPTION,b.id.equals(last)?accent:muted,false));if(started){gap(meta,6);progressLine(meta,p+1,pageCount(b));}weight(row,meta);space(row,Design.X2);row.addView(new Glyph("next",muted),new LinearLayout.LayoutParams(d(16),d(16)));
                 row.setContentDescription(b.title+", "+b.source+", "+(started?"page "+(p+1):"not started"));touch(row,Color.TRANSPARENT,0,()->{android.view.inputmethod.InputMethodManager im=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(im!=null)im.hideSoftInputFromWindow(search.getWindowToken(),0);readBook(b);});add(list,row);
             }
             if(count==0){TextView empty=text("No matching books",Design.BODY,muted,false);empty.setPadding(0,d(12),0,d(12));add(list,empty);}
