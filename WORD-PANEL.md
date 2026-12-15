@@ -19,5 +19,5 @@ ReaderLookupTest covers drag thresholds, pair direction, scripts, fallback, pers
 1. Open sample paragraph containing เรียน with LEXiTRON installed. Expand Other meanings and confirm source, all three senses, no expanded example until tapped. Ensure word/romanization do not overlap at system font scales.
 2. Tap the plus, select learn only, Save (1). Inspect vocabulary and verify correct meaning and source; verify Cancel does not change saved data.
 3. Tap another word without closing panel. Switch AI and source, request an explanation, check late responses don't overwrite another word. Confirm all custom actions available and saved data retained.
-4. Drag panel, rotate, switch light/dark, try long definitions and narrow screens. Check bottom system inset, reading anchor, contrast and TalkBack. More actions should remain accessible without the stock selection dialog.
+4. Drag panel, rotate, switch light/dark, try long definitions and narrow screens. Compare a single grip tap from Expanded to Compact with a slow drag. Both should expose the first short meaning without scrolling. Check bottom system inset, reading anchor, contrast and TalkBack. More actions should remain accessible without the stock selection dialog.
 5. Existing source picker and secondary menus still use custom sheets; full-app menu/editor visual redesign is outside this focused patch.

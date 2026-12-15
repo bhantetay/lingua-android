@@ -1896,7 +1896,18 @@ public class MainActivity extends Activity {
     }
     private void studioSheet(Book b,int i,String word,Ai.Config initial){
         if(appearanceFrame!=null)closeAppearance();
-        final LinearLayout shell=vertical();GradientDrawable inspectorSurface=sheetShape();inspectorSurface.setColor(paper);shell.setBackground(inspectorSurface);
+        // Decide which rows consume space before measuring the weighted scroll area.
+        // A rapid snap can skip intermediate layout passes on slower devices.
+        class LookupPanel extends LinearLayout {
+            java.util.function.IntConsumer prepare;
+            public LookupPanel(android.content.Context context){super(context);setOrientation(VERTICAL);}
+            @Override protected void onMeasure(int width,int height){
+                if(prepare!=null)prepare.accept(MeasureSpec.getSize(height));
+                super.onMeasure(width,height);
+            }
+        }
+        final LookupPanel shell=new LookupPanel(this);
+        GradientDrawable inspectorSurface=sheetShape();inspectorSurface.setColor(paper);shell.setBackground(inspectorSurface);
         View grip=dragHandle(shell,this::closeDictionary);grip.setMinimumHeight(d(24));add(shell,grip);
         final LinearLayout fixed=vertical();fixed.setPadding(d(10),0,d(10),0);
         List<StudioAction> enabled=orderedActions(true);
@@ -1970,17 +1981,15 @@ public class MainActivity extends Activity {
                 revealChoice(rail,dictionary?localService:providers.get(chosen[0].provider));
             }
         };
-        Runnable layoutPanel=()->{
-            boolean compact=compactLookup(shell.getHeight())&&!selecting[0]&&dictionaryMode[0];
+        shell.prepare=height->{
+            boolean compact=compactLookup(height)&&!selecting[0]&&dictionaryMode[0];
             tabs.setVisibility(compact||selecting[0]?View.GONE:View.VISIBLE);
+            if(compact&&footer.getVisibility()==View.VISIBLE)scroll.scrollTo(0,0);
             footer.setVisibility(compact?View.GONE:View.VISIBLE);
         };
-        shell.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->{
-            if(bottom-t!=ob-ot)layoutPanel.run();
-        });
         render[0]=()->{
             int oldY=scroll.getScrollY();panel.removeAllViews();
-            layoutPanel.run();
+            shell.requestLayout();
             if(!dictionaryMode[0]&&!selecting[0]){
                 Ai.Config profile=chosen[0];boolean free=PersonalLexicon.freeRoute(profile.provider,profile.model);
                 boolean blocked=Ai.freeOnly.getAsBoolean()&&!free;
