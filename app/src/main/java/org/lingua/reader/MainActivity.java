@@ -283,7 +283,7 @@ public class MainActivity extends Activity {
         LinearLayout targetAudio=iconButton("play","Listen to translation",()->speak(paragraphTranslation(book,idx),book.target));add(actions,targetAudio);
         TextView translate=readerIcon("translate","Translate paragraph",()->{if(alternativeText(book,idx))return;for(LiveRow row:liveRows)if(row.translation==translation)row.manuallyShown=true;translation.setVisibility(View.VISIBLE);styleReading(translation,book.target,true);requestParagraph(book,idx,translation,token,true);});add(actions,translate);
         TextView phrase=readerIcon("more","Paragraph tools",()->paragraphTools(book,idx,translation,token));add(actions,phrase);content.addView(actions,new LinearLayout.LayoutParams(d(48),-2));add(panel,content);
-        View separator=new View(this);boolean followed=idx<book.paragraphs.size()-1;LiveRow live=new LiveRow(book,idx,original,translation,chapterLabel,actions,audio,translate,phrase,panel,separator,followed);live.loading=progress;live.targetAudio=targetAudio;live.readingLine=readingLine;
+        View separator=new View(this);boolean followed=idx<book.paragraphs.size()-1;LiveRow live=new LiveRow(book,idx,original,translation,chapterLabel,actions,audio,translate,phrase,panel,separator,followed);live.attribution=googleCredit(readerMode().equals("dark"));add(passage,live.attribution);live.loading=progress;live.targetAudio=targetAudio;live.readingLine=readingLine;
         if(prepend){readerColumn.addView(panel,0,new LinearLayout.LayoutParams(-1,-2));if(followed)readerColumn.addView(separator,1,new LinearLayout.LayoutParams(-1,0));liveRows.add(0,live);}else{add(readerColumn,panel);if(followed)readerColumn.addView(separator,new LinearLayout.LayoutParams(-1,0));liveRows.add(live);}
         applyLiveRow(live);if(activeTranslation!=null&&activeTranslation.book==book&&activeTranslation.index==idx)showTranslationJob(activeTranslation,null,null);
     }
@@ -298,7 +298,7 @@ public class MainActivity extends Activity {
     private ReaderAnchor captureAnchor(){if(readerScroll==null||liveRows.isEmpty())return null;int y=readerScroll.getScrollY();for(LiveRow r:liveRows){if(r.panel.getBottom()>y){TextView v=r.original;android.text.Layout l=v.getLayout();int top=withinColumn(v)+v.getTotalPaddingTop();if(l!=null&&v.getVisibility()==View.VISIBLE&&y>=top&&y<top+l.getHeight()){int ln=l.getLineForVertical(y-top);return new ReaderAnchor(r.index,sourceOffset(v,l.getLineStart(ln)),y-top-l.getLineTop(ln));}return new ReaderAnchor(r.index,-1,y-r.panel.getTop());}}return new ReaderAnchor(liveRows.get(liveRows.size()-1).index,-1,0);}
     private void restoreAnchor(ReaderAnchor a,boolean persist){if(a==null||readerScroll==null){readerLayoutBusy=false;return;}final ScrollView target=readerScroll;final int revision=++anchorRevision;readerLayoutBusy=true;pendingReflowAnchor=a;target.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){public boolean onPreDraw(){if(target.getViewTreeObserver().isAlive())target.getViewTreeObserver().removeOnPreDrawListener(this);if(target!=readerScroll||revision!=anchorRevision)return true;int y=target.getScrollY();for(LiveRow r:liveRows)if(r.index==a.index){y=r.panel.getTop()+a.delta;android.text.Layout l=r.original.getLayout();if(a.offset>=0&&l!=null&&r.original.getVisibility()==View.VISIBLE){int ln=l.getLineForOffset(displayStart(r.original,a.offset));y=withinColumn(r.original)+r.original.getTotalPaddingTop()+l.getLineTop(ln)+a.delta;}break;}if(dictionaryFrame!=null&&selectedIndex>=0){for(LiveRow r:liveRows)if(r.index==selectedIndex&&r.original.getLayout()!=null){android.text.Layout l=r.original.getLayout();int ln=l.getLineForOffset(displayStart(r.original,selectedStart));int top=withinColumn(r.original)+r.original.getTotalPaddingTop()+l.getLineTop(ln);if(top<y||top+l.getLineBottom(ln)-l.getLineTop(ln)>y+target.getHeight())y=Math.max(0,top-d(12));break;}}target.scrollTo(0,Math.max(0,y));readerLayoutBusy=false;pendingReflowAnchor=null;if(persist)updateReaderProgress(a.index);return true;}});target.invalidate();}
     private void extendReader(boolean before){if(readerLayoutBusy||liveRows.isEmpty()||readerColumn==null)return;int first=liveRows.get(0).index,last=liveRows.get(liveRows.size()-1).index;if(before&&first==0||!before&&last>=current.paragraphs.size()-1)return;ReaderAnchor a=captureAnchor();readerLayoutBusy=true;if(before){for(int n=first-1;n>=ReaderWindow.precedingStart(first,PAGE);n--)insertReaderRow(current,n,true,generation);}else{for(int n=last+1;n<=ReaderWindow.followingEnd(last,current.paragraphs.size(),PAGE);n++)insertReaderRow(current,n,false,generation);}while(liveRows.size()>ReaderWindow.maxRows(PAGE)){LiveRow r=liveRows.remove(before?liveRows.size()-1:0);readerColumn.removeView(r.panel);readerColumn.removeView(r.separator);}restoreAnchor(a,false);}
-    private Locale locale(String lang){switch(lang.toLowerCase(Locale.ROOT)){case "thai":return Locale.forLanguageTag("th-TH");case "english":return Locale.ENGLISH;case "sinhala":return Locale.forLanguageTag("si-LK");case "french":return Locale.FRENCH;case "german":return Locale.GERMAN;case "japanese":return Locale.JAPANESE;case "chinese":return Locale.CHINESE;case "spanish":return Locale.forLanguageTag("es");default:for(String code:Locale.getISOLanguages()){Locale l=Locale.forLanguageTag(code);if(l.getDisplayLanguage(Locale.ENGLISH).equalsIgnoreCase(lang))return l;}return Locale.forLanguageTag(lang);}}
+    static Locale locale(String lang){switch(lang.toLowerCase(Locale.ROOT)){case "thai":return Locale.forLanguageTag("th-TH");case "english":return Locale.ENGLISH;case "sinhala":return Locale.forLanguageTag("si-LK");case "french":return Locale.FRENCH;case "german":return Locale.GERMAN;case "japanese":return Locale.JAPANESE;case "chinese":return Locale.CHINESE;case "spanish":return Locale.forLanguageTag("es");default:for(String code:Locale.getISOLanguages()){Locale l=Locale.forLanguageTag(code);if(l.getDisplayLanguage(Locale.ENGLISH).equalsIgnoreCase(lang))return l;}return Locale.forLanguageTag(lang);}}
     private int selectedIndex=-1,selectedStart=-1,selectedEnd=-1;
     private String wordSpacing(Book b){return isThai(b.source)?prefs.getString("thai:wordSpacing","Subtle"):"Natural";}
     private int sourceOffset(TextView view,int offset){Object tag=view.getTag();return tag instanceof WordSpacing?((WordSpacing)tag).source(offset):offset;}
@@ -335,10 +335,25 @@ public class MainActivity extends Activity {
     private void updateLookupHighlight(){for(LiveRow row:liveRows){CharSequence t=row.original.getText();if(t instanceof Spannable){Spannable sp=(Spannable)t;for(android.text.style.BackgroundColorSpan span:sp.getSpans(0,sp.length(),android.text.style.BackgroundColorSpan.class))if(!(span instanceof SpeechHighlight))sp.removeSpan(span);if(row.index==selectedIndex&&selectedStart>=0&&selectedEnd<=row.book.paragraphs.get(row.index).length())sp.setSpan(new android.text.style.BackgroundColorSpan(roleColor("Highlighting")),displayStart(row.original,selectedStart),displayEnd(row.original,selectedEnd),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}else setReaderText(row.original,row.book,row.index);}}
     private void refreshSelection(){for(LiveRow row:liveRows){setReaderText(row.original,row.book,row.index);row.original.setHighlightColor(roleColor("Highlighting"));}if(audioPlaying)paintSpeech(true);}
     private String context(Book b,int i){StringBuilder s=new StringBuilder();for(int n=Math.max(0,i-1);n<=Math.min(b.paragraphs.size()-1,i+1);n++){String p=b.paragraphs.get(n);if(p.length()>2400)p=p.substring(0,2400);s.append(n==i?"[Current] ":"[Nearby] ").append(p).append('\n');}return s.toString();}
-    private Ai.Config config(String task){if(task.equals("automatic")&&!prefs.contains("automatic:provider"))return config("paragraph");if(task.equals("translator")&&!prefs.contains("translator:provider"))return config("word");if(task.equals("research")&&!prefs.contains("research:provider"))return config("word");String provider=prefs.getString(task+":provider","OpenAI");if(prefs.getBoolean(task+":shared",false)){Ai.Config profile=providerProfile(provider);return new Ai.Config(provider,prefs.getString(task+":modelOverride",profile.model),profile.key);}String model=prefs.getString(task+":model",Ai.MODELS[0]);return new Ai.Config(provider,model,readSecret(task+":key"));}
+    private static final String DEVICE_HINT="Free · Text stays on this device. First use downloads a language pack (about 30 MB per language).";
+    private static final String DEVICE_WAIT="Preparing language pack and translating…";
+    private Ai.Config config(String task){
+        if(task.equals("research"))return cloudConfig(task);
+        String parent=TranslationPolicy.parent(task);
+        if(!task.equals(parent)&&!prefs.contains("settings:device:"+task)&&!prefs.contains(task+":provider"))return config(parent);
+        return prefs.getBoolean("settings:device:"+task,true)?Ai.DEVICE:cloudConfig(task);
+    }
+    // Keep existing credentials, task-specific overrides and generative actions independent.
+    private Ai.Config cloudConfig(String task){
+        if(task.equals("research")&&!prefs.contains("research:provider"))return cloudConfig("word");
+        String provider=prefs.getString(task+":provider","OpenAI");if(prefs.getBoolean(task+":shared",false)){Ai.Config profile=providerProfile(provider);return new Ai.Config(provider,prefs.getString(task+":modelOverride",profile.model),profile.key);}String model=prefs.getString(task+":model",Ai.MODELS[0]);return new Ai.Config(provider,model,readSecret(task+":key"));}
     private String cacheKey(Ai.Config c,Book b,int i,String selected,boolean word){try{String v="v1\n"+c.provider+"\n"+c.model+"\n"+b.source+"\n"+b.target+"\n"+word+"\n"+selected+"\n"+context(b,i);return android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(v.getBytes(StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);}catch(Exception e){throw new IllegalStateException(e);}}
-    private String paragraphTranslation(Book b,int i){Ai.Config c=config("paragraph");String value=cache.getString(cacheKey(c,b,i,b.paragraphs.get(i),false),"");if(value.isEmpty()&&prefs.contains("automatic:provider"))value=cache.getString(cacheKey(config("automatic"),b,i,b.paragraphs.get(i),false),"");if(value.isEmpty()&&i<b.translations.size())value=b.translations.get(i);if(value.isEmpty())value=offlineValue(b,i);if(value.isEmpty()&&b.id.equals(SAMPLE))return EN[i];return value;}
-    private void paragraphLoading(TextView view,boolean show){for(LiveRow row:liveRows)if(row.translation==view&&row.loading!=null)row.loading.setVisibility(show?View.VISIBLE:View.GONE);}
+    private String paragraphTranslation(Book b,int i){Ai.Config c=config("paragraph");String value=cache.getString(cacheKey(c,b,i,b.paragraphs.get(i),false),"");if(value.isEmpty()&&(prefs.contains("automatic:provider")||prefs.contains("settings:device:automatic")))value=cache.getString(cacheKey(config("automatic"),b,i,b.paragraphs.get(i),false),"");if(value.isEmpty()&&i<b.translations.size())value=b.translations.get(i);if(value.isEmpty())value=offlineValue(b,i);if(value.isEmpty()&&b.id.equals(SAMPLE))return EN[i];return value;}
+    private boolean isGoogleResult(Book b,int i,CharSequence value){
+        String key=cacheKey(Ai.DEVICE,b,i,b.paragraphs.get(i),false);
+        return value.length()>0&&cache.getString(key,"").contentEquals(value);
+    }
+    private void paragraphLoading(TextView view,boolean show){for(LiveRow row:liveRows)if(row.translation==view&&row.loading!=null){row.loading.setVisibility(show?View.VISIBLE:View.GONE);row.attribution.setVisibility(!show&&isGoogleResult(row.book,row.index,view.getText())?View.VISIBLE:View.GONE);}}
     // Phase 2: one paragraph network worker; automatic work is scheduled only when idle.
     private final ExecutorService paragraphIo=Executors.newSingleThreadExecutor();
     private final Handler mainHandler=new Handler(Looper.getMainLooper());
@@ -353,13 +368,13 @@ public class MainActivity extends Activity {
     }
     private void schedulePrefetch(){mainHandler.removeCallbacks(prefetchTick);mainHandler.postDelayed(prefetchTick,220);}
     private void stopAuto(){auto=false;mainHandler.removeCallbacks(prefetchTick);updateAutoStatus();}
-    private void toggleAuto(){if(auto){autoNotice="Automatic translation stopped";stopAuto();return;}if(activeTranslation!=null&&!activeTranslation.manual){toast("An earlier automatic request is still finishing");return;}if(cachedOnly()){toast("Cached only is selected in Translators & actions");return;}if(!config("automatic").ready()){toast("Set an automatic provider first in Settings.");return;}int limit=prefs.getInt("prefetch:limit",30),ahead=prefs.getInt("prefetch:ahead",3);confirmSheet("Automatic translation","Translate the current and up to "+ahead+" upcoming paragraphs as you read. Up to "+limit+" new requests this session. Text and nearby context go to "+config("automatic").provider+" · "+config("automatic").model+". Charges may apply. Stop at any time (an active request may finish).","Enable",()->{autoAttempts=0;autoCompleted=0;autoNotice="";auto=true;parallel=true;prefs.edit().putBoolean("parallel",true).apply();redrawReader();schedulePrefetch();});}
+    private void toggleAuto(){if(auto){autoNotice="Automatic translation stopped";stopAuto();return;}if(activeTranslation!=null&&!activeTranslation.manual){toast("An earlier automatic request is still finishing");return;}if(cachedOnly()){toast("Cached only is selected in Translators & actions");return;}if(!config("automatic").ready()){toast("Set an automatic provider first in Settings.");return;}int limit=prefs.getInt("prefetch:limit",30),ahead=prefs.getInt("prefetch:ahead",3);confirmSheet("Automatic translation","Translate the current and up to "+ahead+" upcoming paragraphs as you read. Up to "+limit+" new requests this session. "+(config("automatic").device()?DEVICE_HINT:"Text and nearby context go to "+config("automatic").provider+" · "+config("automatic").model+". Charges may apply.")+" Stop at any time (an active request may finish).","Enable",()->{autoAttempts=0;autoCompleted=0;autoNotice="";auto=true;parallel=true;prefs.edit().putBoolean("parallel",true).apply();redrawReader();schedulePrefetch();});}
     private void updateAutoStatus(){if(autoControl!=null)autoControl.setText(auto?"Stop AI":"Auto AI");if(autoStatus!=null){String s=auto?autoCompleted+" ready · "+autoAttempts+"/"+prefs.getInt("prefetch:limit",30)+" requests"+(activeTranslation!=null?" · translating…":""):autoNotice;autoStatus.setText(s);autoStatus.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);}}
     private void prefetchSettings(){LinearLayout form=studioForm();EditText ahead=studioField(form,"Upcoming paragraphs (1–12)",""+prefs.getInt("prefetch:ahead",3),false),cap=studioField(form,"New requests per session (1–500)",""+prefs.getInt("prefetch:limit",30),false);ahead.setInputType(2);cap.setInputType(2);add(form,text("Only untranslated passages are requested. Cached and imported translations are reused. This is a request limit, not a spending limit.",Design.CAPTION,muted,false));formSheet("Automatic translation",form,dlg->{try{int a=Integer.parseInt(ahead.getText().toString()),c=Integer.parseInt(cap.getText().toString());if(a<1||a>12||c<1||c>500)throw new IllegalArgumentException();boolean running=auto;stopAuto();prefs.edit().putInt("prefetch:ahead",a).putInt("prefetch:limit",c).apply();dlg.dismiss();if(running)toast("Settings saved. Enable Auto AI to start a new session.");}catch(Exception e){toast("Enter a look-ahead of 1–12 and a limit of 1–500");}});}
     private void requestParagraph(Book b,int i,TextView view,int token,boolean explicit){
         if(!explicit){schedulePrefetch();return;}Ai.Config c=config("paragraph");if(!c.ready()){String local=paragraphTranslation(b,i);view.setText(local.isEmpty()?"Configure a paragraph provider in Settings.":local);return;}
         String key=cacheKey(c,b,i,b.paragraphs.get(i),false),cached=cache.getString(key,"");if(!cached.isEmpty()){view.setText(cached);paragraphLoading(view,false);return;}
-        view.setText("Translating…");paragraphLoading(view,true);
+        view.setText(c.device()?DEVICE_WAIT:"Translating…");paragraphLoading(view,true);
         if(activeTranslation!=null&&activeTranslation.key.equals(key)){activeTranslation.userRequested=true;return;}
         if(!manualQueue.containsKey(key))manualQueue.put(key,new TranslationJob(b,i,c,key,context(b,i),true));pumpTranslations();
     }
@@ -378,8 +393,8 @@ public class MainActivity extends Activity {
     }
     private void showTranslationJob(TranslationJob j,String value,String error){if(screen!=1||current!=j.book||j.index>=j.book.paragraphs.size()||!cacheKey(config(j.manual?"paragraph":"automatic"),j.book,j.index,j.book.paragraphs.get(j.index),false).equals(j.key))return;
         for(LiveRow row:liveRows)if(row.index==j.index){if(value==null){if(j.userRequested||parallel){row.loading.setVisibility(View.VISIBLE);}return;}ReaderAnchor a=captureAnchor();row.loading.setVisibility(View.GONE);if(!value.isEmpty()){row.translation.setText(value);if(j.userRequested)row.manuallyShown=true;applyLiveRow(row);if(audioPlaying)paintSpeech(true);restoreAnchor(a,false);}else if(j.userRequested){row.translation.setText("Translation unavailable. "+error);row.translation.setVisibility(View.VISIBLE);}return;}}
-    private void compareModels(Book b,int index){Ai.Config first=config("paragraph");if(!first.ready()){toast("Configure the paragraph provider first");return;}String[] labels=new String[Ai.PROVIDERS.length];for(int n=0;n<labels.length;n++){Ai.Config c=providerProfile(Ai.PROVIDERS[n]);labels[n]=c.provider+" · "+(c.ready()?c.model:"Not configured");}sheetMenu("Compare with…",labels,n->{Ai.Config other=providerProfile(Ai.PROVIDERS[n]);if(!other.ready()){toast("Configure this provider in AI Studio first");return;}LinearLayout form=studioForm();add(form,text("Current: "+first.provider+" · "+first.model,Design.BODY,ink,false));EditText model=studioField(form,"Second model ID",other.model,false);add(form,text("Up to two new API requests. Both models receive the same paragraph and nearby text. Cached results are reused.",Design.CAPTION,muted,false));formSheet("Compare translations",form,dlg->{String id=model.getText().toString().trim();if(id.isEmpty()||(first.provider.equals(other.provider)&&first.model.equals(id))){model.setError("Choose a different model");return;}dlg.dismiss();runComparison(b,index,first,new Ai.Config(other.provider,id,other.key));});});}
-    private void runComparison(Book b,int i,Ai.Config first,Ai.Config second){LinearLayout content=studioForm();add(content,text(b.paragraphs.get(i),Design.BODY,ink,false));gap(content,8);LinearLayout columns=horizontal();columns.setGravity(Gravity.TOP);TextView[] outputs=new TextView[2];Ai.Config[] models={first,second};for(int k=0;k<2;k++){LinearLayout col=vertical();add(col,text(models[k].provider+" · "+models[k].model,Design.LABEL,accent,true));gap(col,8);outputs[k]=text("Waiting…",Design.BODY,ink,false);outputs[k].setTextIsSelectable(true);add(col,outputs[k]);columns.addView(col,new LinearLayout.LayoutParams(0,-2,1));if(k==0)space(columns,12);}add(content,columns);Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();weight(header,sectionTitle("Model comparison"));header.addView(link("Done",dialog::dismiss));header.setPadding(d(16),0,d(12),0);add(shell,header);shell.addView(studioScroll(content),new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);showSheet(dialog,Math.round(getResources().getDisplayMetrics().heightPixels*.80f));java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);dialog.setOnDismissListener(v->cancelled.set(true));String selected=b.paragraphs.get(i),nearby=context(b,i);String[] keys={cacheKey(first,b,i,selected,false),cacheKey(second,b,i,selected,false)};io.execute(()->{for(int k=0;k<2;k++){if(cancelled.get()||Thread.currentThread().isInterrupted())break;String result;try{result=cache.getString(keys[k],"");if(result.isEmpty()){result=Ai.translate(models[k],b.source,b.target,selected,nearby,false);cache.edit().putString(keys[k],result).apply();}}catch(Exception e){result="Unavailable: "+e.getMessage();}final int column=k;final String answer=result;runOnUiThread(()->{if(dialog.isShowing())outputs[column].setText(answer);});}});}
+    private void compareModels(Book b,int index){Ai.Config first=config("paragraph");if(!first.ready()){toast("Configure the paragraph provider first");return;}String[] labels=new String[Ai.PROVIDERS.length];for(int n=0;n<labels.length;n++){Ai.Config c=providerProfile(Ai.PROVIDERS[n]);labels[n]=c.provider+" · "+(c.ready()?c.model:"Not configured");}sheetMenu("Compare with…",labels,n->{Ai.Config other=providerProfile(Ai.PROVIDERS[n]);if(!other.ready()){toast("Configure this provider in AI Studio first");return;}LinearLayout form=studioForm();add(form,text("Current: "+first.provider+" · "+first.model,Design.BODY,ink,false));EditText model=studioField(form,"Second model ID",other.model,false);add(form,text(first.device()?DEVICE_HINT+" The second model receives the paragraph and nearby text. API charges may apply.":"Up to two new API requests. Both models receive the same paragraph and nearby text. Cached results are reused.",Design.CAPTION,muted,false));formSheet("Compare translations",form,dlg->{String id=model.getText().toString().trim();if(id.isEmpty()||(first.provider.equals(other.provider)&&first.model.equals(id))){model.setError("Choose a different model");return;}dlg.dismiss();runComparison(b,index,first,new Ai.Config(other.provider,id,other.key));});});}
+    private void runComparison(Book b,int i,Ai.Config first,Ai.Config second){LinearLayout content=studioForm();add(content,text(b.paragraphs.get(i),Design.BODY,ink,false));gap(content,8);LinearLayout columns=horizontal();columns.setGravity(Gravity.TOP);TextView[] outputs=new TextView[2];Ai.Config[] models={first,second};for(int k=0;k<2;k++){LinearLayout col=vertical();add(col,text(models[k].provider+" · "+models[k].model,Design.LABEL,accent,true));gap(col,8);outputs[k]=text("Waiting…",Design.BODY,ink,false);outputs[k].setTextIsSelectable(true);add(col,outputs[k]);columns.addView(col,new LinearLayout.LayoutParams(0,-2,1));if(k==0)space(columns,12);}add(content,columns);Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();weight(header,sectionTitle("Model comparison"));header.addView(link("Done",dialog::dismiss));header.setPadding(d(16),0,d(12),0);add(shell,header);shell.addView(studioScroll(content),new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);showSheet(dialog,Math.round(getResources().getDisplayMetrics().heightPixels*.80f));java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);dialog.setOnDismissListener(v->cancelled.set(true));String selected=b.paragraphs.get(i),nearby=context(b,i);String[] keys={cacheKey(first,b,i,selected,false),cacheKey(second,b,i,selected,false)};io.execute(()->{for(int k=0;k<2;k++){if(cancelled.get()||Thread.currentThread().isInterrupted())break;String result;try{result=cache.getString(keys[k],"");if(result.isEmpty()){result=Ai.translate(models[k],b.source,b.target,selected,nearby,false);cache.edit().putString(keys[k],result).apply();}}catch(Exception e){result="Unavailable: "+e.getMessage();}final int column=k;final String answer=result;runOnUiThread(()->{if(dialog.isShowing()){outputs[column].setText(answer);if(models[column].device()&&!answer.startsWith("Unavailable:"))add((LinearLayout)outputs[column].getParent(),googleCredit(dark));}});}});}
     // Thai lexical merging preserves original offsets for highlighting and selection.
     private volatile Set<String> segmentationLexicon=Collections.emptySet();
     private int segmentationRevision=0;
@@ -527,7 +542,10 @@ public class MainActivity extends Activity {
         return "No linked book";
     }
 
-    private static final String TRANSLATE_WORD="Translate only the selected expression into the target language. Use context if present. Return one concise translation on a single line without labels, quotes or commentary. Do not invent a meaning.";
+    static final String TRANSLATE_WORD="Translate only the selected expression into the target language. Use context if present. Return one concise translation on a single line without labels, quotes or commentary. Do not invent a meaning.";
+    private Ai.Config definitionProfile(){
+        return cloudConfig(prefs.contains("translator:provider")?"translator":"word");
+    }
     private void wordProvider(Runnable done){
         selectProvider("translator","Translation provider",done);
     }
@@ -536,13 +554,13 @@ public class MainActivity extends Activity {
     private void translationLine(LinearLayout parent,String word,String source,String target,
                                  java.util.function.Consumer<WordSenses.Sense> save){
         LinearLayout section=vertical();add(parent,section);
-        Ai.Config profile=config("translator");boolean define="Definition".equals(prefs.getString("settings:translator","Translation"));String instruction=define?"Define the selected word in the target language in one short line under 180 characters.":TRANSLATE_WORD;
+        boolean define="Definition".equals(prefs.getString("settings:translator","Translation"));Ai.Config profile=define?definitionProfile():config("translator");String instruction=define?"Define the selected word in the target language in one short line under 180 characters.":TRANSLATE_WORD;
         Book standalone=new Book("lookup","",source,target,Collections.singletonList(""));
         String key=studioKey(profile,standalone,0,word,instruction);
         String credit="AI · "+profile.provider+" · "+profile.model;
-        boolean free=PersonalLexicon.freeRoute(profile.provider,profile.model);
+        boolean free=profile.free();
         boolean blocked=Ai.freeOnly.getAsBoolean()&&!free;
-        String billing=getString(free?R.string.ai_free_label:R.string.ai_paid_label,profile.model);
+        String billing=profile.device()?"Google ML Kit · On device":getString(free?R.string.ai_free_label:R.string.ai_paid_label,profile.model);
         Runnable settings=()->selectProvider("translator","Translation provider",()->{if(screen==2&&dictionaryTab==0)showWords();});
         LinearLayout bar=horizontal();
         TextView provider=link(profile.provider+(free?" · Free":""),settings);
@@ -550,7 +568,7 @@ public class MainActivity extends Activity {
         weight(bar,provider);
         TextView run=link(!profile.ready()||blocked?"Set up AI":define?"Define":"Translate",()->{});
         TextView sound=link("AI reading",()->{});
-        if(profile.ready()&&!blocked)weight(bar,sound);
+        if(!profile.device()&&profile.ready()&&!blocked)weight(bar,sound);
         weight(bar,run);add(section,bar);
         TextView status=text("",Design.CAPTION,muted,false);
         add(section,status);
@@ -562,7 +580,7 @@ public class MainActivity extends Activity {
             TextView result=thaiLabel(answer,Design.BODY,ink);
             result.setTextIsSelectable(true);weight(row,result);
             row.addView(iconButton("words","Save AI translation",()->save.accept(new WordSenses.Sense(credit,answer,"",""))));
-            add(output,row);
+            add(output,row);if(profile.device())add(output,googleCredit(dark));
             run.setVisibility(View.GONE);
         };
         String phonetics="Give only a beginner-friendly Latin phonetic reading of the source expression. Include tone marks for tonal languages. Do not translate or explain. If uncertain, return just ?. One line.";
@@ -579,13 +597,13 @@ public class MainActivity extends Activity {
         if(!cached.isEmpty())display.accept(cached);
         else if(blocked)status.setText(R.string.ai_strict_route);
         else if(!profile.ready())status.setText(R.string.ai_setup_hint);
-        else status.setText(getString(R.string.ai_dictionary_disclosure,billing));
+        else status.setText(profile.device()?DEVICE_HINT:getString(R.string.ai_dictionary_disclosure,billing));
         int token=generation;
         View.OnClickListener request=v->{
             boolean pronounce=v==sound;
             if(!profile.ready()||blocked){settings.run();return;}
             if(!run.isEnabled())return;
-            run.setEnabled(false);sound.setEnabled(false);status.setText(getString(R.string.ai_waiting,profile.provider));
+            run.setEnabled(false);sound.setEnabled(false);status.setText(profile.device()?DEVICE_WAIT:getString(R.string.ai_waiting,profile.provider));
             io.execute(()->{
                 try{
                     String reply=Ai.ask(profile,source,target,word,"",pronounce?phonetics:instruction).trim();
@@ -600,7 +618,7 @@ public class MainActivity extends Activity {
                 }catch(Exception error){
                     runOnUiThread(()->{
                         if(token!=generation||!section.isAttachedToWindow()||isDestroyed())return;
-                        status.setText(R.string.ai_no_answer);sound.setEnabled(true);
+                        status.setText(error instanceof IOException?error.getMessage():getString(R.string.ai_no_answer));sound.setEnabled(true);
                         run.setEnabled(true);
                     });
                 }
@@ -1165,7 +1183,7 @@ public class MainActivity extends Activity {
         note(col,"Existing books keep their language pair.");
         int keys=0;for(String provider:Ai.PROVIDERS)if(!providerProfile(provider).key.isEmpty())keys++;
         option(col,"Own API keys",String.valueOf(keys),this::profilesMenu);
-        flag(col,"Free models only","Allow only approved free OpenRouter models.","ai:freeOnly",false);
+        flag(col,"Free models only","Allow Google ML Kit and approved free OpenRouter models only.","ai:freeOnly",false);
         category(col,"Words");note(col,"When you tap a word in a book");
         option(col,"Action",wordAction(),()->pickOption("Word action",new String[]{"Dictionary","Translation","Meaning","Listen"},name->{
             prefs.edit().putString("settings:word",name).putBoolean("settings:enabled:"+name,true).apply();showSettings();
@@ -1182,16 +1200,16 @@ public class MainActivity extends Activity {
         gap(col,10);note(col,"Compare providers using the bookmarked paragraph in "+current.title+". Review the request before sending.");
     }
     private void service(LinearLayout col,String task){
-        Ai.Config c=config(task);boolean inherits=task.equals("automatic")||task.equals("translator");
+        Ai.Config c=task.equals("translator")&&"Definition".equals(prefs.getString("settings:translator","Translation"))?definitionProfile():config(task);boolean inherits=task.equals("automatic")||task.equals("translator");
         option(col,"Service",c.ready()?c.provider:"Set up",()->{
             if(!inherits){editProvider(task,"Choose service");return;}
             String other=task.equals("automatic")?"paragraph":"word";
             sheetMenu("Service",new String[]{"Use "+other+" service","Choose separately"},n->{
-                if(n==0){prefs.edit().remove(task+":provider").remove(task+":shared").remove(task+":modelOverride").apply();showSettings();}
+                if(n==0){prefs.edit().remove("settings:device:"+task).remove(task+":provider").remove(task+":shared").remove(task+":modelOverride").apply();showSettings();}
                 else editProvider(task,"Choose service");
             });
         });
-        if(c.ready())note(col,c.model+(inherits&&!prefs.contains(task+":provider")?" · linked":""));
+        if(c.ready())note(col,(c.device()?"On device · Free":c.model)+(inherits&&!prefs.contains("settings:device:"+task)&&!prefs.contains(task+":provider")?" · linked":""));
     }
     private boolean alternativeText(Book b,int i){
         String action=prefs.getString("settings:text","Translation");
@@ -1328,7 +1346,7 @@ public class MainActivity extends Activity {
         option(col,"Update access","",this::updateAccess);option(col,"Release page","",()->openUrl(OnlineBooks.RELEASE));
     }
     private void privacyNotice(){
-        alert().setTitle(ui("Privacy policy")).setMessage("Books, reading positions, tap recommendations and vocabulary are stored on this device. Optional diagnostics stay here too. Backups you export contain reading data, without API keys.\n\nAI requests send selected text and relevant context to your chosen provider. Automatic requests require a session you start. Network voices may send speech text to the speech engine. Online dictionaries, catalogues, public downloads and updates contact their respective services.").setPositiveButton("Done",null).show();
+        alert().setTitle(ui("Privacy policy")).setMessage("Books, reading positions, tap recommendations and vocabulary are stored on this device. Optional diagnostics stay here too. Backups you export contain reading data, without API keys.\n\nGoogle ML Kit downloads language models and translates on device. Google may collect SDK diagnostics. Cloud AI requests send selected text and relevant context to your chosen provider. Automatic requests require a session you start. Network voices may send speech text to the speech engine. Online dictionaries, catalogues, public downloads and updates contact their respective services.").setPositiveButton("Done",null).show();
     }
     private static synchronized void installDiagnostics(SharedPreferences store){
         if(diagnosticsReady)return;
@@ -1463,7 +1481,7 @@ public class MainActivity extends Activity {
     private static final class LiveRow {
         final Book book;final int index;final TextView original,translation,chapter,translate,phrase;
         final LinearLayout actions,audio,panel;final View separator;final boolean followed;
-        String spans="";boolean manuallyShown=false;ProgressBar loading;TextView readingLine;LinearLayout targetAudio;
+        String spans="";boolean manuallyShown=false;ProgressBar loading;TextView readingLine;ImageView attribution;LinearLayout targetAudio;
         LiveRow(Book b,int i,TextView o,TextView t,TextView c,LinearLayout a,LinearLayout au,TextView tr,TextView ph,LinearLayout p,View sep,boolean f){
             book=b;index=i;original=o;translation=t;chapter=c;actions=a;audio=au;translate=tr;phrase=ph;panel=p;separator=sep;followed=f;
         }
@@ -1479,6 +1497,7 @@ public class MainActivity extends Activity {
         boolean only=prefs.getBoolean("reader:translationOnly",false),has=!paragraphTranslation(r.book,r.index).isEmpty();
         r.original.setVisibility(only&&has?View.GONE:View.VISIBLE);
         r.translation.setVisibility(parallel||only&&has||r.manuallyShown?View.VISIBLE:View.GONE);
+        r.attribution.setVisibility(has&&r.translation.getVisibility()==View.VISIBLE&&isGoogleResult(r.book,r.index,r.translation.getText())?View.VISIBLE:View.GONE);
         if(!has){r.translation.setTextSize(Design.LABEL);if(!r.manuallyShown)r.translation.setVisibility(View.GONE);else r.translation.setVisibility(View.VISIBLE);}
         if(r.readingLine!=null){boolean show=isThai(r.book.source)&&prefs.getBoolean("thai:readingLine",false)&&r.original.getVisibility()==View.VISIBLE;r.readingLine.setVisibility(show?View.VISIBLE:View.GONE);if(show){String line=pronunciationLine(r.book,r.index);if(!line.contentEquals(r.readingLine.getText()))r.readingLine.setText(line);r.readingLine.setTextColor(roleColor("Translation"));}}if(r.chapter!=null)r.chapter.setTextColor(roleColor("Text"));
         r.original.setHighlightColor(roleColor("Highlighting"));boolean menus=!prefs.getBoolean("reader:hideMarginMenus",true);
@@ -1648,8 +1667,24 @@ public class MainActivity extends Activity {
             add(form,link("OpenRouter API keys",()->openUrl("https://openrouter.ai/settings/keys")));
         }
         String catalog=providerCatalog(provider);if(!catalog.isEmpty())add(form,link("Provider account & model catalogue ›",()->openUrl(catalog)));formSheet(provider,form,dialog->{try{String m=model.getText().toString().trim(),k=key.getText().toString().trim();if(m.isEmpty()&&!k.isEmpty()){model.setError("Enter a model ID");return;}String prefix="profile:"+provider+":";prefs.edit().putString(prefix+"model",m).putString(prefix+"key",Ai.encrypt(k)).apply();dialog.dismiss();done.run();}catch(Exception e){toast("Could not encrypt key");}});}
-    private void selectProvider(String task,String title,Runnable done){String[] labels=new String[Ai.PROVIDERS.length];for(int n=0;n<labels.length;n++){Ai.Config c=providerProfile(Ai.PROVIDERS[n]);labels[n]=c.provider+" · "+(c.ready()?c.model:c.provider.equals("OpenRouter")?"Free models · Set up":"Set up");}sheetMenu(title,labels,n->{String p=Ai.PROVIDERS[n];Runnable choose=()->taskModel(task,p,done);if(providerProfile(p).ready())choose.run();else profileEditor(p,choose);});}
-    private void taskModel(String task,String provider,Runnable done){Ai.Config profile=providerProfile(provider),previous=config(task);LinearLayout form=studioForm();EditText model=studioField(form,"Model override (optional)",previous.provider.equals(provider)&&!previous.model.equals(profile.model)?previous.model:"",false);add(form,text("Leave blank to use the shared profile model: "+profile.model+". Paragraphs and word explanations can use different models with the same key.",Design.CAPTION,muted,false));alert().setTitle(provider+" model").setView(studioScroll(form)).setNegativeButton("Cancel",null).setPositiveButton("Use model",(a,b)->{String m=model.getText().toString().trim();android.content.SharedPreferences.Editor editor=prefs.edit().putString(task+":provider",provider).putBoolean(task+":shared",true);if(m.isEmpty())editor.remove(task+":modelOverride");else editor.putString(task+":modelOverride",m);editor.apply();done.run();}).show();}
+    private void selectProvider(String task,String title,Runnable done){
+        boolean device=!task.equals("research")&&!(task.equals("translator")&&"Definition".equals(prefs.getString("settings:translator","Translation")));
+        ArrayList<String> labels=new ArrayList<>();
+        if(device)labels.add("Google ML Kit · Free on device");
+        for(String name:Ai.PROVIDERS){
+            Ai.Config c=providerProfile(name);
+            labels.add(name+" · "+(c.ready()?c.model:name.equals("OpenRouter")?"Free models · Set up":"Set up"));
+        }
+        sheetMenu(title,labels.toArray(new String[0]),n->{
+            if(device&&n==0){
+                prefs.edit().putBoolean("settings:device:"+task,true).apply();done.run();return;
+            }
+            String provider=Ai.PROVIDERS[n-(device?1:0)];
+            Runnable choose=()->taskModel(task,provider,done);
+            if(providerProfile(provider).ready())choose.run();else profileEditor(provider,choose);
+        });
+    }
+    private void taskModel(String task,String provider,Runnable done){Ai.Config profile=providerProfile(provider),previous=cloudConfig(task);LinearLayout form=studioForm();EditText model=studioField(form,"Model override (optional)",previous.provider.equals(provider)&&!previous.model.equals(profile.model)?previous.model:"",false);add(form,text("Leave blank to use the shared profile model: "+profile.model+". Paragraphs and word explanations can use different models with the same key.",Design.CAPTION,muted,false));alert().setTitle(provider+" model").setView(studioScroll(form)).setNegativeButton("Cancel",null).setPositiveButton("Use model",(a,b)->{String m=model.getText().toString().trim();android.content.SharedPreferences.Editor editor=prefs.edit().putBoolean("settings:device:"+task,false).putString(task+":provider",provider).putBoolean(task+":shared",true);if(m.isEmpty())editor.remove(task+":modelOverride");else editor.putString(task+":modelOverride",m);editor.apply();done.run();}).show();}
     private static final String[] STUDIO_ACTIONS={"Meaning","Grammar","Examples","Definitions","Transcription","Initial form","Synonyms","Etymology","Thai tones & particles","Buddhist terminology","Concise meaning","Translation","Explanation (en)","Etymology (en)","Explanation","Definitions (en)"};
     private static final String[] STUDIO_PROMPTS={"Give up to four brief contextual meanings, one per line. Put the best meaning first. Do not number the lines.","Explain part of speech, grammar, register and usage in this passage. Be concise.","Give three natural short examples with translations, appropriate to the selected expression.","Give alternative dictionary meanings and note which apply in context. One meaning per line.","Provide pronunciation, transliteration and, for Thai, tones by syllable. Note uncertainties.","Give the dictionary or root form and explain the morphological relationship. Do not invent a root.","Give close synonyms with distinctions in meaning and register.","Explain word formation and any well-established etymology. Say when uncertain.","Explain Thai tones, particles, politeness and relevant spelling rules. If not Thai, explain pronunciation and particles where relevant.","Explain relevant Buddhist or Pali-derived terminology and distinguish ordinary usage from technical usage. Do not assume a Buddhist meaning without evidence.","Return only one concise target-language equivalent appropriate to the selected word in context. If ambiguous, state uncertainty briefly.",TRANSLATE_WORD,"Explain this expression and its use in English.","Give the established etymology in English. State uncertainties.","Explain this expression in the target language.","Give brief dictionary definitions in English, one per line."};
     private JSONArray customActions(){try{return new JSONArray(prefs.getString("studio:custom","[]"));}catch(Exception e){return new JSONArray();}}
@@ -1845,47 +1880,55 @@ public class MainActivity extends Activity {
         readingCaption(identity,word,language,entry);
         ((TextView)identity.getChildAt(identity.getChildCount()-1)).setGravity(Gravity.CENTER);
     }
-    // Original geometric marks, paired with provider names for sighted and spoken navigation.
-    private final class ServiceMark extends View {
-        final int index;
-        final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Path path=new Path();
-        ServiceMark(int index,int color){
-            super(MainActivity.this);this.index=index;
-            pen.setColor(color);pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(1.7f);
-            pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-        protected void onDraw(Canvas c){
-            float scale=Math.min(getWidth(),getHeight())/24f;
-            c.translate(getWidth()/2f,getHeight()/2f);c.scale(scale,scale);path.reset();
-            switch(index){
-                case 0:
-                    for(int i=0;i<3;i++){c.drawOval(-9,-4,9,4,pen);c.rotate(60);}break;
-                case 1:
-                    path.moveTo(0,-10);for(int i=0;i<4;i++){path.quadTo(1,-1,10,0);c.drawPath(path,pen);c.rotate(90);path.reset();path.moveTo(0,-10);}break;
-                case 2:
-                    for(int i=0;i<12;i++){c.drawLine(0,-3,0,i%2==0?-10:-7,pen);c.rotate(30);}break;
-                case 3:
-                    for(int i=0;i<2;i++){path.moveTo(-9,-2);path.cubicTo(-3,-10,2,6,9,-2);c.drawPath(path,pen);c.translate(0,5);}break;
-                case 4:
-                    c.drawCircle(0,-2,7,pen);c.drawLine(6,3,0,10,pen);c.drawLine(1,-2,7,-2,pen);break;
-                case 5:
-                    for(int i=0;i<3;i++){c.drawLine(0,0,0,-6,pen);c.drawCircle(0,-8,2,pen);c.rotate(120);}break;
-                default:
-                    for(int i=0;i<4;i++)c.drawLine(-9+i*5,6,-6+i*5,1-i*3,pen);
-            }
+    private Context brandContext(boolean night){
+        Configuration cfg=new Configuration(getResources().getConfiguration());
+        cfg.uiMode=(cfg.uiMode&~Configuration.UI_MODE_NIGHT_MASK)|(night?Configuration.UI_MODE_NIGHT_YES:Configuration.UI_MODE_NIGHT_NO);
+        return createConfigurationContext(cfg);
+    }
+    private ImageView googleCredit(boolean night){
+        ImageView badge=new ImageView(brandContext(night));
+        badge.setImageResource(R.drawable.google_attribution);
+        badge.setContentDescription("Translated by Google");
+        badge.setAdjustViewBounds(true);badge.setMaxHeight(d(16));badge.setMaxWidth(d(176));
+        badge.setScaleType(ImageView.ScaleType.FIT_START);
+        return badge;
+    }
+    private int brandResource(String provider){
+        switch(provider){
+            case TranslationPolicy.DEVICE:return R.drawable.brand_google;
+            case "OpenAI":return R.drawable.brand_openai;
+            case "Gemini":return R.drawable.brand_gemini;
+            case "Claude":return R.drawable.brand_claude;
+            case "DeepSeek":return R.drawable.brand_deepseek;
+            case "Groq":return R.drawable.brand_groq;
+            case "OpenRouter":return R.drawable.brand_openrouter;
+            case "NVIDIA":return R.drawable.brand_nvidia;
+            default:return 0;
         }
     }
-    private LinearLayout serviceChoice(String name,int index){
-        int[] light={0x177562,0x4163bf,0xab502f,0x3d5cb0,0xaf4439,0x7050ae,0x51732c};
-        int[] night={0x84d5bf,0x9cbaff,0xf1ab86,0x96affa,0xff998a,0xc3adf9,0xadd77f};
+    // The supplied marks are 640px square. Keep only a small display copy per theme.
+    private final Map<String,Bitmap> serviceIcons=new HashMap<>();
+    private LinearLayout serviceChoice(String name){
         LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setMinimumHeight(d(56));item.setMinimumWidth(d(63));
         item.setPadding(d(7),d(4),d(7),0);item.setContentDescription(name);
         item.setBackground(new RippleDrawable(ColorStateList.valueOf(dark?0x18FFFFFF:0x10000000),null,shape(Color.WHITE,6)));
-        View mark=index<0?new Glyph("book",accent):new ServiceMark(index,0xff000000|(dark?night:light)[index%light.length]);
+        View mark=new Glyph("book",accent);
+        int logo=brandResource(name);
+        if(logo!=0){
+            ImageView image=new ImageView(this);
+            String key=name+dark;
+            Bitmap icon=serviceIcons.get(key);
+            if(icon==null){
+                BitmapFactory.Options options=new BitmapFactory.Options();
+                options.inSampleSize=d(22)>80?4:8;
+                icon=BitmapFactory.decodeResource(brandContext(dark).getResources(),logo,options);
+                serviceIcons.put(key,icon);
+            }
+            image.setImageBitmap(icon);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);mark=image;
+        }
         item.addView(mark,new LinearLayout.LayoutParams(d(22),d(22)));gap(item,2);
-        TextView label=text(name,11,muted,false);label.setGravity(Gravity.CENTER);item.addView(label);
+        TextView label=text(name.equals(TranslationPolicy.DEVICE)?"ML Kit":name,11,muted,false);label.setGravity(Gravity.CENTER);item.addView(label);
         gap(item,3);View rule=new View(this);item.addView(rule,new LinearLayout.LayoutParams(-1,d(2)));
         return item;
     }
@@ -1893,6 +1936,10 @@ public class MainActivity extends Activity {
         item.setSelected(active);
         ((TextView)item.getChildAt(2)).setTextColor(active?accent:muted);
         item.getChildAt(4).setBackgroundColor(active?accent:Color.TRANSPARENT);
+    }
+    private Ai.Config wordProfile(StudioAction action,Ai.Config selected){
+        if(TranslationPolicy.supports(action.id))return selected;
+        return actionProfile(action,selected.device()?cloudConfig("word"):selected);
     }
     private void studioSheet(Book b,int i,String word,Ai.Config initial){
         if(appearanceFrame!=null)closeAppearance();
@@ -1918,7 +1965,7 @@ public class MainActivity extends Activity {
         if(enabled.isEmpty())enabled.add(new StudioAction("Meaning","Meaning",STUDIO_PROMPTS[0],null));
         StudioAction first=enabled.get(0);
         for(StudioAction option:enabled)if(option.id.equals(wordAction()))first=option;
-        final Ai.Config[] chosen={actionProfile(first,initial)};final String[] actionName={first.title},prompt={first.prompt},answer={""},pronunciation={""},lemma={""};
+        final Ai.Config[] chosen={wordProfile(first,initial)};final String[] actionName={first.title},prompt={first.prompt},answer={""},pronunciation={""},lemma={""};
         final int[] sequence={0};final boolean[] busy={false},dictionaryMode={(findEntry(b,word)!=null&&prefs.getBoolean("settings:personal",true))||wordAction().equals("Dictionary")||wordAction().equals("Listen")},selecting={false};
         String src=locale(b.source).getLanguage(),dst=locale(b.target).getLanguage();
         String sourceKey=ReaderLookup.preference(locale(b.source).toLanguageTag(),locale(b.target).toLanguageTag());
@@ -1947,10 +1994,12 @@ public class MainActivity extends Activity {
         ScrollView scroll=studioScroll(lookupBody);scroll.setFillViewport(false);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout footer=horizontal(),services=horizontal();
         HorizontalScrollView rail=lookupStrip(services);
-        LinearLayout localService=serviceChoice("Local",-1);services.addView(localService);
+        LinearLayout localService=serviceChoice("Local");services.addView(localService);
         Map<String,LinearLayout> providers=new LinkedHashMap<>();
-        for(int n=0;n<Ai.PROVIDERS.length;n++){
-            String name=Ai.PROVIDERS[n];LinearLayout item=serviceChoice(name,n);
+        ArrayList<String> choices=new ArrayList<>(Arrays.asList(Ai.PROVIDERS));
+        if(actionTabs.containsKey("Translation"))choices.add(0,TranslationPolicy.DEVICE);
+        for(String name:choices){
+            LinearLayout item=serviceChoice(name);
             providers.put(name,item);services.addView(item);
         }
         TextView cancel=inspectorAction("Cancel",()->{}),save=inspectorAction("Save",()->{});
@@ -1991,7 +2040,7 @@ public class MainActivity extends Activity {
             int oldY=scroll.getScrollY();panel.removeAllViews();
             shell.requestLayout();
             if(!dictionaryMode[0]&&!selecting[0]){
-                Ai.Config profile=chosen[0];boolean free=PersonalLexicon.freeRoute(profile.provider,profile.model);
+                Ai.Config profile=chosen[0];boolean free=profile.free();
                 boolean blocked=Ai.freeOnly.getAsBoolean()&&!free;
                 LinearLayout route=horizontal();
                 TextView model=inspectorAction(profile.provider+" · "+(profile.model.isEmpty()?"Choose model":profile.model)+" ▾",()->{
@@ -2006,16 +2055,20 @@ public class MainActivity extends Activity {
                         answer[0]=cache.getString(studioKey(chosen[0],b,i,word,prompt[0]),"");message[0]="";render[0].run();
                     });
                 });
+                if(profile.device()){
+                    model=text("Google ML Kit · Free",Design.BODY,ink,true);
+                }
                 model.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);model.setPadding(0,0,d(6),0);weight(route,model);
                 run.setEnabled(!busy[0]&&(!profile.ready()||!blocked));run.setAlpha(run.isEnabled()?1:.45f);
                 run.setText(!profile.ready()?"Set up":answer[0].isEmpty()?(actionName[0].equals("Translation")?"Translate":"Ask AI"):"Refresh");
                 if(run.getParent() instanceof ViewGroup parent)parent.removeView(run);
                 route.addView(run);add(panel,route);
-                add(panel,text(blocked?"Free models only is on. Choose a free OpenRouter model.":
+                if(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty()))
+                    add(panel,text(profile.device()?DEVICE_HINT:blocked?"Free models only is on. Choose ML Kit for translations or a free OpenRouter model.":
                     "Sends the selection and nearby text to "+profile.provider+". "+(free?"Free model · limits apply.":"API charges may apply."),12,muted,false));
                 gap(panel,10);
             }
-            if(busy[0]){LinearLayout row=horizontal();ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);p.setIndeterminateTintList(ColorStateList.valueOf(accent));row.addView(p,new LinearLayout.LayoutParams(d(16),d(16)));space(row,8);weight(row,text(dictionaryMode[0]?"Looking up…":"Waiting for "+chosen[0].provider+"…",13,muted,false));add(panel,row);}
+            if(busy[0]){LinearLayout row=horizontal();ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);p.setIndeterminateTintList(ColorStateList.valueOf(accent));row.addView(p,new LinearLayout.LayoutParams(d(16),d(16)));space(row,8);weight(row,text(dictionaryMode[0]?"Looking up…":chosen[0].device()?DEVICE_WAIT:"Waiting for "+chosen[0].provider+"…",13,muted,false));add(panel,row);}
             if(!message[0].isEmpty()){TextView note=text(message[0],13,muted,false);inspectorTextStyle(note);add(panel,note);}
             if(dictionaryMode[0]||selecting[0]){
                 if(selecting[0]){
@@ -2044,10 +2097,10 @@ public class MainActivity extends Activity {
                     if(mine.getParent()!=null)((ViewGroup)mine.getParent()).removeView(mine);
                     weight(tools,mine);
                     if(prefs.getBoolean("settings:shortcut",true)&&actionTabs.containsKey("Translation"))
-                        weight(tools,inspectorAction("AI translation",()->actionTabs.get("Translation").performClick()));
+                        weight(tools,inspectorAction("Translate",()->actionTabs.get("Translation").performClick()));
                     add(panel,tools);
                 }
-            }else if(!answer[0].isEmpty()){TextView result=thaiLabel(answer[0],14,ink);inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);}
+            }else if(!answer[0].isEmpty()){TextView result=thaiLabel(answer[0],chosen[0].device()?18:14,ink);inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);if(chosen[0].device()){gap(panel,8);add(panel,googleCredit(dark));}}
             updateFooter.run();scroll.post(()->{if(scroll.isAttachedToWindow())scroll.scrollTo(0,oldY);});
         };
         Runnable reset=()->{sequence[0]++;busy[0]=false;selecting[0]=false;senses.clear();selected.clear();expanded.clear();message[0]="";answer[0]="";scroll.scrollTo(0,0);};
@@ -2110,19 +2163,19 @@ public class MainActivity extends Activity {
             actionTabs.get(a.id).setOnClickListener(v->{
                 if(!dictionaryMode[0]&&active[0]==a)return;
                 active[0]=a;actionName[0]=a.title;prompt[0]=a.prompt;
-                chosen[0]=actionProfile(a,manualProfile[0]==null?initial:manualProfile[0]);
+                chosen[0]=wordProfile(a,manualProfile[0]==null?initial:manualProfile[0]);
                 showAi.run();
             });
         }
         for(Map.Entry<String,LinearLayout> item:providers.entrySet()){
             String name=item.getKey();
             item.getValue().setOnClickListener(v->{
-                if(dictionaryMode[0]){
+                if(dictionaryMode[0]||name.equals(TranslationPolicy.DEVICE)){
                     for(StudioAction a:enabled)if(a.id.equals("Translation")){active[0]=a;break;}
                     actionName[0]=active[0].title;prompt[0]=active[0].prompt;
                 }
                 if(!dictionaryMode[0]&&name.equals(chosen[0].provider)&&chosen[0].ready())return;
-                Ai.Config profile=name.equals(initial.provider)&&initial.ready()?initial:providerProfile(name);
+                Ai.Config profile=name.equals(TranslationPolicy.DEVICE)?Ai.DEVICE:name.equals(initial.provider)&&initial.ready()?initial:providerProfile(name);
                 if(!dictionaryMode[0]&&name.equals(chosen[0].provider)&&!chosen[0].ready()){
                     profileEditor(name,()->{
                         if(dictionaryFrame!=shell)return;
@@ -2134,7 +2187,7 @@ public class MainActivity extends Activity {
         }
         run.setOnClickListener(v->{if(busy[0]||dictionaryMode[0])return;Ai.Config c=chosen[0];if(!c.ready()){profileEditor(c.provider,()->{if(dictionaryFrame!=shell)return;manualProfile[0]=chosen[0]=providerProfile(c.provider);showAi.run();});return;}int token=++sequence[0];String instruction=prompt[0],key=studioKey(c,b,i,word,instruction);busy[0]=true;message[0]="";render[0].run();io.execute(()->{try{String response=Ai.ask(c,b.source,b.target,word,context(b,i),instruction);
                     if(TRANSLATE_WORD.equals(instruction)&&!PersonalLexicon.validMeaning(response))throw new IOException("Try a model that returns one concise meaning.");
-                    cache.edit().putString(key,response).apply();runOnUiThread(()->{if(dictionaryFrame==shell&&token==sequence[0]){busy[0]=false;answer[0]=response;if(actionName[0].equals("Transcription"))pronunciation[0]=response;if(actionName[0].equals("Initial form"))lemma[0]=response;render[0].run();}});}catch(Exception e){runOnUiThread(()->{if(dictionaryFrame==shell&&token==sequence[0]){busy[0]=false;message[0]="AI request failed: "+e.getMessage();render[0].run();}});}});});
+                    cache.edit().putString(key,response).apply();runOnUiThread(()->{if(dictionaryFrame==shell&&token==sequence[0]){busy[0]=false;answer[0]=response;if(actionName[0].equals("Transcription"))pronunciation[0]=response;if(actionName[0].equals("Initial form"))lemma[0]=response;render[0].run();}});}catch(Exception e){runOnUiThread(()->{if(dictionaryFrame==shell&&token==sequence[0]){busy[0]=false;message[0]=(c.device()?"":"AI request failed: ")+e.getMessage();render[0].run();}});}});});
         Runnable edit=()->editEntry(b,i,word,"",pronunciation[0],lemma[0],findEntry(b,word),()->{refreshSelection();if(dictionaryFrame==shell)studioSheet(b,i,word,initial);});
         mine.setOnClickListener(v->edit.run());
         addWord.setOnClickListener(v->{
@@ -2203,8 +2256,8 @@ public class MainActivity extends Activity {
     private void storeOffline(Book b,int i,String value)throws Exception{File f=offlineFile(b,i),dir=f.getParentFile();if(!dir.exists()&&!dir.mkdirs()&&!dir.exists())throw new IOException("Cannot create offline folder");android.util.AtomicFile a=new android.util.AtomicFile(f);FileOutputStream out=a.startWrite();try{out.write(value.getBytes(StandardCharsets.UTF_8));a.finishWrite(out);}catch(Exception e){a.failWrite(out);throw e;}}
     private String providedTranslation(Book b,int i){if(i<b.translations.size()&&!b.translations.get(i).isEmpty())return b.translations.get(i);return b.id.equals(SAMPLE)&&i<EN.length?EN[i]:"";}
     private void offlineMenu(Book b){ArrayList<String> scopes=new ArrayList<>();ArrayList<int[]> ranges=new ArrayList<>();scopes.add("Entire book · "+b.paragraphs.size()+" paragraphs");ranges.add(new int[]{0,b.paragraphs.size()});for(int n=0;n<b.chapterTitles.size();n++){int start=b.chapterStarts.get(n),end=n+1<b.chapterStarts.size()?b.chapterStarts.get(n+1):b.paragraphs.size();scopes.add(b.chapterTitles.get(n)+" · "+(end-start)+" paragraphs");ranges.add(new int[]{start,end});}alert().setTitle("Prepare for offline reading").setItems(scopes.toArray(new String[0]),(a,n)->{int[] r=ranges.get(n);offlineConfirm(b,r[0],r[1]);}).show();}
-    private void offlineConfirm(Book b,int start,int end){Ai.Config c=config("automatic");LinearLayout form=studioForm();add(form,text(c.provider+" · "+c.model,Design.EMPHASIS,ink,true));gap(form,Design.X2);add(form,text("Up to "+(end-start)+" paragraphs. Existing imported translations and prepared results are skipped. Cached AI translations are copied locally without another request.",Design.BODY,muted,false));gap(form,Design.X3);EditText cap=studioField(form,"Maximum new API requests (0–500)",cachedOnly()?"0":"25",false);cap.setEnabled(!cachedOnly());cap.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);add(form,text("This is a request limit, not a money limit. Selected paragraphs and nearby text will be sent to the provider. Charges vary by model and text length. Keep this screen open; cancel stops after the current request.",Design.CAPTION,muted,false));AlertDialog dlg=alert().setTitle("Download translations").setView(studioScroll(form)).setNegativeButton("Cancel",null).setPositiveButton("Start",null).create();dlg.setOnShowListener(v->dlg.getButton(-1).setOnClickListener(w->{int count;try{count=Integer.parseInt(cap.getText().toString());if(count<0||count>500)throw new IllegalArgumentException();}catch(Exception e){cap.setError("Enter 0–500");return;}if(count>0&&!c.ready()){toast("Configure paragraph provider in Settings, or use 0 for cached results only");return;}dlg.dismiss();runOffline(b,start,end,c,count);}));dlg.show();}
-    private void runOffline(Book b,int start,int end,Ai.Config c,int limit){stopAuto();pauseAudio();java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean(false);ProgressDialog p=new ProgressDialog(this,dark?R.style.LinguaDialogDark:R.style.LinguaDialogLight);p.setTitle("Preparing offline");p.setMessage("Checking existing translations…");p.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);p.setMax(end-start);p.setCancelable(false);p.setButton(DialogInterface.BUTTON_NEGATIVE,"Cancel",(a,n)->{});p.show();p.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v->{stop.set(true);p.getButton(DialogInterface.BUTTON_NEGATIVE).setEnabled(false);p.setMessage("Stopping after the current request…");});io.execute(()->{int requests=0,done=0,missing=0;String error="";try{for(int i=start;i<end&&!stop.get()&&!Thread.currentThread().isInterrupted();i++){String value=offlineValue(b,i);if(value.isEmpty())value=providedTranslation(b,i);if(value.isEmpty()){String k=cacheKey(c,b,i,b.paragraphs.get(i),false);value=cache.getString(k,"");if(value.isEmpty()&&prefs.contains("automatic:provider"))value=cache.getString(cacheKey(config("paragraph"),b,i,b.paragraphs.get(i),false),"");if(value.isEmpty()&&requests<limit){requests++;value=Ai.translate(c,b.source,b.target,b.paragraphs.get(i),context(b,i),false);}if(!value.isEmpty())storeOffline(b,i,value);}if(value.isEmpty())missing++;done++;final int progress=done,used=requests;runOnUiThread(()->{if(p.isShowing()){p.setProgress(progress);if(!stop.get())p.setMessage(used+" / "+limit+" new requests used");}});}}catch(Exception ex){error=ex.getMessage()==null?"Unexpected error":ex.getMessage();}final int available=done-missing,used=requests,remaining=missing+(end-start-done);final String failure=error;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;p.dismiss();if(screen==1&&current==b)redrawReader();alert().setTitle(stop.get()?"Preparation stopped":failure.isEmpty()?"Offline preparation finished":"Preparation interrupted").setMessage(available+" / "+(end-start)+" paragraphs available in this pass.\n"+used+" new requests attempted.\n"+remaining+" still missing or unchecked."+(failure.isEmpty()?"":"\n\n"+failure)+"\n\nSaved translations are kept. Run preparation again to continue.").setPositiveButton("Done",null).show();});});}
+    private void offlineConfirm(Book b,int start,int end){Ai.Config c=config("automatic");LinearLayout form=studioForm();add(form,text(c.provider+" · "+c.model,Design.EMPHASIS,ink,true));gap(form,Design.X2);add(form,text("Up to "+(end-start)+" paragraphs. Existing imported translations and prepared results are skipped. Cached AI translations are copied locally without another request.",Design.BODY,muted,false));gap(form,Design.X3);EditText cap=studioField(form,"Maximum new translations (0–500)",cachedOnly()?"0":"25",false);cap.setEnabled(!cachedOnly());cap.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);add(form,text(c.device()?DEVICE_HINT:"This is a request limit, not a money limit. Selected paragraphs and nearby text will be sent to the provider. Charges vary by model and text length. Keep this screen open; cancel stops after the current request.",Design.CAPTION,muted,false));AlertDialog dlg=alert().setTitle("Download translations").setView(studioScroll(form)).setNegativeButton("Cancel",null).setPositiveButton("Start",null).create();dlg.setOnShowListener(v->dlg.getButton(-1).setOnClickListener(w->{int count;try{count=Integer.parseInt(cap.getText().toString());if(count<0||count>500)throw new IllegalArgumentException();}catch(Exception e){cap.setError("Enter 0–500");return;}if(count>0&&!c.ready()){toast("Configure paragraph provider in Settings, or use 0 for cached results only");return;}dlg.dismiss();runOffline(b,start,end,c,count);}));dlg.show();}
+    private void runOffline(Book b,int start,int end,Ai.Config c,int limit){stopAuto();pauseAudio();java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean(false);ProgressDialog p=new ProgressDialog(this,dark?R.style.LinguaDialogDark:R.style.LinguaDialogLight);p.setTitle("Preparing offline");p.setMessage("Checking existing translations…");p.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);p.setMax(end-start);p.setCancelable(false);p.setButton(DialogInterface.BUTTON_NEGATIVE,"Cancel",(a,n)->{});p.show();p.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v->{stop.set(true);p.getButton(DialogInterface.BUTTON_NEGATIVE).setEnabled(false);p.setMessage("Stopping after the current request…");});io.execute(()->{int requests=0,done=0,missing=0;String error="";try{for(int i=start;i<end&&!stop.get()&&!Thread.currentThread().isInterrupted();i++){String value=offlineValue(b,i);if(value.isEmpty())value=providedTranslation(b,i);if(value.isEmpty()){String k=cacheKey(c,b,i,b.paragraphs.get(i),false);value=cache.getString(k,"");if(value.isEmpty()&&(prefs.contains("automatic:provider")||prefs.contains("settings:device:automatic")))value=cache.getString(cacheKey(config("paragraph"),b,i,b.paragraphs.get(i),false),"");if(value.isEmpty()&&requests<limit){requests++;value=Ai.translate(c,b.source,b.target,b.paragraphs.get(i),context(b,i),false);cache.edit().putString(k,value).apply();}if(!value.isEmpty())storeOffline(b,i,value);}if(value.isEmpty())missing++;done++;final int progress=done,used=requests;runOnUiThread(()->{if(p.isShowing()){p.setProgress(progress);if(!stop.get())p.setMessage(used+" / "+limit+" new requests used");}});}}catch(Exception ex){error=ex.getMessage()==null?"Unexpected error":ex.getMessage();}final int available=done-missing,used=requests,remaining=missing+(end-start-done);final String failure=error;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;p.dismiss();if(screen==1&&current==b)redrawReader();alert().setTitle(stop.get()?"Preparation stopped":failure.isEmpty()?"Offline preparation finished":"Preparation interrupted").setMessage(available+" / "+(end-start)+" paragraphs available in this pass.\n"+used+" new requests attempted.\n"+remaining+" still missing or unchecked."+(failure.isEmpty()?"":"\n\n"+failure)+"\n\nSaved translations are kept. Run preparation again to continue.").setPositiveButton("Done",null).show();});});}
 
     // Phase 3: local study and portable data. No network calls during review.
     private static final int EXPORT_BACKUP=71,IMPORT_BACKUP=72,EXPORT_WORDS=73,IMPORT_WORDS=74;
