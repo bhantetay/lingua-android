@@ -1,0 +1,6 @@
+<resources>
+<style name="AppTheme" parent="LinguaBase">
+    <item name="android:windowLightNavigationBar">true</item>
+    <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+</style>
+</resources>
