@@ -26,6 +26,21 @@ final class LocalDictionaries {
     boolean installed(Pack p){return file(p).isFile();}
     List<Pack> packs(){List<Pack> r=new ArrayList<>(Arrays.asList(BUILTIN));File[] fs=dir.listFiles((d,n)->n.startsWith("custom-")&&n.endsWith(".sqlite"));if(fs!=null)for(File f:fs){try(SQLiteDatabase db=SQLiteDatabase.openDatabase(f.getPath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT id,name,src,dst,format,credit FROM metadata",null)){if(c.moveToFirst())r.add(new Pack(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),"",c.getString(5)));}catch(Exception ignored){}}return r;}
     List<Hit> lookup(Pack p,String word)throws Exception{if(!installed(p))return Collections.emptyList();try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file(p).getPath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT head,meaning,pos,detail FROM entries WHERE k=? ORDER BY rowid LIMIT 60",new String[]{DictionaryFormats.key(word)})){List<Hit> hits=new ArrayList<>();while(c.moveToNext())hits.add(new Hit(c.getString(0),c.getString(1),c.getString(2),c.getString(3)));return hits;}}
+    List<String> suggest(Pack pack,String prefix){
+        String key=DictionaryFormats.key(prefix);
+        ArrayList<String> words=new ArrayList<>();
+        if(key.isEmpty())return words;
+        // Seek into the existing (k,meaning,pos,detail) index and stop at the first mismatch.
+        try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file(pack).getPath(),null,SQLiteDatabase.OPEN_READONLY);
+            Cursor c=db.rawQuery("SELECT k,head FROM entries WHERE k>=? ORDER BY k LIMIT 48",new String[]{key})){
+            while(c.moveToNext()&&words.size()<6){
+                if(!c.getString(0).startsWith(key))break;
+                String head=c.getString(1);
+                if(head!=null&&!head.isEmpty()&&!words.contains(head))words.add(head);
+            }
+        }
+        return words;
+    }
     Set<String> thaiHeadwords(){Set<String> heads=new HashSet<>();for(Pack p:packs()){if(!p.source.equals("th")||!installed(p))continue;try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file(p).getPath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT DISTINCT k FROM entries WHERE length(k) BETWEEN 2 AND 24 LIMIT 200000",null)){while(c.moveToNext()){String w=c.getString(0);if(ThaiSegmentation.thaiWord(w))heads.add(w);if(heads.size()>=250000)return heads;}}catch(Exception ignored){}}return heads;}
     void remove(Pack p)throws IOException{if(installed(p)&&!file(p).delete())throw new IOException("Cannot remove pack");}
     static InputStream bounded(InputStream in){return new FilterInputStream(in){long n;void add(int x)throws IOException{if(x>0&&(n+=x)>MAX)throw new IOException("Dictionary exceeds 192 MB limit");}public int read()throws IOException{int x=super.read();if(x!=-1)add(1);return x;}public int read(byte[] b,int o,int l)throws IOException{int x=super.read(b,o,l);add(x);return x;}};}
