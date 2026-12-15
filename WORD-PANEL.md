@@ -5,7 +5,7 @@ The reader and lookup stay mounted together. No storage migration or network req
 ## Design contract
 - Compact, Standard and Expanded target 24.5%, 49% and 74% of available height, adjusted for small displays. Tap the grip to cycle sizes or drag to snap. Drag below Compact to dismiss, or use Back. The compact dictionary view hides tabs and services so the book stays visible.
 - The centered word, optional transcription and tone information sit between Add (a check for saved words) and Listen. A saved dictionary form appears when different from the selected spelling.
-- Scroll the underlined action tabs to choose an enabled task. The pinned bottom row selects Local dictionaries, Google ML Kit or a cloud provider. Tap Local again to choose a dictionary. A provider tap from Local selects Translation when enabled. Custom actions can specify their own provider. Tap the model name to change the model for this lookup. Set up opens the saved provider profile.
+- Scroll the underlined action tabs to choose an enabled task. The pinned bottom row selects local dictionaries, Google ML Kit or Gemini. Tap Local again to choose a dictionary. A provider tap from Local selects Translation when enabled. Custom actions can specify their own provider. Use Word options → Translator settings to change the model for this lookup. Set up opens the saved provider profile.
 - Switching tabs and providers reads cached answers only. For a cloud provider, Translate, Ask AI and Refresh send the selection and context. Keep free-only restrictions in effect. Switching away invalidates pending UI updates. During sense selection Cancel and Save replace the provider row.
 - Show the preferred personal meaning first, followed by installed evidence. Give each sense its own source and part of speech when known. Expand Other meanings for alternatives and tap a sense with a plus sign for its details. English passage overlap is a ranking hint only.
 - In this passage uses sentence boundaries enclosing the original selection, with the selected text highlighted. Display an available translation at paragraph scope. Expanding the passage never starts a translation request.
@@ -18,7 +18,7 @@ Translation defaults to Google ML Kit for the word panel, standalone dictionary,
 
 - ML Kit translates the selection itself. The first request can download a language pack over Wi-Fi or mobile data. Later requests use the installed model. There is no automatic cloud fallback. Unsupported pairs and failed downloads return an error.
 - ML Kit always selects Translation. Other actions such as Explanation, Definition and Transcription need a cloud model. Free models only accepts ML Kit and the existing restricted OpenRouter routes.
-- Keep provider names with the bundled marks. Source and licensing information is in Translation-brands.txt. Use the Google translation badge for on-device results.
+- Keep accessible names on the bundled marks. Source and licensing information is in Translation-brands.txt. Use the Google translation badge for on-device results.
 - On a device, translate อ่าน in the sample book, refresh it, switch to a cloud provider without dispatching, and return to ML Kit. Use Translate paragraph explicitly and check for attribution because the sample also has built-in English text. Test new phrases after the model downloads.
 
 ## Validation
@@ -41,6 +41,6 @@ ReaderLookupTest covers drag thresholds, pair direction, scripts, fallback, pers
 
 ### Provider icons and translation timing
 
-The reader uses icon-only choices with accessible names and long-press labels. Free mode offers automatic routing and explicit free choices using the saved OpenRouter key. The underline shows the choice. The answer shows the maker reported by the stream when recognized, otherwise the route. Returned names are for display only. Change a temporary model under Word options → Translator settings. A free route can become unavailable.
+The reader keeps three evenly spaced shortcuts for dictionaries, on-device Google translation and Gemini. The separate word options menu stays available. Tap the book again to choose an installed dictionary. Hiding the Translation action also hides its on-device shortcut. With on-device translation selected, generative tabs default to Gemini unless free-only routing or a custom action overrides it. Other profiles remain available through Settings. The underline tracks the selected shortcut. Answers from other configured services retain text attribution.
 
 Settings → Translators & actions → Translation speed measures a single uncached request for อ่าน through completion, excluding queue time. It uses the saved key, a fixed model and a built-in Thai sentence. It never reads book text or changes defaults. Direct Gemini and Groq tests require an unbilled account for free use and remain blocked by Free models only. Check billing with the provider before testing. Compare multiple runs with a warm on-device language pack.

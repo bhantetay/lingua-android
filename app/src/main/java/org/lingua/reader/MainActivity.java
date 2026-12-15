@@ -1972,17 +1972,7 @@ public class MainActivity extends Activity {
     private int brandResource(String provider){
         switch(provider){
             case TranslationPolicy.DEVICE:return R.drawable.brand_google;
-            case "OpenAI":return R.drawable.brand_openai;
             case "Gemini":return R.drawable.brand_gemini;
-            case "Claude":return R.drawable.brand_claude;
-            case "DeepSeek":return R.drawable.brand_deepseek;
-            case "Groq":return R.drawable.brand_groq;
-            case "OpenRouter":return R.drawable.brand_openrouter;
-            case "NVIDIA":return R.drawable.brand_nvidia;
-            case "Gemma":return R.drawable.brand_gemma;
-            case "Meta":return R.drawable.brand_meta;
-            case "Liquid":return R.drawable.brand_liquid;
-            case "Z.ai":return R.drawable.brand_zai;
             default:return 0;
         }
     }
@@ -2009,7 +1999,7 @@ public class MainActivity extends Activity {
     private LinearLayout serviceChoice(String name){
         LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setMinimumHeight(d(52));item.setMinimumWidth(d(50));
         item.setPadding(0,d(6),0,0);
-        String description=name.equals("OpenRouter")?"Choose automatically with OpenRouter":name;
+        String description=name.equals("Local")?"Choose dictionary":name.equals(TranslationPolicy.DEVICE)?"Google Translate on this device":name;
         item.setContentDescription(description);item.setTooltipText(description);
         item.setBackground(new RippleDrawable(ColorStateList.valueOf(dark?0x18FFFFFF:0x10000000),null,shape(Color.WHITE,6)));
         item.addView(serviceMark(name),new LinearLayout.LayoutParams(d(23),d(23)));
@@ -2026,7 +2016,7 @@ public class MainActivity extends Activity {
             Ai.Config router=providerProfile("OpenRouter");
             if(router.ready()&&router.free())return actionProfile(action,router);
         }
-        return actionProfile(action,selected.device()?cloudConfig("word"):selected);
+        return actionProfile(action,selected.device()?providerProfile("Gemini"):selected);
     }
     private void studioSheet(Book b,int i,String word,Ai.Config initial){
         if(appearanceFrame!=null)closeAppearance();
@@ -2107,16 +2097,13 @@ public class MainActivity extends Activity {
         LinearLayout lookupBody=vertical();add(lookupBody,fixed);add(lookupBody,tabs);divider(lookupBody);
         LinearLayout panel=vertical();panel.setPadding(d(20),d(4),d(20),d(8));add(lookupBody,panel);
         ScrollView scroll=studioScroll(lookupBody);scroll.setFillViewport(false);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout footer=horizontal(),services=horizontal();
-        HorizontalScrollView rail=lookupStrip(services);
-        LinearLayout localService=serviceChoice("Local");services.addView(localService);
+        LinearLayout footer=horizontal(),rail=horizontal();
+        LinearLayout localService=serviceChoice("Local");weight(rail,localService);
         Map<String,LinearLayout> providers=new LinkedHashMap<>();
         boolean freeStrip=Ai.freeOnly.getAsBoolean();
-        ArrayList<String> choices=new ArrayList<>(Arrays.asList(freeStrip?LookupBrand.FREE:Ai.PROVIDERS));
-        if(actionTabs.containsKey("Translation"))choices.add(0,TranslationPolicy.DEVICE);
-        for(String name:choices){
+        for(String name:LookupBrand.shortcuts(actionTabs.containsKey("Translation"))){
             LinearLayout item=serviceChoice(name);
-            providers.put(name,item);services.addView(item);
+            providers.put(name,item);weight(rail,item);
         }
         TextView cancel=inspectorAction("Cancel",()->{}),save=inspectorAction("Save",()->{});
         TextView mine=inspectorAction("My meaning",()->{}),run=inspectorAction("Ask AI",()->{});
@@ -2140,13 +2127,10 @@ public class MainActivity extends Activity {
             selectService(localService,dictionary);
             localService.setContentDescription(dictionary?"Choose dictionary · "+sourceName[0]:"Local dictionaries");
             String pick=chosen[0].provider;
-            if(freeStrip&&pick.equals("OpenRouter"))pick=LookupBrand.maker(chosen[0].model);
             for(Map.Entry<String,LinearLayout> item:providers.entrySet())
                 selectService(item.getValue(),!dictionary&&item.getKey().equals(pick));
             if(!picking){
                 revealChoice(tabs,dictionary?dict:actionTabs.get(active[0].id));
-                View activeService=dictionary?localService:providers.get(pick);
-                if(activeService!=null)revealChoice(rail,activeService);
             }
         };
         shell.prepare=height->{
@@ -2170,7 +2154,7 @@ public class MainActivity extends Activity {
                 LinearLayout route=horizontal();
                 boolean hasResult=!answer[0].isEmpty();
                 String maker=profile.provider.equals("OpenRouter")?LookupBrand.maker(hasResult?credit[0]:profile.model):profile.provider;
-                if(!profile.device()&&hasResult){
+                if(hasResult&&profile.provider.equals("Gemini")){
                     View mark=serviceMark(maker);
                     mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                     mark.setContentDescription(maker);mark.setTooltipText(maker);
@@ -2179,6 +2163,7 @@ public class MainActivity extends Activity {
                 }
                 String summary=profile.device()?"On this device":hasResult?(reused[0]?"Saved answer":"Answer"):
                     wide[0]?"Nearby paragraphs":"This sentence";
+                if(hasResult&&!providers.containsKey(profile.provider))summary+=" · "+maker;
                 TextView model=text(summary,Design.LABEL,muted,false);
                 model.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);model.setPadding(0,0,d(6),0);weight(route,model);
                 run.setEnabled(!busy[0]&&(!profile.ready()||!blocked));run.setAlpha(run.isEnabled()?1:.45f);
@@ -2334,20 +2319,6 @@ public class MainActivity extends Activity {
         for(Map.Entry<String,LinearLayout> item:providers.entrySet()){
             String name=item.getKey();
             item.getValue().setOnClickListener(v->{
-                if(freeStrip&&!name.equals(TranslationPolicy.DEVICE)){
-                    if(dictionaryMode[0])for(StudioAction a:enabled)if(a.id.equals("Translation")){
-                        active[0]=a;actionName[0]=a.title;prompt[0]=a.prompt;break;
-                    }
-                    Runnable choose=()->{
-                        if(dictionaryFrame!=shell)return;
-                        Ai.Config router=providerProfile("OpenRouter");
-                        manualProfile[0]=chosen[0]=new Ai.Config("OpenRouter",LookupBrand.route(name),router.key);
-                        showAi.run();
-                    };
-                    if(providerProfile("OpenRouter").key.isEmpty())profileEditor("OpenRouter",choose);
-                    else choose.run();
-                    return;
-                }
                 if(name.equals(TranslationPolicy.DEVICE))wide[0]=false;
                 if(dictionaryMode[0]||name.equals(TranslationPolicy.DEVICE)){
                     for(StudioAction a:enabled)if(a.id.equals("Translation")){active[0]=a;break;}
