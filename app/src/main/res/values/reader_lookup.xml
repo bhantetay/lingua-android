@@ -1,8 +1,3 @@
 <resources>
-    <string name="lookup_menu">%1$s ▾</string>
-    <string name="lookup_saved">Saved ✓</string>
-    <string name="lookup_add">Add meanings</string>
-    <string name="lookup_save">Save</string>
-    <string name="lookup_save_single">Save meaning</string>
     <string name="lookup_save_count">Save (%1$d)</string>
 </resources>

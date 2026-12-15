@@ -5,6 +5,12 @@ import java.util.*;
 /** Source selection and presentation rules for a single reader lookup. */
 final class ReaderLookup {
     private ReaderLookup(){}
+    // The smallest stop still needs room to distinguish a downward dismissal.
+    static int snap(int height,int compact,int standard,int expanded){
+        if(height<compact*2/3)return -1;
+        if(height<(compact+standard)/2)return 0;
+        return height<(standard+expanded)/2?1:2;
+    }
     static String preference(String source,String target){
         return "settings:readerSource:"+PersonalLexicon.languageKey(source)+":"+PersonalLexicon.languageKey(target);
     }

@@ -3,6 +3,13 @@ import java.util.*;
 
 public class ReaderLookupTest {
     public static void main(String[] args){
+        assert ReaderLookup.snap(100,180,360,540)==-1;
+        assert ReaderLookup.snap(180,180,360,540)==0;
+        assert ReaderLookup.snap(269,180,360,540)==0;
+        assert ReaderLookup.snap(270,180,360,540)==1;
+        assert ReaderLookup.snap(449,180,360,540)==1;
+        assert ReaderLookup.snap(450,180,360,540)==2;
+        assert ReaderLookup.snap(330,180,330,330)==2;
         String th=ReaderLookup.preference("th-TH","en");
         assert th.equals(ReaderLookup.preference("th","en"));
         assert !th.equals(ReaderLookup.preference("en","th"));
