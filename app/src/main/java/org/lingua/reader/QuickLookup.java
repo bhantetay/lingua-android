@@ -10,7 +10,7 @@ final class QuickLookup {
     static final String ROUTER="openrouter/free";
     static String backup(String provider,String model){
         if(!PersonalLexicon.freeRoute(provider,model))return "";
-        return ROUTER.equals(model)?"google/gemma-4-26b-a4b-it:free":ROUTER;
+        return ROUTER.equals(model)?"nvidia/nemotron-3.5-lightning:free":ROUTER;
     }
     static String window(String s,int start,int end,int radius){
         int lo=Math.max(0,start-radius),hi=Math.min(s.length(),end+radius);
@@ -47,7 +47,8 @@ final class QuickLookup {
         }
     }
     static final class Retry extends IOException {
-        Retry(){super("No complete answer. Try again or use the dictionary.");}
+        Retry(){this("No complete answer. Try again or use the dictionary.");}
+        Retry(String message){super(message);}
     }
     interface Attempt { String request(String model) throws Exception; }
     static String fetch(String provider,String model,Attempt attempt) throws Exception {

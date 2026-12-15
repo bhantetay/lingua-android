@@ -2157,7 +2157,11 @@ public class MainActivity extends Activity {
                 }
             }else if(!answer[0].isEmpty()){TextView result=thaiLabel(answer[0],chosen[0].device()||active[0].id.equals("Translation")?18:16,ink);inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);if(chosen[0].device()){gap(panel,8);add(panel,googleCredit(dark));}}
             if(!dictionaryMode[0]&&!selecting[0]&&!chosen[0].device()&&!busy[0]){
-                gap(panel,10);divider(panel);
+                if(!message[0].isEmpty()){
+                    gap(panel,12);divider(panel);gap(panel,10);
+                    add(panel,text("In this passage",12,muted,true));gap(panel,5);
+                    lookupContext(panel,b,i);
+                }else{gap(panel,10);divider(panel);}
                 TextView scope=inspectorAction(wide[0]?"Use sentence only":"Extend context",()->{
                     wide[0]=!wide[0];reload[0].run();
                 });
@@ -2302,7 +2306,11 @@ public class MainActivity extends Activity {
                 }catch(Exception e){
                     runOnUiThread(()->{
                         if(dictionaryFrame!=shell||token!=sequence[0]||isDestroyed())return;
-                        stop.run();message[0]=fast?"Free models are busy. Try again or use Local.":"Translation unavailable. "+e.getMessage();
+                        stop.run();
+                        if(e instanceof java.net.SocketTimeoutException)message[0]="The model took too long. Try again later.";
+                        else if(e instanceof QuickLookup.Retry)message[0]=e.getMessage();
+                        else if(fast)message[0]=e instanceof IOException&&e.getMessage()!=null&&e.getMessage().startsWith("OpenRouter returned HTTP")?e.getMessage():"Couldn’t reach OpenRouter. Check your connection.";
+                        else message[0]="Translation unavailable. "+e.getMessage();
                         render[0].run();
                     });
                 }

@@ -36,7 +36,8 @@ final class FreeStream {
         con.setRequestProperty("Accept","text/event-stream");
         try(OutputStream out=con.getOutputStream()){out.write(payload);}
         int code=con.getResponseCode();
-        if(code==429||code==408||code==404||code>=500)throw new QuickLookup.Retry();
+        if(code==429)throw new QuickLookup.Retry("Free rate limit reached. Try again later.");
+        if(code==408||code==404||code>=500)throw new QuickLookup.Retry("Free model unavailable (HTTP "+code+").");
         if(code!=200)throw new IOException("OpenRouter returned HTTP "+code+". Check the free model and key.");
         StringBuilder result=new StringBuilder();
         long last=0,begin=System.nanoTime();
@@ -49,14 +50,15 @@ final class FreeStream {
                 String data=line.substring(5).trim();
                 if(data.equals("[DONE]")){
                     String value=QuickLookup.clean(result.toString());
-                    if(value.isEmpty())throw new QuickLookup.Retry();
+                    if(value.isEmpty())throw new QuickLookup.Retry("The free model returned no usable text.");
                     return value;
                 }
                 JSONObject event=new JSONObject(data);
-                if(event.has("error"))throw new QuickLookup.Retry();
+                if(!event.isNull("error"))throw new QuickLookup.Retry("The provider interrupted this answer.");
                 JSONArray choices=event.optJSONArray("choices");
                 if(choices==null||choices.length()==0)continue;
                 JSONObject choice=choices.getJSONObject(0);
+                if("length".equals(choice.optString("finish_reason")))throw new QuickLookup.Retry("The model reached its answer limit.");
                 if(!choice.isNull("finish_reason")&&!"stop".equals(choice.optString("finish_reason")))throw new QuickLookup.Retry();
                 JSONObject delta=choice.optJSONObject("delta");
                 if(delta==null||delta.isNull("content"))continue;
