@@ -1,0 +1,16 @@
+<resources>
+    <string name="ai_cached_translation">AI translation · %1$s</string>
+    <string name="ai_paid_label">%1$s · API charges may apply</string>
+    <string name="ai_free_label">%1$s · Free model</string>
+    <string name="ai_estimate">AI estimate · %1$s</string>
+    <string name="ai_strict_route">Free models only is on. Choose OpenRouter and openrouter/free.</string>
+    <string name="ai_setup_hint">Use an API key or choose OpenRouter’s free models with a free key.</string>
+    <string name="ai_dictionary_disclosure">%1$s · Sends only this expression and language pair.</string>
+    <string name="ai_waiting">Asking %1$s…</string>
+    <string name="ai_no_answer">No short answer received. Check the model, key, connection and usage limits.</string>
+    <string name="reading_user_note">Pronunciation note</string>
+    <string name="reading_english">American English · IPA · CMUdict</string>
+    <string name="reading_spell">≈ Script conversion · listen to check</string>
+    <string name="reading_audio">Tap the speaker to listen</string>
+    <string name="free_model_id" translatable="false">openrouter/free</string>
+</resources>

@@ -12,6 +12,7 @@ public class DictionarySearchTest {
             assert DictionarySearch.example(e[0],false)==e;
             assert DictionarySearch.example(e[1],true)==e;
             assert e[2].contains(e[0]);
+            assert !DictionarySearch.exampleReading(e[2]).isEmpty();
         }
         List<String> history=new ArrayList<>();
         for(int i=0;i<20;i++)history=DictionarySearch.remember(history,"w"+i);

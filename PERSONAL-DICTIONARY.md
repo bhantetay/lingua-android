@@ -50,3 +50,25 @@ Dictionary opens on Look up, with Saved and Review alongside it. Choose the two 
 - Saved supports text search, learning status, source language, book and sort order. New reader saves can record a book ID. Older and standalone entries without an ID appear under No linked book. Context remains editable.
 - Review opens scheduled flashcards, progress and the separate meaning review flow. The due count is independent of the Saved filters.
 - Device checks should cover long titles, Thai tone marks, font scaling, both themes, screen rotation, back navigation, changing direction during search, offline results, editing and review using disposable data.
+
+## Pronunciation, translation and saving while reading
+
+Dictionary entries show readings in parentheses. Thai uses the learner’s checked correction first, then the bundled or refreshed Wiktionary dataset, then starter readings. A slash separates alternatives. A mark over a vowel indicates tone and a doubled vowel indicates length. For example, จะ (jà) has a low tone. The optional reader transcription setting still controls the reading panel. The Dictionary screen always displays Thai headword hints. A typed correction belongs to its spelling and language direction.
+
+The ≈ sign marks a reading assembled from smaller entries or a transliteration. Letter conversion can differ substantially from speech, particularly for names, silent letters, scripts shared across languages and unvowelled writing. American English entries use CMUdict converted to broad IPA without stress marks. For other entries use the speaker with an installed voice, AI reading, or a pronunciation note. No offline lookup can resolve every language, name or ambiguous reading. Keep estimates visibly separate from source readings.
+
+In Dictionary, open the three-dot menu and select AI translation provider. OpenAI uses a separate API account and billing. OpenRouter’s openrouter/free requires an OpenRouter key and is subject to service limits. The Free models only setting blocks paid routes at dispatch. Never put a key in the repository. Use the masked profile field in the app. The word provider is shared with reader lookups. Paragraph translation retains its separate setting.
+
+Look up a word, then tap Translate or AI reading. Typing and switching providers do not initiate requests. Each new request sends the selected text, language pair and task instructions. Responses are cached locally by provider, model, language pair, text and task. AI reading is an estimate. The bookmark saves a translation only when chosen. In a book, tap a word and use My meaning to write a definition, Save to choose local senses, or AI translation followed by Translate to ask about the selection with nearby paragraph context. Check the provider before sending. Saved entries remain available in Dictionary → Saved. Use the word menu to mark one learned, edit, choose a preferred meaning or review changes.
+
+New saves retain source credit per definition in meaningSources and preserve the legacy dictionarySource string. Older entries may have only combined source credit. A book link and passage survive a later dictionary lookup. If an existing entry already has its own example, bookContext can hold the first linked passage. No silent AI rewrites.
+
+### Offline assets and checks
+
+app/src/main/assets/notices contains the dataset notices. The .gzip extension preserves the compressed streams under Android packaging. The Thai archive is the unmodified PyThaiNLP clean July 2022 TSV compressed with gzip. The English archive contains sorted CMUdict spellings, one tab and pipe-separated ARPAbet variants, with comments and variant numbering removed. Readings load off the UI thread. Run tests/ReadingDataTest.java with the standalone suite and run the following for each APK before installing.
+
+```bash
+python3 -B tests/check_reading_apk.py app/build/outputs/apk/debug/app-debug.apk
+```
+
+The corpus test measures parsing coverage. It cannot establish pronunciation accuracy. Confirm actual rendering with Thai marks, ambiguous spellings, long words and reversed language pairs. Provider availability, costs and output quality depend on the configured service.

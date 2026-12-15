@@ -1,0 +1,13 @@
+Thai pronunciations © Wiktionary contributors, collected by WikiPron and PyThaiNLP
+https://github.com/PyThaiNLP/thai-g2p-wiktionary-corpus/tree/640584d75ea169c82d69be0fbd37271c7d2f16cc
+wiktionary-23-7-2022-clean.tsv (unchanged, compressed)
+https://creativecommons.org/licenses/by-sa/3.0/
+Lingua's Thai transcription of the corpus is also licensed under CC BY-SA 3.0.
+
+American English pronunciations from CMUdict
+https://github.com/cmusphinx/cmudict
+Entries grouped by spelling, sorted and compressed. See CMUdict.txt.
+
+Fallback script conversion via AnyAscii 0.3.3
+https://github.com/anyascii/anyascii
+See AnyAscii.txt.

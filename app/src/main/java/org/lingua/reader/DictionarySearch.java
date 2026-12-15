@@ -7,17 +7,22 @@ final class DictionarySearch {
 
     // Original examples for the small offline starter dictionary.
     static final String[][] EXAMPLES={
-        {"หนังสือ","book","ฉันอ่านหนังสือทุกวัน","I read a book every day."},
-        {"น้ำ","water","ขอน้ำหนึ่งแก้ว","A glass of water, please."},
-        {"บ้าน","home","ฉันเดินกลับบ้าน","I walk home."},
-        {"นก","bird","นกร้องในสวน","A bird sings in the garden."},
-        {"สวน","garden","เราเดินเล่นในสวน","We take a walk in the garden."},
-        {"หน้าต่าง","window","เปิดหน้าต่างหน่อย","Please open the window."},
-        {"อ่าน","read","ฉันชอบอ่านเรื่องสั้น","I like to read short stories."},
-        {"วันนี้","today","วันนี้อากาศดี","The weather is nice today."},
-        {"เรียน","learn","ฉันอยากเรียนภาษาไทย","I want to learn Thai."},
-        {"เข้าใจ","understand","ฉันเข้าใจแล้ว","I understand now."}
+        {"หนังสือ","book","ฉันอ่านหนังสือทุกวัน","I read a book every day.","chan:R aan:L nang:R sʉʉ:R thuk:H wan:M"},
+        {"น้ำ","water","ขอน้ำหนึ่งแก้ว","A glass of water, please.","khɔɔ:R naam:H nʉng:L kɛɛw:F"},
+        {"บ้าน","home","ฉันเดินกลับบ้าน","I walk home.","chan:R dəən:M klap:L baan:F"},
+        {"นก","bird","นกร้องในสวน","A bird sings in the garden.","nok:H rɔɔng:H nay:M suan:R"},
+        {"สวน","garden","เราเดินเล่นในสวน","We take a walk in the garden.","raw:M dəən:M len:F nay:M suan:R"},
+        {"หน้าต่าง","window","เปิดหน้าต่างหน่อย","Please open the window.","pəət:L naa:F taang:L nɔy:L"},
+        {"อ่าน","read","ฉันชอบอ่านเรื่องสั้น","I like to read short stories.","chan:R chɔɔp:F aan:L rʉang:F san:F"},
+        {"วันนี้","today","วันนี้อากาศดี","The weather is nice today.","wan:M nii:H aa:M kaat:L dii:M"},
+        {"เรียน","learn","ฉันอยากเรียนภาษาไทย","I want to learn Thai.","chan:R yaak:L rian:M phaa:M saa:R thay:M"},
+        {"เข้าใจ","understand","ฉันเข้าใจแล้ว","I understand now.","chan:R khaw:F jay:M lɛɛw:H"}
     };
+
+    static String exampleReading(String sentence){
+        for(String[] pair:EXAMPLES)if(pair[2].equals(sentence))return ThaiReading.manual(pair[4]).roman;
+        return "";
+    }
 
     static String[] example(String word, boolean reverse) {
         for(String[] e:EXAMPLES)
