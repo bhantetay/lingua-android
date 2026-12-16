@@ -72,3 +72,9 @@ python3 -B tests/check_reading_apk.py app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The corpus test measures parsing coverage. It cannot establish pronunciation accuracy. Confirm actual rendering with Thai marks, ambiguous spellings, long words and reversed language pairs. Provider availability, costs and output quality depend on the configured service.
+
+### Vocabulary editor
+
+Word or phrase shows the local reading and a listen button. Pronunciation and Part of speech are editable above the meanings. New Gemini word replies include pronunciation and contextual part of speech in the existing combined request. Older replies still work. Where available Lingua uses local readings and dictionary labels for missing information. A suggestion may be wrong for the passage. A pronunciation note never replaces a checked Thai reading.
+
+The context preview highlights the expression and shortens long passages around the selection. Edit opens the complete text. Only editing the full text changes what is saved. Notes, dictionary form, learned state and Thai corrections are under More details. The sheet keeps Save outside the scrolling area.

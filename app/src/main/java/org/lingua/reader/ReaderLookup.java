@@ -17,6 +17,10 @@ final class ReaderLookup {
     static String resolve(String preferred, Collection<String> installed){
         return installed.contains(preferred)?preferred:"";
     }
+    // Wider passages and custom instructions always require explicit submission.
+    static boolean askOnOpen(boolean enabled,String provider,String action,boolean wide,boolean cached){
+        return enabled&&"Gemini".equals(provider)&&!action.startsWith("custom:")&&!wide&&!cached;
+    }
     static boolean quickSave(List<WordSenses.Sense> senses,boolean existing,boolean dictionary){
         return dictionary&&!existing&&senses.size()==1&&!senses.get(0).meaning.trim().isEmpty();
     }

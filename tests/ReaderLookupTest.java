@@ -10,6 +10,14 @@ public class ReaderLookupTest {
         assert ReaderLookup.snap(449,180,360,540)==1;
         assert ReaderLookup.snap(450,180,360,540)==2;
         assert ReaderLookup.snap(330,180,330,330)==2;
+        for(String action:Arrays.asList("Translation","Explanation","Definitions","Etymology","Grammar")){
+            assert ReaderLookup.askOnOpen(true,"Gemini",action,false,false);
+            assert !ReaderLookup.askOnOpen(true,"Gemini",action,false,true);
+            assert !ReaderLookup.askOnOpen(true,"Gemini",action,true,false);
+            assert !ReaderLookup.askOnOpen(false,"Gemini",action,false,false);
+            assert !ReaderLookup.askOnOpen(true,"OpenAI",action,false,false);
+        }
+        assert !ReaderLookup.askOnOpen(true,"Gemini","custom:1",false,false);
         String th=ReaderLookup.preference("th-TH","en");
         assert th.equals(ReaderLookup.preference("th","en"));
         assert !th.equals(ReaderLookup.preference("en","th"));

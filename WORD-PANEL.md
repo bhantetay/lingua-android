@@ -58,3 +58,9 @@ Routine word lookups show the destination and scope of shared text without a rec
 Translation, Explanation and Definitions now share one explicit Gemini request per selection and passage scope. The English variants join when English is the target. Lingua validates the three results before updating them together. Source phrases must occur in the passage. The three tabs share pending work. Returning to a different service, action or scope invalidates pending results. Refresh requests all three again. Previous individual answers remain readable until a combined result is available. Other services, custom actions and paragraph translation keep their separate behavior.
 
 In Translation speed the Gemini sample measures a complete uncached set through validation. The sample never saves an answer or sends the current book. Run tests/integration/GeminiStudyTest.java with the same JSON dependency as FreeStreamTest.
+
+### Gemini on tap
+
+Settings → Translators & actions → Words → Gemini on tap opts this device into automatic reader lookups. The switch preserves the previous word action and service for when it is off. Free models only pauses direct Gemini use. Selecting a word sends the selection and short sentence context on a cache miss. Translation, Explanation and Definitions share the combined answer. Other enabled built-in tabs such as Etymology request their own answers only when opened. Switching to wider context or a custom action still requires manual submission. Reopening the editor does not trigger a request.
+
+A personal entry remains available in Dictionary. Show saved meanings first can override the automatic opening for saved entries. Test with the sample book, switch between the three tabs while loading, then open Etymology and return to it. Check for saved answers after restarting. Confirm that another selection cannot display the previous result.

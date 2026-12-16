@@ -8,10 +8,11 @@ import org.json.JSONObject;
 
 /** One validated reply for the three built-in word tabs. */
 final class GeminiStudy {
-    static final String PROMPT="Translate the selected expression as used here (up to six words). Explain its use to a beginner in one short sentence. "
+    static final String LEGACY_PROMPT="Translate the selected expression as used here (up to six words). Explain its use to a beginner in one short sentence. "
         +"For phrase, copy a short exact phrase containing the expression from the context. Give its natural translation in phraseMeaning. "
         +"If unavailable leave both phrase fields empty. Give 1 to 3 distinct dictionary senses, best match first. Each sense has a short equivalent and a definition of at most 16 words. "
         +"Use the target language except for the copied phrase. No Markdown, labels, numbering or commentary.";
+    static final String PROMPT=LEGACY_PROMPT+" Also give partOfSpeech in English for this use, and pronunciation in IPA for the expression only, with Thai tones if applicable. Use an empty string when unsure.";
     static String section(String provider,String action,String targetCode){
         if(!"Gemini".equals(provider))return "";
         switch(action){
@@ -31,14 +32,18 @@ final class GeminiStudy {
         return new JSONObject().put("type","object").put("required",required).put("properties",properties);
     }
     static JSONObject schema()throws JSONException{
-        JSONObject root=fields("translation","explanation","phrase","phraseMeaning");
+        JSONObject root=fields("translation","explanation","phrase","phraseMeaning","partOfSpeech","pronunciation");
         root.getJSONArray("required").put("definitions");
         root.getJSONObject("properties").put("definitions",new JSONObject().put("type","array")
             .put("minItems",1).put("maxItems",3).put("items",fields("equivalent","definition")));
         return root;
     }
     private final String translation,explanation,definitions;
-    private GeminiStudy(String gloss,String prose,String senses){
+    final String pos,pronunciation;
+    private GeminiStudy(String gloss,String prose,String senses,JSONObject data){
+        pos=VocabularyDetails.part(data.optString("partOfSpeech",""));
+        String sound=data.optString("pronunciation","").trim();
+        pronunciation=sound.length()>160||sound.contains("\n")?"":QuickLookup.clean(sound);
         translation=gloss;explanation=prose;definitions=senses;
     }
     String answer(String section){
@@ -74,7 +79,7 @@ final class GeminiStudy {
                 JSONObject sense=senses.getJSONObject(i);
                 lines.add(field(sense,"equivalent")+" — "+field(sense,"definition"));
             }
-            return new GeminiStudy(gloss,explanation,String.join("\n",lines));
+            return new GeminiStudy(gloss,explanation,String.join("\n",lines),data);
         }catch(JSONException invalid){
             throw new IOException("Gemini returned an incomplete answer. Please try again.");
         }

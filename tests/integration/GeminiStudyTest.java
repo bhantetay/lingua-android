@@ -16,7 +16,7 @@ public class GeminiStudyTest {
         catch(IOException expected){assert !expected.getMessage().contains(WORD);}
     }
     public static void main(String[] args)throws Exception{
-        assert GeminiStudy.schema().getJSONArray("required").length()==5;
+        assert GeminiStudy.schema().getJSONArray("required").length()==7;
         assert GeminiStudy.schema().getJSONObject("properties").getJSONObject("definitions").getInt("maxItems")==3;
         for(String tab:new String[]{"Translation","Definitions","Explanation"}){
             assert GeminiStudy.section("Gemini",tab,"de").equals(tab);
@@ -27,6 +27,9 @@ public class GeminiStudyTest {
         assert GeminiStudy.section("Gemini","Definitions (en)","th").isEmpty();
         assert GeminiStudy.section("Gemini","custom:Translation","en").isEmpty();
         GeminiStudy result=GeminiStudy.parse(sample().toString(),WORD,SENTENCE);
+        GeminiStudy rich=GeminiStudy.parse(sample().put("partOfSpeech","verb").put("pronunciation","/ʔàːn/").toString(),WORD,SENTENCE);
+        assert rich.pos.equals("Verb")&&rich.pronunciation.equals("/ʔàːn/");
+        assert result.pos.isEmpty()&&result.pronunciation.isEmpty();
         assert result.answer("Translation").equals("read");
         assert result.answer("Explanation").equals("read\nIt describes reading a book.\nอ่านหนังสือ — read a book");
         assert result.answer("Definitions").equals("Read — Understand written words.");
