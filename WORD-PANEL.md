@@ -44,3 +44,9 @@ ReaderLookupTest covers drag thresholds, pair direction, scripts, fallback, pers
 The reader keeps three evenly spaced shortcuts for dictionaries, on-device Google translation and Gemini. The separate word options menu stays available. Tap the book again to choose an installed dictionary. Hiding the Translation action also hides its on-device shortcut. With on-device translation selected, generative tabs default to Gemini unless free-only routing or a custom action overrides it. Other profiles remain available through Settings. The underline tracks the selected shortcut. Answers from other configured services retain text attribution.
 
 Settings → Translators & actions → Translation speed measures a single uncached request for อ่าน through completion, excluding queue time. It uses the saved key, a fixed model and a built-in Thai sentence. It never reads book text or changes defaults. Direct Gemini and Groq tests require an unbilled account for free use and remain blocked by Free models only. Check billing with the provider before testing. Compare multiple runs with a warm on-device language pack.
+
+### Gemini study answers
+
+Built-in Explanation and Definitions (including their English variants) request plain text. Explanation leads with the contextual meaning and a beginner sentence, then a phrase from the passage with its translation if available. Definitions request up to three distinct senses, best match first. Each line stays independently selectable when adding meanings. Lingua supplies the numbering and typography.
+
+StudyAnswer normalizes fresh and cached replies. Lookup keys include the new instructions. Older entries remain readable through a fallback to the previous prompt, without rewriting saved vocabulary or sending another request. Refresh requests the new format. Other actions and custom prompts retain their own formats.

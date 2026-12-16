@@ -1847,6 +1847,43 @@ public class MainActivity extends Activity {
     private TextView inspectorAction(String title,Runnable action){TextView v=text(title,Design.LABEL,accent,false);v.setGravity(Gravity.CENTER);v.setPadding(d(10),0,d(10),0);v.setMinHeight(d(48));touch(v,Color.TRANSPARENT,6,action);return v;}
     private LinearLayout inspectorIcon(String glyph,String label,Runnable action){LinearLayout v=horizontal();v.setGravity(Gravity.CENTER);v.setMinimumWidth(d(48));v.setMinimumHeight(d(48));v.addView(new Glyph(glyph,muted),new LinearLayout.LayoutParams(d(18),d(18)));v.setContentDescription(label);touch(v,Color.TRANSPARENT,6,action);return v;}
     private void inspectorTextStyle(TextView v){v.setIncludeFontPadding(true);v.setLineSpacing(0,1.12f);}
+    private TextView studyText(String value,int size,int color,boolean emphasis){
+        TextView v=text(value,size,color,emphasis);
+        inspectorTextStyle(v);v.setTextIsSelectable(true);
+        return v;
+    }
+    private void studyAnswer(LinearLayout panel,String action,String value){
+        // Keep old, multi-paragraph replies readable without building a view per line.
+        String[] lines=value.split("\n",9);
+        boolean definitions=StudyAnswer.definitions(action);
+        if(!definitions){
+            boolean shortLead=lines.length>1&&lines[0].length()<=56;
+            add(panel,studyText(lines[0],shortLead?Design.WORD:Design.SECTION,ink,shortLead));
+            for(int n=1;n<lines.length;n++){
+                String[] pair=n==2&&lines.length==3?StudyAnswer.pair(lines[n]):new String[]{lines[n]};
+                gap(panel,10);
+                if(pair.length==2){
+                    divider(panel);gap(panel,10);
+                    add(panel,studyText(pair[0],Design.SECTION,accent,true));gap(panel,4);
+                    add(panel,studyText(pair[1],Design.BODY,muted,false));
+                }else add(panel,studyText(lines[n],Design.EMPHASIS,ink,false));
+            }
+            return;
+        }
+        for(int n=0;n<lines.length;n++){
+            if(n>0){gap(panel,12);divider(panel);gap(panel,12);}
+            String[] pair=StudyAnswer.pair(lines[n]);
+            LinearLayout row=horizontal(),body=vertical();row.setGravity(Gravity.TOP);
+            if(lines.length>1){
+                TextView number=text(String.valueOf(n+1),Design.LABEL,accent,true);
+                number.setPadding(0,d(2),d(12),0);row.addView(number);
+            }
+            weight(row,body);
+            add(body,studyText(pair[0],pair.length==2?Design.SECTION:Design.EMPHASIS,ink,pair.length==2));
+            if(pair.length==2){gap(body,4);add(body,studyText(pair[1],Design.BODY,muted,false));}
+            add(panel,row);
+        }
+    }
     private String inspectorPos(String pos){switch(pos.trim().toLowerCase(Locale.ROOT)){case "v":case "verb":return "verb";case "n":case "noun":return "noun";case "adj":case "adjective":return "adjective";case "adv":case "adverb":return "adverb";default:return pos;}}
     private void lookupDisclosure(LinearLayout parent,String label,boolean open,Runnable toggle){
         LinearLayout row=horizontal();row.setMinimumHeight(d(48));
@@ -2076,8 +2113,11 @@ public class MainActivity extends Activity {
             public void onViewDetachedFromWindow(View v){stop.run();}
         });
         java.util.function.Supplier<String> aiPassage=()->wide[0]?extended:shortText;
-        java.util.function.Supplier<String> lookupKey=()->QuickLookup.key(locale(b.source).toLanguageTag(),locale(b.target).toLanguageTag(),
-            word,chosen[0].provider,chosen[0].model,active[0].id+"\n"+prompt[0],chosen[0].device()?"":aiPassage.get(),wide[0]);
+        java.util.function.BooleanSupplier study=()->StudyAnswer.applies(chosen[0].provider,active[0].id);
+        java.util.function.Supplier<String> requestPrompt=()->study.getAsBoolean()?StudyAnswer.instruction(active[0].id,prompt[0]):prompt[0];
+        java.util.function.Function<String,String> keyForPrompt=instruction->QuickLookup.key(locale(b.source).toLanguageTag(),locale(b.target).toLanguageTag(),
+            word,chosen[0].provider,chosen[0].model,active[0].id+"\n"+instruction,chosen[0].device()?"":aiPassage.get(),wide[0]);
+        java.util.function.Supplier<String> lookupKey=()->keyForPrompt.apply(requestPrompt.get());
         Runnable[] reload={null};
         LinearLayout head=horizontal(),identity=vertical();
         lookupHeading(identity,word,b.source,saved);
@@ -2181,7 +2221,7 @@ public class MainActivity extends Activity {
                     }else if(!hasResult&&!busy[0]&&message[0].isEmpty()){
                         add(panel,text("Free through OpenRouter · One retry if needed",12,muted,false));
                     }
-                }else if(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty()))
+                }else if((!study.getAsBoolean()||!hasResult)&&(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty())))
                     add(panel,text(profile.device()?DEVICE_HINT:blocked?"Choose a free service below.":
                     "Sends the selection and nearby text to "+profile.provider+". "+(free?"Free model · limits apply.":"API charges may apply."),12,muted,false));
                 gap(panel,10);
@@ -2218,6 +2258,8 @@ public class MainActivity extends Activity {
                         weight(tools,inspectorAction("Translate",()->actionTabs.get("Translation").performClick()));
                     add(panel,tools);
                 }
+            }else if(!answer[0].isEmpty()&&study.getAsBoolean()){
+                studyAnswer(panel,active[0].id,answer[0]);
             }else if(!answer[0].isEmpty()){
                 int size=chosen[0].device()||active[0].id.equals("Translation")?18:16;
                 TextView result=QuickLookup.thaiOnly(answer[0])?thaiLabel(answer[0],size,ink):text(answer[0],size,ink,false);
@@ -2239,9 +2281,13 @@ public class MainActivity extends Activity {
         Runnable showAi=()->{reset.run();dictionaryMode[0]=false;if(shell.getHeight()>0&&compactLookup(shell.getHeight()))resizePanel(shell,lookupHeight(1));
             String key=lookupKey.get();
             String cached=cache.getString(key,"");
+            if(cached.isEmpty()&&study.getAsBoolean()){
+                key=keyForPrompt.apply(prompt[0]);
+                cached=cache.getString(key,"");
+            }
             if(cached.isEmpty()&&chosen[0].device())cached=cache.getString(studioKey(chosen[0],b,i,word,prompt[0]),"");
             credit[0]=cache.getString(key+".model",chosen[0].model);
-            answer[0]=chosen[0].device()?cached:QuickLookup.clean(cached);reused[0]=!answer[0].isEmpty();
+            answer[0]=chosen[0].device()?cached:study.getAsBoolean()?StudyAnswer.clean(cached):QuickLookup.clean(cached);reused[0]=!answer[0].isEmpty();
             if(actionName[0].equals("Transcription")&&!cached.isEmpty())pronunciation[0]=cached;
             if(actionName[0].equals("Initial form")&&!cached.isEmpty())lemma[0]=cached;
             render[0].run();
@@ -2345,7 +2391,8 @@ public class MainActivity extends Activity {
             }
             int token=++sequence[0];
             boolean fast=c.free()&&!c.device();
-            String instruction=fast?QuickLookup.instruction(active[0].id,prompt[0]):prompt[0];
+            boolean formatStudy=study.getAsBoolean();
+            String instruction=fast?QuickLookup.instruction(active[0].id,prompt[0]):requestPrompt.get();
             String key=lookupKey.get(),excerpt=aiPassage.get();
             FreeStream stream=fast?new FreeStream(c.model,(model,chunk)->runOnUiThread(()->{
                 if(dictionaryFrame!=shell||token!=sequence[0]||!busy[0])return;
@@ -2358,7 +2405,9 @@ public class MainActivity extends Activity {
             pending[0]=stream;status[0]="Looking up…";busy[0]=true;message[0]="";answer[0]="";render[0].run();
             io.execute(()->{
                 try{
-                    String response=Ai.ask(c,b.source,b.target,word,excerpt,instruction,stream);
+                    String raw=Ai.ask(c,b.source,b.target,word,excerpt,instruction,stream);
+                    String response=formatStudy?StudyAnswer.clean(raw):raw;
+                    if(response.isEmpty())throw new IOException("No readable answer. Please try again.");
                     if(TRANSLATE_WORD.equals(instruction)&&!PersonalLexicon.validMeaning(response))throw new IOException("Try a model that returns one concise meaning.");
                     runOnUiThread(()->{
                         if(dictionaryFrame!=shell||token!=sequence[0]||current!=b||isDestroyed())return;
@@ -2408,7 +2457,7 @@ public class MainActivity extends Activity {
                 }
                 if(n==0){prefs.edit().putBoolean(k,!prefs.getBoolean(k,false)).apply();refreshSelection();toast(prefs.getBoolean(k,false)?"Marked as learned":"Marked as learning");}if(n==1)edit.run();if(n==4)verify.run();if(n==5)closeDictionary();if(n==6){ArrayList<int[]> parts=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();String p=b.paragraphs.get(i);for(int[] range:lexicalRanges(b,p))if(range[0]>=selectedStart&&range[1]<=selectedEnd&&p.substring(range[0],range[1]).codePoints().anyMatch(Character::isLetterOrDigit)){parts.add(range);labels.add(p.substring(range[0],range[1]));}if(parts.size()<2){toast("Select a multiword phrase first");return;}sheetMenu("Words in selection",labels.toArray(new String[0]),k2->{int[] r=parts.get(k2);lookupSelection(b,i,r[0],r[1]);});}if(n==2||n==3){LinearLayout content=studioForm();if(n==2){if(isThai(b.source))addThaiDetail(content,word,findEntry(b,word));else add(content,text("Listen to the selected word or use AI pronunciation.",13,muted,false));}else{TextView passage=text(b.paragraphs.get(i),14,ink,false);inspectorTextStyle(passage);passage.setTextLocale(locale(b.source));add(content,passage);}Dialog detail=new Dialog(this);detail.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout frame=vertical();frame.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(16),0,d(8),0);weight(header,text(n==2?"Pronunciation":"Original passage",15,ink,true));header.addView(inspectorIcon("close","Close",detail::dismiss));add(frame,header);frame.addView(studioScroll(content),new LinearLayout.LayoutParams(-1,0,1));detail.setContentView(frame);showSheet(detail,panelHeight(.46f));}});});
         cancel.setOnClickListener(v->{selecting[0]=false;selected.clear();if(!dictionaryMode[0])senses.clear();render[0].run();});
-        save.setOnClickListener(v->{if(busy[0])return;if(!selecting[0]){if(!dictionaryMode[0]){senses.clear();if(actionName[0].equals("Translation")||actionName[0].equals("Meaning")||actionName[0].equals("Definitions")||actionName[0].equals("Concise meaning"))senses.addAll(WordSenses.lines("AI · "+chosen[0].provider+" · "+credit[0],answer[0]));}if(senses.isEmpty()){edit.run();return;}selected.clear();JSONObject old=findEntry(b,word);if(old!=null){Set<String> prior=new HashSet<>(Arrays.asList(old.optString("meaning").split("\\r?\\n")));for(WordSenses.Sense s:senses)if(prior.contains(s.meaning))selected.add(s.key());}if(senses.size()==1)selected.add(senses.get(0).key());if(!ReaderLookup.quickSave(senses,old!=null,dictionaryMode[0])){
+        save.setOnClickListener(v->{if(busy[0])return;if(!selecting[0]){if(!dictionaryMode[0]){senses.clear();if(actionName[0].equals("Translation")||actionName[0].equals("Meaning")||StudyAnswer.definitions(active[0].id)||actionName[0].equals("Concise meaning"))senses.addAll(WordSenses.lines("AI · "+chosen[0].provider+" · "+credit[0],answer[0]));}if(senses.isEmpty()){edit.run();return;}selected.clear();JSONObject old=findEntry(b,word);if(old!=null){Set<String> prior=new HashSet<>(Arrays.asList(old.optString("meaning").split("\\r?\\n")));for(WordSenses.Sense s:senses)if(prior.contains(s.meaning))selected.add(s.key());}if(senses.size()==1)selected.add(senses.get(0).key());if(!ReaderLookup.quickSave(senses,old!=null,dictionaryMode[0])){
                 selecting[0]=true;if(shell.getHeight()<lookupHeight(1))resizePanel(shell,lookupHeight(1));scroll.scrollTo(0,0);render[0].run();return;
             }}
             WordSenses.Selection selection=WordSenses.choose(senses,selected);if(selection.meanings.isEmpty())return;JSONObject old=findEntry(b,word);try{JSONObject j=old==null?new JSONObject():old;String merged=WordSenses.merge(old==null?"":old.optString("meaning"),selection.meanings);String previousSource=old==null?"":old.optString("dictionarySource");recordRevision(j,merged,"Saved dictionary senses");
