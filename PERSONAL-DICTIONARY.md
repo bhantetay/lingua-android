@@ -86,3 +86,15 @@ Dictionary → Saved → Export offers the whole personal dictionary or the curr
 CSV uses UTF-8, quoted fields and spreadsheet formula protection. Import it into Google Sheets with comma separators. PDF uses A4 pages, original context, meanings, pronunciation, notes and attribution. Both files can contain personal text. Android's document picker determines where to save them. JSON and library backup remain the formats for restoring data.
 
 In Review the first meaning is the saved preference. Show meaning reveals it above the shortened passage. More details contains other senses, notes and source details. Grading controls remain below the scrolling content and show the existing scheduler's intervals. Only a grade changes review progress.
+
+## Filtered study and external research
+
+Saved and Review share filters for language, book, part of speech, date, learning status, search text, collection and research status. Free practice shuffles all matches and leaves scheduling untouched. Scheduled review grades up to 20 due matches. Collections begin empty and are created explicitly. Removing a collection keeps its words. Mark for research works independently of collections.
+
+Each headword can have multiple numbered meanings. Each row has a short translation, definition and optional distinctions, usage and bilingual example. Existing lines remain distinct and commas stay within a single meaning. Pronunciation, part of speech, etymology, references and optional Thai regional details belong to the whole entry.
+
+In Dictionary tools → External research, choose marked words, current results or all words. Research CSV and JSON include saved context. Share only excerpts you want an outside service to see. Private notes, credentials and study history are excluded. Copy and edit a prompt separately. For Sheets, import the CSV as text with automatic type conversion disabled and download the edited sheet as CSV. The regular printable PDF and general CSV are for reading, not updating entries.
+
+Keep all research columns, identifiers, language pair, word, context and revision unchanged. Each sense has an S number. Duplicate a row with the next number to add a distinct sense. Blank suggestions keep existing values. Review returned file shows saved and proposed details. Check each entry to accept, then apply selected. Edited or ambiguous records block the file. Imports mark accepted entries Research received. Undo is available until a later vocabulary change or grade. The shared translation check is advisory and scoped to the language pair.
+
+The file workflow runs locally. There is no background upload, live Sheets sync or scheduled external review. Research files are limited to 6 MB, 5,000 rows and 100 senses per entry. Run tests/integration/ResearchFileTest.java with org.json on the JVM classpath for round trips and rejection checks.
