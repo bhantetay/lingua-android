@@ -78,3 +78,11 @@ The corpus test measures parsing coverage. It cannot establish pronunciation acc
 Word or phrase shows the local reading and a listen button. Pronunciation and Part of speech are editable above the meanings. New Gemini word replies include pronunciation and contextual part of speech in the existing combined request. Older replies still work. Where available Lingua uses local readings and dictionary labels for missing information. A suggestion may be wrong for the passage. A pronunciation note never replaces a checked Thai reading.
 
 The context preview highlights the expression and shortens long passages around the selection. Edit opens the complete text. Only editing the full text changes what is saved. Notes, dictionary form, learned state and Thai corrections are under More details. The sheet keeps Save outside the scrolling area.
+
+## Saved word exports and review
+
+Dictionary → Saved → Export offers the whole personal dictionary or the current results. The sliders menu combines language, book, part of speech and date added with search and learning status. Date ranges include both endpoints using the phone's time zone. New entries record their creation time once. Older and imported entries without it stay in Date unknown, with an empty CSV date. Choosing a filter never edits entries.
+
+CSV uses UTF-8, quoted fields and spreadsheet formula protection. Import it into Google Sheets with comma separators. PDF uses A4 pages, original context, meanings, pronunciation, notes and attribution. Both files can contain personal text. Android's document picker determines where to save them. JSON and library backup remain the formats for restoring data.
+
+In Review the first meaning is the saved preference. Show meaning reveals it above the shortened passage. More details contains other senses, notes and source details. Grading controls remain below the scrolling content and show the existing scheduler's intervals. Only a grade changes review progress.

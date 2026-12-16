@@ -2,6 +2,8 @@ package org.lingua.reader;
 import java.util.*;
 /** Display-only spaces. All persistence and linguistic operations use the original offsets. */
 final class WordSpacing {
+    static final String[] MODES={"Natural","Subtle","Spaced","Bars"};
+    final BitSet bars=new BitSet();
     final String text; private final int[] starts,ends,raw;
     WordSpacing(String source,List<int[]> ranges,String mode){this(source,ranges,mode,Collections.emptyMap());}
     WordSpacing(String source,List<int[]> ranges,String mode,Map<Integer,String> glosses){
@@ -16,7 +18,7 @@ final class WordSpacing {
             ends[i]=out.length();reverse[out.length()]=i;
             String gloss=glosses.get(i);
             if(gloss!=null){out.append(gloss);Arrays.fill(reverse,ends[i],out.length()+1,i);}
-            if(split[i]){out.append("Spaced".equals(mode)?' ':'\u2009');reverse[out.length()]=i;}
+            if(split[i]){if("Bars".equals(mode))bars.set(out.length());out.append("Spaced".equals(mode)?' ':'\u2009');reverse[out.length()]=i;}
             starts[i]=out.length();if(i<n){out.append(source.charAt(i));reverse[out.length()]=i+1;}
         }
         text=out.toString();raw=Arrays.copyOf(reverse,text.length()+1);
