@@ -52,3 +52,9 @@ Built-in Explanation and Definitions (including their English variants) request 
 StudyAnswer normalizes fresh and cached replies. Lookup keys include the new instructions. Older entries remain readable through a fallback to the previous prompt, without rewriting saved vocabulary or sending another request. Refresh requests the new format. Other actions and custom prompts retain their own formats.
 
 Routine word lookups show the destination and scope of shared text without a recurring billing reminder. Automatic and bulk actions keep their separate confirmation steps. The shared Google Translate attribution uses the original artwork at up to 110 × 10 dp beside on-device results.
+
+### Combined Gemini reader lookups
+
+Translation, Explanation and Definitions now share one explicit Gemini request per selection and passage scope. The English variants join when English is the target. Lingua validates the three results before updating them together. Source phrases must occur in the passage. The three tabs share pending work. Returning to a different service, action or scope invalidates pending results. Refresh requests all three again. Previous individual answers remain readable until a combined result is available. Other services, custom actions and paragraph translation keep their separate behavior.
+
+In Translation speed the Gemini sample measures a complete uncached set through validation. The sample never saves an answer or sends the current book. Run tests/integration/GeminiStudyTest.java with the same JSON dependency as FreeStreamTest.

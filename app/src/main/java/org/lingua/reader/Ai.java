@@ -76,6 +76,10 @@ final class Ai {
             url="https://generativelanguage.googleapis.com/v1beta/models/"+c.model+":generateContent";
             header="x-goog-api-key";value=c.key;
             body=new JSONObject().put("contents",new JSONArray().put(new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text",prompt))))).put("generationConfig",new JSONObject().put("maxOutputTokens",2048));
+            if(GeminiStudy.PROMPT.equals(instruction)){
+                body.getJSONObject("generationConfig").put("responseMimeType","application/json")
+                    .put("responseJsonSchema",GeminiStudy.schema());
+            }
         }else if(c.provider.equals("Claude")){
             url="https://api.anthropic.com/v1/messages";header="x-api-key";value=c.key;
             body=new JSONObject().put("model",c.model).put("max_tokens",1200).put("messages",new JSONArray().put(new JSONObject().put("role","user").put("content",prompt)));

@@ -1676,7 +1676,8 @@ public class MainActivity extends Activity {
         weight(head,text(provider,Design.SECTION,ink,true));
         head.addView(iconButton("close","Close",dialog::dismiss));add(shell,head);divider(shell);
         LinearLayout form=studioForm();
-        note(form,"Thai → English");
+        boolean combined=provider.equals("Gemini");
+        note(form,combined?"Thai → English · Translation, explanation and definitions in one request":"Thai → English");
         add(form,text("อ่าน   [àan]",Design.WORD,ink,false));gap(form,6);
         note(form,SpeedSample.SENTENCE+"  ·  I read a book.");
         divider(form);gap(form,14);
@@ -1700,7 +1701,8 @@ public class MainActivity extends Activity {
                     long start=android.os.SystemClock.elapsedRealtime();
                     String result;
                     try{
-                        String answer=Ai.ask(sample,"Thai","English",SpeedSample.WORD,SpeedSample.SENTENCE,TRANSLATE_WORD);
+                        String raw=Ai.ask(sample,"Thai","English",SpeedSample.WORD,SpeedSample.SENTENCE,combined?GeminiStudy.PROMPT:TRANSLATE_WORD);
+                        String answer=combined?GeminiStudy.parse(raw,SpeedSample.WORD,SpeedSample.SENTENCE).answer("Translation")+" · All three ready":raw;
                         result=SpeedSample.elapsed(android.os.SystemClock.elapsedRealtime()-start)+"   ·   "+answer;
                     }catch(java.net.SocketTimeoutException timeout){result="Timed out. Try again later.";}
                     catch(Exception failure){
@@ -2081,7 +2083,7 @@ public class MainActivity extends Activity {
         for(StudioAction option:enabled)if(option.id.equals(wordAction()))first=option;
         final StudioAction[] active={first};
         final Ai.Config[] chosen={wordProfile(first,initial)};final String[] actionName={first.title},prompt={first.prompt},answer={""},pronunciation={""},lemma={""};
-        final int[] sequence={0};final boolean[] busy={false},dictionaryMode={(findEntry(b,word)!=null&&prefs.getBoolean("settings:personal",true))||wordAction().equals("Dictionary")||wordAction().equals("Listen")},selecting={false};
+        final java.util.concurrent.atomic.AtomicInteger sequence=new java.util.concurrent.atomic.AtomicInteger();final boolean[] busy={false},dictionaryMode={(findEntry(b,word)!=null&&prefs.getBoolean("settings:personal",true))||wordAction().equals("Dictionary")||wordAction().equals("Listen")},selecting={false};
         String src=locale(b.source).getLanguage(),dst=locale(b.target).getLanguage();
         String sourceKey=ReaderLookup.preference(locale(b.source).toLanguageTag(),locale(b.target).toLanguageTag());
         ArrayList<LocalDictionaries.Pack> packs=new ArrayList<>();
@@ -2100,13 +2102,14 @@ public class MainActivity extends Activity {
         String[] credit={""},partial={""},status={""};
         boolean[] reused={false};
         WordSenses.Sense[] instant={saved==null?null:personalSense(saved)};
+        boolean[] collecting={false};
         FreeStream[] pending={null};
         TextView streamBody=text("",16,ink,false),streamStatus=text("",12,muted,false);
         inspectorTextStyle(streamBody);
         Runnable stop=()->{
-            sequence[0]++;
+            sequence.incrementAndGet();
             if(pending[0]!=null)pending[0].cancel();
-            pending[0]=null;partial[0]="";status[0]="";busy[0]=false;
+            collecting[0]=false;pending[0]=null;partial[0]="";status[0]="";busy[0]=false;
         };
         shell.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             public void onViewAttachedToWindow(View v){}
@@ -2118,6 +2121,9 @@ public class MainActivity extends Activity {
         java.util.function.Function<String,String> keyForPrompt=instruction->QuickLookup.key(locale(b.source).toLanguageTag(),locale(b.target).toLanguageTag(),
             word,chosen[0].provider,chosen[0].model,active[0].id+"\n"+instruction,chosen[0].device()?"":aiPassage.get(),wide[0]);
         java.util.function.Supplier<String> lookupKey=()->keyForPrompt.apply(requestPrompt.get());
+        java.util.function.Supplier<String> studySection=()->GeminiStudy.section(chosen[0].provider,active[0].id,dst);
+        java.util.function.Supplier<String> studyKey=()->QuickLookup.key(locale(b.source).toLanguageTag(),locale(b.target).toLanguageTag(),
+            word,chosen[0].provider,chosen[0].model,"study1\n"+GeminiStudy.PROMPT,aiPassage.get(),wide[0])+".";
         Runnable[] reload={null};
         LinearLayout head=horizontal(),identity=vertical();
         lookupHeading(identity,word,b.source,saved);
@@ -2221,9 +2227,11 @@ public class MainActivity extends Activity {
                     }else if(!hasResult&&!busy[0]&&message[0].isEmpty()){
                         add(panel,text("Free through OpenRouter · One retry if needed",12,muted,false));
                     }
-                }else if((!study.getAsBoolean()||!hasResult)&&(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty())))
+                }else if((studySection.get().isEmpty()||!hasResult)&&(!study.getAsBoolean()||!hasResult)&&(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty())))
                     add(panel,text(profile.device()?DEVICE_HINT:blocked?"Choose a free service below.":
                     getString(wide[0]?R.string.ai_nearby_notice:R.string.ai_sentence_notice,profile.provider),12,muted,false));
+                if(!studySection.get().isEmpty()&&!hasResult&&!blocked&&profile.ready()&&!busy[0])
+                    add(panel,text("Includes translation, explanation and definitions.",12,muted,false));
                 gap(panel,10);
             }
             if(busy[0]&&pending[0]==null){LinearLayout row=horizontal();ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);p.setIndeterminateTintList(ColorStateList.valueOf(accent));row.addView(p,new LinearLayout.LayoutParams(d(16),d(16)));space(row,8);weight(row,text(dictionaryMode[0]?"Looking up…":chosen[0].device()?DEVICE_WAIT:"Waiting for "+chosen[0].provider+"…",13,muted,false));add(panel,row);}
@@ -2279,8 +2287,13 @@ public class MainActivity extends Activity {
         };
         Runnable reset=()->{stop.run();selecting[0]=false;senses.clear();selected.clear();expanded.clear();message[0]="";answer[0]="";scroll.scrollTo(0,0);};
         Runnable showAi=()->{reset.run();dictionaryMode[0]=false;if(shell.getHeight()>0&&compactLookup(shell.getHeight()))resizePanel(shell,lookupHeight(1));
-            String key=lookupKey.get();
+            String key=studySection.get().isEmpty()?lookupKey.get():studyKey.get()+studySection.get();
             String cached=cache.getString(key,"");
+            if(!cached.isEmpty()&&!studySection.get().isEmpty())manualProfile[0]=chosen[0];
+            if(cached.isEmpty()&&!studySection.get().isEmpty()){
+                key=lookupKey.get();
+                cached=cache.getString(key,"");
+            }
             if(cached.isEmpty()&&study.getAsBoolean()){
                 key=keyForPrompt.apply(prompt[0]);
                 cached=cache.getString(key,"");
@@ -2294,7 +2307,7 @@ public class MainActivity extends Activity {
         };
         reload[0]=showAi;
         Runnable showLocal=()->{
-            reset.run();dictionaryMode[0]=true;busy[0]=true;int request=sequence[0];
+            reset.run();dictionaryMode[0]=true;busy[0]=true;int request=sequence.get();
             String requested=prefs.getString(sourceKey,"");
             String parallelContext=dst.equals("en")?paragraphTranslation(b,i):"";
             render[0].run();
@@ -2318,7 +2331,7 @@ public class MainActivity extends Activity {
                 boolean incomplete=failed;
                 runOnUiThread(()->{
                     if(dictionaryFrame!=shell||current!=b||isDestroyed())return;
-                    if(request!=sequence[0]){
+                    if(request!=sequence.get()){
                         if(!dictionaryMode[0]&&instant[0]==null&&!found.isEmpty()){
                             instant[0]=found.get(0);render[0].run();
                         }
@@ -2358,6 +2371,9 @@ public class MainActivity extends Activity {
             actionTabs.get(a.id).setOnClickListener(v->{
                 if(!dictionaryMode[0]&&active[0]==a)return;
                 active[0]=a;actionName[0]=a.title;prompt[0]=a.prompt;
+                if(collecting[0]&&!studySection.get().isEmpty()){
+                    scroll.scrollTo(0,0);render[0].run();return;
+                }
                 chosen[0]=wordProfile(a,manualProfile[0]==null?initial:manualProfile[0]);
                 showAi.run();
             });
@@ -2389,13 +2405,16 @@ public class MainActivity extends Activity {
                 profileEditor(c.provider,()->{if(dictionaryFrame!=shell)return;manualProfile[0]=chosen[0]=providerProfile(c.provider);showAi.run();});
                 return;
             }
-            int token=++sequence[0];
+            int token=sequence.incrementAndGet();
             boolean fast=c.free()&&!c.device();
             boolean formatStudy=study.getAsBoolean();
-            String instruction=fast?QuickLookup.instruction(active[0].id,prompt[0]):requestPrompt.get();
-            String key=lookupKey.get(),excerpt=aiPassage.get();
+            boolean combined=!studySection.get().isEmpty();
+            collecting[0]=combined;
+            if(combined)manualProfile[0]=c;
+            String instruction=combined?GeminiStudy.PROMPT:fast?QuickLookup.instruction(active[0].id,prompt[0]):requestPrompt.get();
+            String key=combined?studyKey.get():lookupKey.get(),excerpt=aiPassage.get();
             FreeStream stream=fast?new FreeStream(c.model,(model,chunk)->runOnUiThread(()->{
-                if(dictionaryFrame!=shell||token!=sequence[0]||!busy[0])return;
+                if(dictionaryFrame!=shell||token!=sequence.get()||!busy[0])return;
                 boolean redraw=partial[0].isEmpty()!=chunk.isEmpty();
                 partial[0]=chunk;
                 status[0]=chunk.isEmpty()?"Trying another free service…":"Writing…";
@@ -2405,12 +2424,26 @@ public class MainActivity extends Activity {
             pending[0]=stream;status[0]="Looking up…";busy[0]=true;message[0]="";answer[0]="";render[0].run();
             io.execute(()->{
                 try{
+                    if(token!=sequence.get()||Thread.currentThread().isInterrupted())return;
                     String raw=Ai.ask(c,b.source,b.target,word,excerpt,instruction,stream);
+                    if(combined){
+                        GeminiStudy reply=GeminiStudy.parse(raw,word,excerpt);
+                        runOnUiThread(()->{
+                            if(dictionaryFrame!=shell||token!=sequence.get()||current!=b||isDestroyed()||chosen[0]!=c)return;
+                            SharedPreferences.Editor edits=cache.edit();
+                            for(String tab:new String[]{"Translation","Explanation","Definitions"})
+                                edits.putString(key+tab,reply.answer(tab));
+                            edits.apply();
+                            credit[0]=c.model;answer[0]=reply.answer(studySection.get());reused[0]=false;
+                            stop.run();render[0].run();
+                        });
+                        return;
+                    }
                     String response=formatStudy?StudyAnswer.clean(raw):raw;
                     if(response.isEmpty())throw new IOException("No readable answer. Please try again.");
                     if(TRANSLATE_WORD.equals(instruction)&&!PersonalLexicon.validMeaning(response))throw new IOException("Try a model that returns one concise meaning.");
                     runOnUiThread(()->{
-                        if(dictionaryFrame!=shell||token!=sequence[0]||current!=b||isDestroyed())return;
+                        if(dictionaryFrame!=shell||token!=sequence.get()||current!=b||isDestroyed())return;
                         credit[0]=stream==null?c.model:stream.attribution();
                         cache.edit().putString(key,response).putString(key+".model",credit[0]).apply();
                         stop.run();reused[0]=false;answer[0]=response;
@@ -2420,7 +2453,7 @@ public class MainActivity extends Activity {
                     });
                 }catch(Exception e){
                     runOnUiThread(()->{
-                        if(dictionaryFrame!=shell||token!=sequence[0]||isDestroyed())return;
+                        if(dictionaryFrame!=shell||token!=sequence.get()||isDestroyed())return;
                         stop.run();
                         if(e instanceof java.net.SocketTimeoutException)message[0]="The model took too long. Try again later.";
                         else if(e instanceof QuickLookup.Retry)message[0]=e.getMessage();
