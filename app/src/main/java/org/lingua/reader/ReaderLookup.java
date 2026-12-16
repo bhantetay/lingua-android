@@ -19,7 +19,9 @@ final class ReaderLookup {
     }
     // Wider passages and custom instructions always require explicit submission.
     static boolean askOnOpen(boolean enabled,String provider,String action,boolean wide,boolean cached){
-        return enabled&&"Gemini".equals(provider)&&!action.startsWith("custom:")&&!wide&&!cached;
+        if(wide||cached)return false;
+        if(TranslationPolicy.DEVICE.equals(provider))return TranslationPolicy.supports(action);
+        return enabled&&"Gemini".equals(provider)&&!action.startsWith("custom:");
     }
     static boolean quickSave(List<WordSenses.Sense> senses,boolean existing,boolean dictionary){
         return dictionary&&!existing&&senses.size()==1&&!senses.get(0).meaning.trim().isEmpty();

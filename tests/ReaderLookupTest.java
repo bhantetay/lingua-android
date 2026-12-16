@@ -18,6 +18,10 @@ public class ReaderLookupTest {
             assert !ReaderLookup.askOnOpen(true,"OpenAI",action,false,false);
         }
         assert !ReaderLookup.askOnOpen(true,"Gemini","custom:1",false,false);
+        assert ReaderLookup.askOnOpen(false,TranslationPolicy.DEVICE,"Translation",false,false);
+        assert !ReaderLookup.askOnOpen(true,TranslationPolicy.DEVICE,"Translation",false,true);
+        assert !ReaderLookup.askOnOpen(true,TranslationPolicy.DEVICE,"Definitions",false,false);
+        assert !ReaderLookup.askOnOpen(true,TranslationPolicy.DEVICE,"custom:Translation",false,false);
         String th=ReaderLookup.preference("th-TH","en");
         assert th.equals(ReaderLookup.preference("th","en"));
         assert !th.equals(ReaderLookup.preference("en","th"));
