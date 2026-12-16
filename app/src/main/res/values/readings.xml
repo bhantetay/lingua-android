@@ -1,6 +1,7 @@
 <resources>
     <string name="ai_cached_translation">AI translation · %1$s</string>
-    <string name="ai_paid_label">%1$s · API charges may apply</string>
+    <string name="ai_sentence_notice">Shares the selection and sentence with %1$s.</string>
+    <string name="ai_nearby_notice">Shares the selection and nearby paragraphs with %1$s.</string>
     <string name="ai_free_label">%1$s · Free model</string>
     <string name="ai_estimate">AI estimate · %1$s</string>
     <string name="ai_strict_route">Free models only is on. Choose OpenRouter and openrouter/free.</string>

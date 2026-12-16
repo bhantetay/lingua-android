@@ -560,7 +560,7 @@ public class MainActivity extends Activity {
         String credit="AI · "+profile.provider+" · "+profile.model;
         boolean free=profile.free();
         boolean blocked=Ai.freeOnly.getAsBoolean()&&!free;
-        String billing=profile.device()?"Google ML Kit · On device":getString(free?R.string.ai_free_label:R.string.ai_paid_label,profile.model);
+        String providerLabel=profile.device()?"Google ML Kit · On device":free?getString(R.string.ai_free_label,profile.provider):profile.provider;
         Runnable settings=()->selectProvider("translator","Translation provider",()->{if(screen==2&&dictionaryTab==0)showWords();});
         LinearLayout bar=horizontal();
         TextView provider=link(profile.provider+(free?" · Free":""),settings);
@@ -575,7 +575,7 @@ public class MainActivity extends Activity {
         LinearLayout output=vertical();add(section,output);
         java.util.function.Consumer<String> display=answer->{
             output.removeAllViews();
-            status.setText(getString(R.string.ai_cached_translation,billing));
+            status.setText(getString(R.string.ai_cached_translation,providerLabel));
             LinearLayout row=horizontal();
             TextView result=thaiLabel(answer,Design.BODY,ink);
             result.setTextIsSelectable(true);weight(row,result);
@@ -597,7 +597,7 @@ public class MainActivity extends Activity {
         if(!cached.isEmpty())display.accept(cached);
         else if(blocked)status.setText(R.string.ai_strict_route);
         else if(!profile.ready())status.setText(R.string.ai_setup_hint);
-        else status.setText(profile.device()?DEVICE_HINT:getString(R.string.ai_dictionary_disclosure,billing));
+        else status.setText(profile.device()?DEVICE_HINT:getString(R.string.ai_dictionary_disclosure,providerLabel));
         int token=generation;
         View.OnClickListener request=v->{
             boolean pronounce=v==sound;
@@ -612,7 +612,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(()->{
                         if(token!=generation||!section.isAttachedToWindow()||isDestroyed())return;
                         run.setEnabled(true);sound.setEnabled(true);
-                        if(pronounce){showSound.accept(reply);status.setText(billing);}
+                        if(pronounce){showSound.accept(reply);status.setText(providerLabel);}
                         else display.accept(reply);
                     });
                 }catch(Exception error){
@@ -2002,7 +2002,7 @@ public class MainActivity extends Activity {
         ImageView badge=new ImageView(brandContext(night));
         badge.setImageResource(R.drawable.google_attribution);
         badge.setContentDescription("Translated by Google");
-        badge.setAdjustViewBounds(true);badge.setMaxHeight(d(16));badge.setMaxWidth(d(176));
+        badge.setAdjustViewBounds(true);badge.setMaxHeight(d(10));badge.setMaxWidth(d(110));
         badge.setScaleType(ImageView.ScaleType.FIT_START);
         return badge;
     }
@@ -2223,7 +2223,7 @@ public class MainActivity extends Activity {
                     }
                 }else if((!study.getAsBoolean()||!hasResult)&&(!profile.device()||(!busy[0]&&answer[0].isEmpty()&&message[0].isEmpty())))
                     add(panel,text(profile.device()?DEVICE_HINT:blocked?"Choose a free service below.":
-                    "Sends the selection and nearby text to "+profile.provider+". "+(free?"Free model · limits apply.":"API charges may apply."),12,muted,false));
+                    getString(wide[0]?R.string.ai_nearby_notice:R.string.ai_sentence_notice,profile.provider),12,muted,false));
                 gap(panel,10);
             }
             if(busy[0]&&pending[0]==null){LinearLayout row=horizontal();ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);p.setIndeterminateTintList(ColorStateList.valueOf(accent));row.addView(p,new LinearLayout.LayoutParams(d(16),d(16)));space(row,8);weight(row,text(dictionaryMode[0]?"Looking up…":chosen[0].device()?DEVICE_WAIT:"Waiting for "+chosen[0].provider+"…",13,muted,false));add(panel,row);}
@@ -2263,7 +2263,7 @@ public class MainActivity extends Activity {
             }else if(!answer[0].isEmpty()){
                 int size=chosen[0].device()||active[0].id.equals("Translation")?18:16;
                 TextView result=QuickLookup.thaiOnly(answer[0])?thaiLabel(answer[0],size,ink):text(answer[0],size,ink,false);
-                inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);if(chosen[0].device()){gap(panel,8);add(panel,googleCredit(dark));}}
+                inspectorTextStyle(result);result.setTextIsSelectable(true);add(panel,result);if(chosen[0].device()){gap(panel,4);add(panel,googleCredit(dark));}}
             if(!dictionaryMode[0]&&!selecting[0]&&!chosen[0].device()&&!busy[0]){
                 if(!message[0].isEmpty()){
                     gap(panel,12);divider(panel);gap(panel,10);

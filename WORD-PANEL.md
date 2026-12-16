@@ -50,3 +50,5 @@ Settings → Translators & actions → Translation speed measures a single uncac
 Built-in Explanation and Definitions (including their English variants) request plain text. Explanation leads with the contextual meaning and a beginner sentence, then a phrase from the passage with its translation if available. Definitions request up to three distinct senses, best match first. Each line stays independently selectable when adding meanings. Lingua supplies the numbering and typography.
 
 StudyAnswer normalizes fresh and cached replies. Lookup keys include the new instructions. Older entries remain readable through a fallback to the previous prompt, without rewriting saved vocabulary or sending another request. Refresh requests the new format. Other actions and custom prompts retain their own formats.
+
+Routine word lookups show the destination and scope of shared text without a recurring billing reminder. Automatic and bulk actions keep their separate confirmation steps. The shared Google Translate attribution uses the original artwork at up to 110 × 10 dp beside on-device results.
