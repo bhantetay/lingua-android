@@ -257,7 +257,7 @@ public class MainActivity extends Activity {
     private void showSheet(Dialog dialog,int height){Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.BOTTOM);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.30f);w.setWindowAnimations(motion()?R.style.LinguaSheetMotion:0);}dialog.show();if(w!=null){w.setLayout(-1,height);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}}
     private boolean showingReport;
     private void base(int tab){
-        showingReport=false;
+        showingReport=false;waitingMeanings=Collections.emptyMap();
         readingBindings.clear();
         if(tab!=1||audioBook!=null&&audioBook!=current)closeAudio();if(tab!=1){stopAuto();manualQueue.clear();}audioBar=null;audioLabel=null;audioPlay=null;autoControl=null;autoStatus=null;
         int from=lastRenderedTab;String book=current==null?"":current.id;boolean pageTurn=from==1&&tab==1&&book.equals(lastRenderedBook)&&page!=lastRenderedPage;int direction=page>=lastRenderedPage?1:-1;boolean changedBook=from==1&&tab==1&&!book.equals(lastRenderedBook);lastRenderedTab=tab;lastRenderedBook=book;lastRenderedPage=page;
@@ -639,8 +639,7 @@ public class MainActivity extends Activity {
         add(body,top);
         divider(body);
         if(dictionaryTab==0)new LookupScreen().show();
-        else if(dictionaryTab==1)showSaved();
-        else if(dictionaryTab==3)researchHome();
+        else if(dictionaryTab==1||dictionaryTab==3)loadResearchStatus();
         else showReviewHome();
     }
 
@@ -692,7 +691,10 @@ public class MainActivity extends Activity {
         dialog[0]=formSheet("Research history",form,"Done",Dialog::dismiss);
     }
     private Set<String> currentResearchKeys=null;
-    private void researchHome(){
+    private Map<Integer,List<String>> waitingMeanings=Collections.emptyMap();
+    private void loadResearchStatus(){
+        boolean saved=dictionaryTab==1;
+        if(saved&&prefs.getString("batchHistory","[]").equals("[]")){showSaved();return;}
         currentResearchKeys=null;
         LinearLayout origin=body;
         String snapshot=prefs.getString("vocab","[]");
@@ -722,16 +724,18 @@ public class MainActivity extends Activity {
                 Map<Integer,List<ResearchProgress.Word>> groups=new HashMap<>();
                 for(ResearchProgress.Word word:words.values())groups.computeIfAbsent(word.status(),k->new ArrayList<>()).add(word);
                 runOnUiThread(()->{
-                    if(!researchCurrent(snapshot)||body!=origin||dictionaryTab!=3)return;
+                    if(!researchCurrent(snapshot)||body!=origin)return;
+                    waitingMeanings=byScope.get(ResearchProgress.WAITING);
+                    if(saved){showSaved();return;}
                     currentResearchKeys=active;
                     if(batchScope>=0){new BatchSheet(byScope,pending).open();return;}
                     researchOverview(groups,words.size());
                 });
-            }catch(Exception e){runOnUiThread(()->{if(body==origin)toast("Could not read research history");});}
+            }catch(Exception e){runOnUiThread(()->{if(body==origin){if(saved)showSaved();toast("Could not read research history");}});}
         });
     }
     private void researchOverview(Map<Integer,List<ResearchProgress.Word>> groups,int total){
-        LinearLayout col=scroll();gap(col,16);
+        LinearLayout col=scroll();gap(col,10);
         int complete=groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
         LinearLayout progress=horizontal();
         weight(progress,text("Research progress",16,ink,true));
@@ -756,7 +760,7 @@ public class MainActivity extends Activity {
         gap(col,18);
         TextView create=action("Create research batch",true,()->{batchScope=0;showWords();});
         create.setEnabled(total>0);if(total==0)create.setAlpha(.5f);add(col,create);
-        gap(col,24);add(col,sectionTitle("Bring back results"));gap(col,4);
+        gap(col,18);add(col,sectionTitle("Import results"));gap(col,4);
         toolRow(col,"clipboard-paste","Paste ChatGPT reply",true,this::pasteResearch);
         toolRow(col,"file-up","Import a file",true,()->dataPicker(196,false,"*/*",""));
         toolRow(col,"table-2","Import from Google Sheets",true,()->sheetConnection(null));
@@ -4451,7 +4455,7 @@ public class MainActivity extends Activity {
             int width=View.MeasureSpec.makeMeasureSpec(dm.widthPixels,View.MeasureSpec.EXACTLY);
             int free=View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED);
             rows.measure(width,free);View header=shell.getChildAt(0);header.measure(width,free);
-            showDraggableMenu(dialog,shell,Math.min(rows.getMeasuredHeight()+header.getMeasuredHeight()+d(4),dm.heightPixels*82/100));
+            showDraggableMenu(dialog,shell,Math.min(rows.getMeasuredHeight()+header.getMeasuredHeight()+d(4),dm.heightPixels*88/100));
         }
     }
     private void toolRow(LinearLayout parent,String icon,String label,boolean deeper,Runnable action){
@@ -4845,8 +4849,9 @@ public class MainActivity extends Activity {
                 gap(form,12);
                 LinearLayout status=horizontal();
                 boolean done=ResearchProgress.done(entry,meaning);
-                status.addView(new Glyph(done?"circle-check":"circle-dashed",done?accent:muted),d(15),d(15));
-                space(status,6);weight(status,text(researchState(entry,meaning),Design.LABEL,muted,false));add(form,status);
+                boolean waiting=waitingMeanings.getOrDefault(i,Collections.emptyList()).contains(meaning);
+                status.addView(new Glyph(waiting?"clock":done?"circle-check":"circle-dashed",waiting||done?accent:muted),d(15),d(15));
+                space(status,6);weight(status,text(waiting?"Awaiting results":researchState(entry,meaning),Design.LABEL,muted,false));add(form,status);
                 entrySections(form,entry,meaning,first);first=false;
             }
         }
@@ -4892,6 +4897,7 @@ public class MainActivity extends Activity {
             for(String sense:ResearchFile.senses(e)){count++;if(ResearchProgress.done(e,sense))complete++;}
         }
         String state=complete==0?researchState(entry,preferred(entry)):complete==count?"Researched":complete+" of "+count+" researched";
+        for(int i:records)if(waitingMeanings.containsKey(i)){state="Awaiting results";break;}
         if(showingReport)head.addView(new Glyph("next",muted),d(16),d(16));else head.addView(text(state,Design.CAPTION,muted,false));
         space(head,6);
         String word=entry.optString("word"),source=entry.optString("source");
