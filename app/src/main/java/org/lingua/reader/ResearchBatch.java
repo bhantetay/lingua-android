@@ -52,6 +52,11 @@ final class ResearchBatch {
         }
         return out.toString();
     }
+    static boolean isTable(String input){
+        return input.startsWith(LEGACY_HEADER) && (input.startsWith(HEADER+"\n") ||
+            input.startsWith(HEADER+"\r\n") || input.startsWith(LEGACY_HEADER+"\n") ||
+            input.startsWith(LEGACY_HEADER+"\r\n"));
+    }
     static String[] lines(String input)throws IOException{
         if(input.length()>ResearchFile.LIMIT)throw new IOException("Choose a smaller batch.");
         String s=input.trim().replace("\r\n","\n");

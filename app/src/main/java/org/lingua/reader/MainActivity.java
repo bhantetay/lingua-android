@@ -662,7 +662,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(!researchCurrent(snapshot))return;
                     if(result.skipped>0)toast(result.skipped+" pending, unmatched or outdated rows skipped");
-                    if(!result.changes.isEmpty())reviewResearch(snapshot,result.changes,new HashSet<>(),0);
+                    if(!result.changes.isEmpty())reviewResearch(snapshot,result.changes);
                     else if(result.skipped==0)toast("No changes found");
                 });
             }catch(Exception e){runOnUiThread(()->toast(e.getClass()==IOException.class?e.getMessage():"Check the results and try again."));}
@@ -849,11 +849,15 @@ public class MainActivity extends Activity {
                 }else{
                     String raw;
                     try(InputStream in=getContentResolver().openInputStream(uri)){raw=read(in,ResearchFile.LIMIT);}
+                    if(ResearchBatch.isTable(raw)){
+                        runOnUiThread(()->{if(researchCurrent(snapshot))reviewBatch(raw);});
+                        return;
+                    }
                     List<ResearchFile.Proposal> changes=ResearchFile.parse(raw,entries);
                     runOnUiThread(()->{
                         if(!researchCurrent(snapshot)){toast("Dictionary changed. Open the file again.");return;}
                         if(changes.isEmpty()){toast("No changes found");return;}
-                        reviewResearch(snapshot,changes,new HashSet<>(),0);
+                        reviewResearch(snapshot,changes);
                     });
                 }
             }catch(Exception ex){
@@ -862,28 +866,176 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private void reviewResearch(String snapshot,List<ResearchFile.Proposal> changes,Set<Integer> selected,int start){
-        LinearLayout form=studioForm();
-        int end=Math.min(start+10,changes.size());
-        TextView count=text("",Design.LABEL,muted,false);add(form,count);
-        Runnable update=()->count.setText(getString(R.string.research_selection,start+1,end,changes.size(),selected.size()));
-        update.run();
-        for(int i=start;i<end;i++){
-            ResearchFile.Proposal change=changes.get(i);
-            CheckBox box=studyCheck(change.before.optString("word"),selected.contains(change.index));add(form,box);
-            box.setOnCheckedChangeListener((v,on)->{if(on)selected.add(change.index);else selected.remove(change.index);update.run();});
-            add(form,text("Saved",Design.LABEL,muted,true));
-            add(form,text(ResearchFile.description(change.before),Design.BODY,muted,false));gap(form,12);
-            add(form,text("Proposed",Design.LABEL,accent,true));
-            add(form,text(ResearchFile.description(change.after),Design.BODY,ink,false));gap(form,16);divider(form);
+    private void reviewResearch(String snapshot,List<ResearchFile.Proposal> changes){
+        new ResearchReview(snapshot,changes).show();
+    }
+
+    private final class ResearchReview {
+        final Dialog dialog=new Dialog(MainActivity.this);
+        final List<ResearchFile.Proposal> changes;
+        final Set<Integer> selected=new HashSet<>();
+        final LinearLayout form=studioForm();
+        final ScrollView scroll=studioScroll(form);
+        final TextView position=link("",this::jump);
+        final TextView proposed=link("Proposed",()->render(true)),saved=link("Saved",()->render(false));
+        final CheckBox include=studyCheck("Include word",false);
+        final TextView apply;
+        int index;
+
+        ResearchReview(String snapshot,List<ResearchFile.Proposal> changes){
+            this.changes=changes;
+            apply=action("Apply",true,()->{
+                if(selected.isEmpty())return;
+                dialog.dismiss();
+                applyResearch(snapshot,changes,new HashSet<>(selected));
+            });
         }
-        Dialog[] page=new Dialog[1];
-        if(start>0)add(form,link("Previous",()->{page[0].dismiss();reviewResearch(snapshot,changes,selected,start-10);}));
-        if(end<changes.size())add(form,link("Next",()->{page[0].dismiss();reviewResearch(snapshot,changes,selected,end);}));
-        page[0]=formSheet("Review research",form,"Apply selected",dlg->{
-            if(selected.isEmpty()){toast("Choose the words to update");return;}
-            dlg.dismiss();applyResearch(snapshot,changes,new HashSet<>(selected));
-        });
+        void show(){
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout shell=vertical(),header=horizontal(),tabs=horizontal(),footer=horizontal();
+            shell.setBackground(sheetShape());
+            header.setPadding(d(20),d(4),d(4),0);
+            weight(header,text("Review research",Design.SECTION,ink,true));
+            header.addView(position);
+            header.addView(iconButton("close","Close review",dialog::dismiss));
+            add(shell,header);divider(shell);
+            tabs.setPadding(d(10),0,d(10),0);
+            weight(tabs,proposed);weight(tabs,saved);add(shell,tabs);
+            shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            divider(shell);
+            footer.setPadding(d(12),d(8),d(16),d(8));
+            weight(footer,include);footer.addView(apply);add(shell,footer);
+            include.setOnCheckedChangeListener((v,checked)->{
+                int id=changes.get(index).index;
+                if(checked)selected.add(id);else selected.remove(id);
+                updateAction();
+            });
+            dialog.setContentView(shell);
+            move(0);
+            showSheet(dialog,Math.min(d(740),getResources().getDisplayMetrics().heightPixels*90/100));
+        }
+        void updateAction(){
+            apply.setText(selected.isEmpty()?"Apply":"Apply ("+selected.size()+")");
+            apply.setEnabled(!selected.isEmpty());apply.setAlpha(selected.isEmpty()?.42f:1f);
+        }
+        void jump(){
+            String[] words=new String[changes.size()];
+            for(int i=0;i<words.length;i++){
+                ResearchFile.Proposal p=changes.get(i);
+                String reading=p.after.optString("pronunciation");
+                words[i]=(selected.contains(p.index)?"✓  ":"")+p.after.optString("word")+
+                    (reading.isEmpty()?"":"  ["+reading+"]");
+            }
+            sheetMenu("Go to word",words,this::move);
+        }
+        void move(int i){
+            if(i<0||i>=changes.size())return;
+            index=i;
+            position.setText(getString(R.string.research_selection,i+1,changes.size()));
+            position.setContentDescription("Go to word, "+(i+1)+" of "+changes.size());
+            include.setChecked(selected.contains(changes.get(i).index));
+            updateAction();render(true);
+        }
+        View arrow(boolean forward){
+            int target=index+(forward?1:-1);
+            View arrow=iconButton(forward?"next":"back",forward?"Next word":"Previous word",()->move(target));
+            if(target<0||target>=changes.size()){arrow.setEnabled(false);arrow.setAlpha(.22f);}
+            return arrow;
+        }
+        void render(boolean preview){
+            styleTab(proposed,preview);styleTab(saved,!preview);
+            form.removeAllViews();scroll.scrollTo(0,0);
+            ResearchFile.Proposal change=changes.get(index);
+            JSONObject entry=preview?change.after:change.before;
+            LinearLayout nav=horizontal(),title=vertical();
+            title.setGravity(Gravity.CENTER_HORIZONTAL);
+            String word=entry.optString("word"),reading=entry.optString("pronunciation");
+            if(reading.isEmpty())reading=entry.optString("thaiReading");
+            TextView head=text(word,Design.TITLE,ink,false);head.setGravity(Gravity.CENTER);head.setIncludeFontPadding(true);
+            title.addView(head);
+            if(!reading.isEmpty()){
+                TextView sound=text("["+reading+"]",Design.BODY,accent,false);
+                sound.setGravity(Gravity.CENTER);title.addView(sound);
+            }
+            nav.addView(arrow(false));weight(nav,title);nav.addView(arrow(true));
+            add(form,nav);gap(form,16);divider(form);
+            String pos=entry.optString("classification");
+            List<String> senses=ResearchFile.senses(entry);
+            if(senses.isEmpty())researchNote(form,"Part of speech",pos);
+            int n=0;
+            for(String meaning:senses){
+                gap(form,16);
+                LinearLayout row=horizontal();
+                weight(row,text((senses.size()>1?(++n)+".  ":"")+meaning,Design.WORD,ink,true));
+                if(!pos.isEmpty()){
+                    TextView tag=text(pos,Design.LABEL,accent,true);tag.setMaxWidth(d(120));row.addView(tag);
+                }
+                add(form,row);
+                JSONObject sense=ResearchFile.detail(entry,meaning);
+                String definition=sense.optString("definition");
+                if(!definition.isEmpty()){
+                    gap(form,6);TextView body=text(definition,Design.BODY,ink,false);
+                    body.setLineSpacing(0,1.2f);add(form,body);
+                }
+                gap(form,16);divider(form);
+                examples(sense);
+                groups(sense,ReviewFields.SENSE_GROUPS,ResearchFile.SENSE,ResearchFile.LABELS);
+            }
+            groups(entry,ReviewFields.WORD_GROUPS,ResearchFile.WORD,ResearchFile.NAMES);
+        }
+        void groups(JSONObject data,String[][] groups,String[] fields,String[] labels){
+            for(String[] group:groups){
+                LinearLayout body=vertical();
+                for(int i=1;i<group.length;i++){
+                    String value=data.optString(group[i]);
+                    if(value.isEmpty())continue;
+                    String label=labels[Arrays.asList(fields).indexOf(group[i])];
+                    if(group[i].equals("references")||group[i].equals("originSource"))source(body,label,value);
+                    else researchNote(body,label,value);
+                }
+                if(body.getChildCount()>0)section(group[0],body);
+            }
+        }
+        void source(LinearLayout body,String label,String value){
+            String host=ReviewFields.sourceHost(value);
+            if(host.isEmpty()){researchNote(body,label,value);return;}
+            TextView url=link(label+"  ·  "+host,()->openUrl(value));
+            url.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);url.setPadding(0,0,0,0);
+            url.setContentDescription(label+" "+value);add(body,url);
+        }
+        void examples(JSONObject sense){
+            LinearLayout body=vertical();int count=0;
+            for(String[] keys:ReviewFields.EXAMPLES){
+                LinearLayout example=vertical();
+                for(int i=0;i<keys.length;i++){
+                    String value=sense.optString(keys[i]);
+                    if(value.isEmpty())continue;
+                    if(i==3)source(example,"Source",value);
+                    else{
+                        gap(example,4);
+                        add(example,text(value,i==0?Design.SECTION:i==1?Design.LABEL:Design.BODY,i==1?muted:ink,false));
+                    }
+                }
+                if(example.getChildCount()==0)continue;
+                if(count++>0){gap(body,12);divider(body);gap(body,8);}
+                add(body,example);
+            }
+            if(count>0)section(count==1?"Example":"Examples  ·  "+count,body);
+        }
+        void section(String name,LinearLayout body){
+            LinearLayout row=horizontal();row.setMinimumHeight(d(48));
+            weight(row,text(name,Design.BODY,ink,true));
+            Glyph arrow=new Glyph("next",muted);
+            row.addView(arrow,new LinearLayout.LayoutParams(d(18),d(18)));
+            body.setVisibility(View.GONE);body.setPadding(0,0,0,d(16));
+            row.setContentDescription(name+", collapsed");
+            touch(row,Color.TRANSPARENT,Design.RADIUS,()->{
+                boolean expand=body.getVisibility()!=View.VISIBLE;
+                body.setVisibility(expand?View.VISIBLE:View.GONE);arrow.setRotation(expand?90:0);
+                row.setContentDescription(name+(expand?", expanded":", collapsed"));
+            });
+            add(form,row);add(form,body);divider(form);
+        }
     }
     private void applyResearch(String snapshot,List<ResearchFile.Proposal> changes,Set<Integer> selected){
         io.execute(()->{
