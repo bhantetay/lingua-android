@@ -130,3 +130,11 @@ Multiple proposals open in List. Tap a row to read the full entry or use its che
 In One by one, use the arrows to move one word at a time or tap the position at the top to jump to a word. Proposed and Saved show the same fields in the same order. Expand examples, usage, word families, regional notes and sources as needed. A standalone HTTPS citation shows its host and opens only on tap.
 
 Include word selects the complete proposal for that word, across all senses. The selection survives moving between words and tabs within the open review. Apply shows the selected count and is disabled when nothing is selected. Closing discards the review selection. Keep the original table to reopen it later. The dictionary snapshot check and Undo last research import still apply.
+
+## Dictionary and research refinement
+
+Saved groups visible entries by personal lexicon identity. Opening the headword shows numbered meanings, compact grammatical markers and the first example. Usage, Word family and Research expand independently when populated. Editing and deletion still operate on individual records. Additional reader contexts remain local and do not replace the original passage. Emphasis uses script matching and common English inflections. It cannot infer arbitrary paraphrases or disambiguate every Thai substring.
+
+Research opens on a vocabulary overview. The default batch excludes completed and pending senses, with marked entries first. Copying rows or a prompt, opening Share, or successfully sending to Sheets records opaque revision keys locally. Opening Share cannot prove delivery. Use Research history to release a cancelled batch. History retains the last 100 events, starting with this version. Earlier exports and standalone file exports have no pending keys. Editing an entry can invalidate outstanding keys. All allows explicit reselection.
+
+Applying reviewed results records completed meanings. Legacy multi-sense entries with a received status use populated detail as evidence. The old status key remains compatible. Part of speech may differ by sense, while pronunciation and other shared fields must agree. The optional context qualifier is local. Returned changes still require approval and the last research import can be undone.

@@ -81,13 +81,39 @@ public class ResearchBatchTest {
         }
         String corrected=second.replace("\tread\t","\tstudy\t");
         assert ResearchBatch.review(reply.replace(second,corrected),mixed).changes.size()==2;
-        assert ResearchBatch.review(reply.replace(second,corrected.replace("\tVerb\t","\tNoun\t")),mixed).issues.size()==1;
+        assert ResearchBatch.review(reply.replace(second,corrected.replace("\tàan\t","\tother\t")),mixed).issues.size()==1;
         assert ResearchBatch.review(reply.replace(second,second+"\textra"),mixed).changes.size()==1;
         assert ResearchBatch.review(reply.replace(second,second.replace(cells[26],"-")),mixed).issues.size()==1;
         assert ResearchBatch.review(ready+"\n"+second,entries).issues.size()==1;
         try{ResearchBatch.review("No table here",entries);throw new AssertionError();}catch(IOException expected){}
         try{ResearchBatch.resultLines(String.join("\n",Collections.nCopies(5001,nextKey+"\tword")));throw new AssertionError();}catch(IOException expected){}
         JSONObject proposed=result.changes.get(0).after;
+        assert ResearchProgress.done(proposed,"read");
+        assert !ResearchProgress.done(proposed,"study");
+        List<JSONObject> part=Collections.singletonList(proposed);
+        String fresh=ResearchBatch.table(part,false,ResearchProgress.NEW,Collections.emptySet());
+        assert fresh.split("\n").length==2&&fresh.contains("\tstudy\t");
+        String complete=ResearchBatch.table(part,false,ResearchProgress.DONE,Collections.emptySet());
+        assert complete.split("\n").length==2&&complete.contains("\tread\t");
+        assert ResearchProgress.keys(fresh).size()==1;
+        JSONObject event=new JSONObject().put("keys",new JSONArray(ResearchProgress.keys(fresh)));
+        JSONArray history=new JSONArray().put(event);
+        assert ResearchBatch.table(part,false,0,ResearchProgress.pending(history)).equals(ResearchBatch.HEADER);
+        event.put("closed",true);
+        assert ResearchBatch.table(part,false,0,ResearchProgress.pending(history)).equals(fresh);
+        String noun=second.replace("\tread\tVerb\t","\tstudy\tNoun\t");
+        JSONObject roles=ResearchBatch.review(ready+"\n"+noun,entries).changes.get(0).after;
+        assert ResearchFile.role(roles,"study").equals("Noun");
+        assert ResearchFile.role(roles,"read").equals("Verb");
+        assert ResearchBatch.table(Collections.singletonList(roles),false).contains("\tstudy\tNoun\t");
+        assert ResearchFile.parse(ResearchFile.write(Collections.singletonList(roles),false),new JSONArray().put(roles)).isEmpty();
+        ResearchProgress.mark(roles,"Research received");
+        roles.put("researchStatus","Research received");
+        JSONObject edited=new JSONObject(roles.toString());
+        ResearchFile.detail(edited,"study").put("definition","Changed manually");
+        ResearchProgress.edited(roles,edited);
+        assert ResearchProgress.done(edited,"read");
+        assert !ResearchProgress.done(edited,"study");
         List<ResearchFile.Proposal> review=Arrays.asList(result.changes.get(0),
             new ResearchFile.Proposal(14,word,proposed),new ResearchFile.Proposal(42,word,proposed));
         Set<Integer> selected=new HashSet<>(Collections.singleton(14));

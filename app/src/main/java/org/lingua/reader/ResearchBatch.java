@@ -15,7 +15,7 @@ final class ResearchBatch {
     static final String[] FIELDS={"translation","classification","definition","usage","pronunciation","example",
         "exampleReading","exampleTranslation","references","family"};
     static final int SHARE_LIMIT=180000;
-    private static String key(JSONObject e,String revision,int slot)throws Exception{
+    static String key(JSONObject e,String revision,int slot)throws Exception{
         String seed=e.getString("researchId")+":"+revision+":"+slot;
         byte[] hash=MessageDigest.getInstance("SHA-256").digest(seed.getBytes(StandardCharsets.UTF_8));
         StringBuilder out=new StringBuilder("L");
@@ -28,6 +28,9 @@ final class ResearchBatch {
         return WordExport.cell(s).startsWith("\"'")||s.startsWith("\"")?"'"+s:s;
     }
     static String table(List<JSONObject> selected,boolean context)throws Exception{
+        return table(selected,context,ResearchProgress.ALL,Collections.emptySet());
+    }
+    static String table(List<JSONObject> selected,boolean context,int scope,Set<String> pending)throws Exception{
         StringBuilder out=new StringBuilder(HEADER);
         for(JSONObject e:selected){
             String revision=ResearchFile.revision(e);
@@ -38,11 +41,12 @@ final class ResearchBatch {
                 String[] row=new String[WIDTH];
                 Arrays.fill(row,"-");
                 row[0]=key(e,revision,slot++);
+                if(!ResearchProgress.eligible(scope,ResearchProgress.done(e,meaning),pending.contains(row[0])))continue;
                 row[1]=safe(e.getString("word"));
                 row[2]=safe(e.getString("source"));
                 row[3]=safe(e.getString("target"));
                 row[4]=safe(meaning);
-                row[5]=safe(e.optString("classification"));
+                row[5]=safe(ResearchFile.role(e,meaning));
                 row[8]=safe(e.optString("pronunciation"));
                 if(context)row[14]=safe(VocabularyDetails.excerpt(e.optString("context"),e.getString("word"),e.optInt("contextOffset",-1)));
                 row[15]="Pending";

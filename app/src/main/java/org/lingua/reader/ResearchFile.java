@@ -27,12 +27,15 @@ final class ResearchFile {
         "Research exact meanings, usage, example sentences with translations, near-synonyms, pronunciation and etymology. Check regional usage where relevant."
     };
     static String prompt(int index,String standard){
-        return ResearchStandard.instructions(standard,GOALS[index])+"\n\nReturn a downloadable file in the original format with exactly the supplied columns. Preserve entry, revision, word, source, target, context and sense. Fill all supported fields. Keep word-level fields consistent. Only add a new numbered sense for a distinct attested meaning. For CSV use quoted UTF-8 fields. For JSON preserve the format and rows structure.";
+        return ResearchStandard.instructions(standard,GOALS[index])+"\n\nReturn a downloadable file in the original format with exactly the supplied columns. Preserve entry, revision, word, source, target, context and sense. Fill all supported fields. Part of speech may differ by sense. Keep other word-level fields consistent. Only add a new numbered sense for a distinct attested meaning. For CSV use quoted UTF-8 fields. For JSON preserve the format and rows structure.";
     }
     static JSONObject detail(JSONObject entry,String translation){
         JSONObject all=entry==null?null:entry.optJSONObject("senseDetails");
         JSONObject row=all==null?null:all.optJSONObject(translation);
         return row==null?new JSONObject():row;
+    }
+    static String role(JSONObject entry,String meaning){
+        return detail(entry,meaning).optString("role",entry.optString("classification"));
     }
     static List<String> senses(JSONObject entry){
         List<String> values=PersonalLexicon.meanings(entry.optString("meaning"));
@@ -44,6 +47,8 @@ final class ResearchFile {
         List<String> lines=new ArrayList<>();
         for(String translation:senses(entry)){
             lines.add(translation);
+            if(detail(entry,translation).has("role"))lines.add("Part of speech · "+role(entry,translation));
+            if(detail(entry,translation).has("qualifier"))lines.add("Context · "+detail(entry,translation).optString("qualifier"));
             JSONObject row=detail(entry,translation);
             for(int i=0;i<SENSE.length;i++)if(!row.optString(SENSE[i]).isEmpty())
                 lines.add(LABELS[i]+" · "+row.optString(SENSE[i]));
@@ -61,6 +66,8 @@ final class ResearchFile {
         }
         for(String text:senses(entry)){
             values.put(text);
+            if(detail(entry,text).has("qualifier"))values.put("qualifier="+detail(entry,text).optString("qualifier"));
+            if(detail(entry,text).has("role"))values.put("role="+role(entry,text));
             for(String key:SENSE){
                 String value=detail(entry,text).optString(key);
                 if(optional(key)){if(!value.isEmpty())values.put(key+"="+value);}
@@ -82,7 +89,7 @@ final class ResearchFile {
                 JSONObject row=new JSONObject().put("entry",e.getString("researchId")).put("revision",rev)
                     .put("sense","S"+(++n)).put("translation",translation);
                 for(String key:new String[]{"word","source","target","context"})row.put(key,e.optString(key));
-                for(String key:WORD)row.put(key,e.optString(key));
+                for(String key:WORD)row.put(key,key.equals("classification")?role(e,translation):e.optString(key));
                 for(String key:SENSE)row.put(key,detail(e,translation).optString(key));
                 if(++size>5000||n>100)throw new IOException("Too many senses. Filter the list first.");
                 for(String key:COLUMNS){
@@ -207,7 +214,11 @@ final class ResearchFile {
         String rev=revision(old);
         JSONObject next=new JSONObject(old.toString()),details=new JSONObject();
         List<String> meanings=senses(old);Map<String,String> updates=new HashMap<>();
-        for(String sense:meanings)details.put(sense,detail(old,sense));
+        Map<String,String> roles=new HashMap<>();
+        for(String sense:meanings){
+            details.put(sense,new JSONObject(detail(old,sense).toString()));
+            roles.put(sense,role(old,sense));
+        }
         for(Map.Entry<Integer,JSONObject> pair:group.entrySet()){
             JSONObject row=pair.getValue();int slot=pair.getKey()-1;
             if(slot>meanings.size()||!rev.equals(row.getString("revision")))throw new IOException("Entry changed. Export again.");
@@ -215,6 +226,10 @@ final class ResearchFile {
             for(String k:WORD){
                 String value=row.getString(k).trim();
                 if(value.isEmpty())continue;
+                if(k.equals("classification")){
+                    if(slot==0)next.put(k,value);
+                    continue;
+                }
                 if(updates.containsKey(k)&&!value.equals(updates.get(k)))throw new IOException("Different values for "+NAMES[Arrays.asList(WORD).indexOf(k)].toLowerCase(Locale.ROOT)+".");
                 updates.put(k,value);next.put(k,value);
             }
@@ -223,13 +238,23 @@ final class ResearchFile {
             String translation=PersonalLexicon.spelling(row.getString("translation"));
             if(translation.isEmpty())translation=prior;
             if(translation.isEmpty()||translation.matches("(?s).*\\R.*")||(!translation.equals(prior)&&meanings.contains(translation)))throw new IOException("Check duplicate meanings.");
+            String part=row.getString("classification").trim();
+            roles.put(translation,part.isEmpty()?roles.getOrDefault(prior,""):part);
             JSONObject sense=new JSONObject(detail(old,prior).toString());
             for(String k:SENSE)if(!row.getString(k).trim().isEmpty())sense.put(k,row.getString(k).trim());
             if(!add){meanings.set(slot,translation);details.remove(prior);}else meanings.add(translation);
             details.put(translation,sense);
         }
+        for(String meaning:meanings){
+            String role=roles.get(meaning);
+            JSONObject detail=details.getJSONObject(meaning);
+            if(!role.isEmpty()&&!role.equals(next.optString("classification")))detail.put("role",role);
+            else detail.remove("role");
+        }
         next.put("senseDetails",details).put("meaning",String.join("\n",meanings)).put("preferredMeaning",meanings.get(0));
-        return revision(next).equals(rev)?null:new Proposal(index,old,next);
+        if(revision(next).equals(rev))return null;
+        ResearchProgress.complete(old,next,group.keySet());
+        return new Proposal(index,old,next);
     }
     static String overlaps(JSONArray entries){
         Map<String,Set<String>> groups=new LinkedHashMap<>();

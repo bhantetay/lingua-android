@@ -1,0 +1,17 @@
+package org.lingua.reader;
+
+public class EntryTextTest {
+    public static void main(String[] args){
+        assert EntryText.marker("Adjective").equals("(adj.)");
+        assert EntryText.marker("v.").equals("(v.)");
+        assert EntryText.marker("").isEmpty();
+        String example="She lets go, letting go, but never outlets go.";
+        assert EntryText.ranges(example,"let go","verb").size()==2;
+        assert EntryText.ranges("I was here","be","Verb").size()==1;
+        assert EntryText.ranges("books booked book","book","noun").size()==2;
+        assert EntryText.ranges("📚ฉันอ่านหนังสือ","อ่าน","").get(0)[0]==5;
+        assert EntryText.ranges("ที่","ท","").isEmpty();
+        assert EntryText.ranges("ปล่อยวาง ปล่อยวาง","ปล่อยวาง","").size()==2;
+        System.out.println("Entry typography checks passed");
+    }
+}
