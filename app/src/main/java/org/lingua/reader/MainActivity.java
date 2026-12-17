@@ -925,7 +925,8 @@ public class MainActivity extends Activity {
         String[] labels={"New entries","Updated","Issues"};
         for(int n=0;n<3;n++){
             LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);
-            cell.addView(text(""+totals[n],28,n==0&&totals[n]>0?green:ink,true));
+            TextView number=text(""+totals[n],28,n==0&&totals[n]>0?green:ink,true);
+            number.setGravity(Gravity.CENTER);add(cell,number);
             TextView label=text(labels[n],13,muted,false);label.setGravity(Gravity.CENTER);cell.addView(label);weight(counts,cell);
         }
         add(col,counts);gap(col,22);divider(col);
