@@ -740,7 +740,7 @@ public class MainActivity extends Activity {
                         String[] values=row.split("\t");
                         details.append(values[1]);
                         if(!values[8].equals("-"))details.append("  [").append(values[8]).append("]");
-                        details.append("  ·  ").append(values[4]).append("\n");
+                        details.append("  ·  ").append(values[4]).append(EntryText.suffix(values[35])).append("\n");
                         if(!values[14].equals("-"))details.append(values[14]).append("\n");
                     }
                     preview.setText(details);preview.setVisibility(View.GONE);
@@ -832,7 +832,7 @@ public class MainActivity extends Activity {
         page[0]=formSheet("Needs attention",form,"Done",Dialog::dismiss);
     }
     private String researchStandard(){
-        return prefs.getString("researchStandardV2",ResearchStandard.OFFLINE);
+        return ResearchStandard.withQualifiers(prefs.getString("researchStandardV2",ResearchStandard.OFFLINE));
     }
     private void previewStandard(String standard,boolean updating){
         LinearLayout form=studioForm();
@@ -947,7 +947,7 @@ public class MainActivity extends Activity {
     }
     private void researchPrompt(int n){
         LinearLayout form=studioForm();String key="researchPrompt"+n;
-        EditText field=studioField(form,"Instructions for your external assistant",prefs.getString(key,ResearchFile.prompt(n,researchStandard())),true);
+        EditText field=studioField(form,"Instructions for your external assistant",ResearchStandard.withQualifiers(prefs.getString(key,ResearchFile.prompt(n,researchStandard()))),true);
         add(form,link("Restore original",()->field.setText(ResearchFile.prompt(n,researchStandard()))));
         formSheet(ResearchFile.TITLES[n],form,"Copy prompt",dlg->{
             String value=field.getText().toString().trim();if(value.isEmpty())return;
@@ -1153,7 +1153,7 @@ public class MainActivity extends Activity {
                 List<String> meanings=ResearchFile.senses(entry);
                 String first=meanings.isEmpty()?"":meanings.get(0);
                 String pos=ResearchFile.role(entry,first);
-                String label=pos.isEmpty()?first:getString(R.string.review_gloss,first,pos);
+                String label=(pos.isEmpty()?first:getString(R.string.review_gloss,first,pos))+EntryText.suffix(qualifier(entry,first));
                 gloss.setText(meanings.size()>1?getString(R.string.review_more,label,meanings.size()-1):label);
                 String definition=ResearchFile.detail(entry,first).optString("definition");
                 note.setText(definition);note.setVisibility(definition.isEmpty()?GONE:VISIBLE);
@@ -1222,7 +1222,7 @@ public class MainActivity extends Activity {
             for(String meaning:senses){
                 gap(form,16);
                 LinearLayout row=horizontal();
-                weight(row,equivalent((senses.size()>1?(++n)+".  ":"")+meaning,ResearchFile.role(entry,meaning),Design.SECTION));
+                weight(row,equivalent((senses.size()>1?(++n)+".  ":"")+meaning,ResearchFile.role(entry,meaning),Design.SECTION,qualifier(entry,meaning)));
                 add(form,row);
                 JSONObject sense=ResearchFile.detail(entry,meaning);
                 String definition=sense.optString("definition");
@@ -1563,10 +1563,12 @@ public class MainActivity extends Activity {
             String sound=e.optString("pronunciation");
             if(sound.isEmpty())sound=readingFor(e.optString("word"),e.optString("source"),e);
             String context=DictionaryFormats.first(e.optString("context"),e.optString("bookContext"));
+            List<String> scopes=new ArrayList<>();
+            for(String m:PersonalLexicon.meanings(e.optString("meaning")))scopes.add(EntryText.qualifier(qualifier(e,m)));
             rows.add(new String[]{e.optString("word"),sound,VocabularyDetails.part(inspectorPos(e.optString("classification"))),
                 preferred(e),e.optString("meaning"),e.optString("source"),e.optString("target"),context,
                 titles.getOrDefault(e.optString("bookId"),""),e.optString("notes"),WordExport.day(e.optLong("addedAt")),
-                isLearned(e)?"Yes":"No",ReviewSchedule.stage(reviewState(e)),e.optString("lemma"),e.optString("dictionarySource"),e.optString("thaiReading")});
+                isLearned(e)?"Yes":"No",ReviewSchedule.stage(reviewState(e)),e.optString("lemma"),e.optString("dictionarySource"),e.optString("thaiReading"),String.join("\n",scopes)});
         }
         if(rows.isEmpty()){toast("No words to export");return;}
         toast("Preparing dictionary…");
@@ -1941,7 +1943,7 @@ public class MainActivity extends Activity {
                 row.setMinimumHeight(d(52));
                 TextView number=text(String.valueOf(++index),Design.LABEL,muted,false);
                 row.addView(number,new LinearLayout.LayoutParams(d(28),-2));
-                TextView meaning=ThaiReading.thai(sense.meaning)?thaiLabel(sense.meaning,Design.BODY,ink):equivalent(sense.meaning,sense.pos,Design.BODY);
+                TextView meaning=ThaiReading.thai(sense.meaning)?thaiLabel(sense.meaning,Design.BODY,ink):equivalent(sense.meaning,sense.pos,Design.BODY,index==1?qualifier(saved,sense.meaning):"");
                 meaning.setTextIsSelectable(true);add(definition,meaning);
                 if(saved!=null&&index==1){senseBody(definition,saved,preferred(saved));add(definition,link("View dictionary entry",()->openSaved(saved)));}
                 weight(row,definition);
@@ -3033,6 +3035,25 @@ public class MainActivity extends Activity {
         row.setContentDescription(label+(open?", collapse":", expand"));
         touch(row,Color.TRANSPARENT,Design.RADIUS,toggle);add(parent,row);
     }
+    private void readerGloss(LinearLayout panel,JSONObject entry,WordSenses.Sense sense){
+        String value=sense.meaning;
+        // A long imported gloss may include usage notes. Split only for display.
+        int end=value.length();
+        for(String boundary:new String[]{"; ","\n"," ("}){
+            int at=value.indexOf(boundary);
+            if(at>0&&value.length()>38)end=Math.min(end,at);
+        }
+        String lead=value.substring(0,end).trim();
+        gap(panel,12);
+        TextView title=equivalent(lead,sense.pos,Design.SECTION,qualifier(entry,value));
+        inspectorTextStyle(title);add(panel,title);
+        if(end<value.length()){
+            gap(panel,4);
+            add(panel,text(value.substring(end).replaceFirst("^;\\s*","").trim(),Design.BODY,muted,false));
+        }
+        addDefinition(panel,entry,value);
+        gap(panel,4);
+    }
     private void lookupSense(LinearLayout parent,WordSenses.Sense sense,boolean primary,boolean picking,
                              Set<String> selected,Set<String> expanded,Runnable render){
         String key=sense.key();boolean checked=selected.contains(key),open=expanded.contains(key);
@@ -3147,10 +3168,10 @@ public class MainActivity extends Activity {
     }
     private void lookupHeading(LinearLayout identity,String word,String language,JSONObject entry){
         TextView title=text(word,20,ink,false);title.setTextLocale(locale(language));inspectorTextStyle(title);
-        title.setMaxLines(3);title.setEllipsize(TextUtils.TruncateAt.END);title.setGravity(Gravity.CENTER);
+        title.setMaxLines(3);title.setEllipsize(TextUtils.TruncateAt.END);title.setGravity(Gravity.START);
         add(identity,title);
         if(isThai(language)&&!prefs.getBoolean("thai:roman",true))return;
-        TextView reading=text("",15,muted,false);reading.setGravity(Gravity.CENTER);
+        TextView reading=text("",Design.LABEL,muted,false);reading.setGravity(Gravity.START);
         reading.setIncludeFontPadding(true);add(identity,reading);
         Runnable refresh=()->{
             String hint=readingFor(word,language,entry);
@@ -3159,8 +3180,8 @@ public class MainActivity extends Activity {
         refresh.run();
         if((thaiDictionaryBusy||english==null)&&readingBindings.size()<100)
             readingBindings.add(()->{if(reading.isAttachedToWindow())refresh.run();});
-        readingCaption(identity,word,language,entry);
-        ((TextView)identity.getChildAt(identity.getChildCount()-1)).setGravity(Gravity.CENTER);
+        if(isThai(language))readingCaption(identity,word,language,entry);
+        ((TextView)identity.getChildAt(identity.getChildCount()-1)).setGravity(Gravity.START);
     }
     private Context brandContext(boolean night){
         Configuration cfg=new Configuration(getResources().getConfiguration());
@@ -3300,7 +3321,8 @@ public class MainActivity extends Activity {
         LinearLayout addWord=inspectorIcon("plus","Save meaning",()->{});
         LinearLayout sound=inspectorIcon("audio","Listen",()->speak(word,b.source));
         ((Glyph)sound.getChildAt(0)).color=accent;
-        head.addView(addWord);weight(head,identity);head.addView(sound);add(fixed,head);
+        head.setPadding(d(20),0,d(10),d(6));
+        weight(head,identity);head.addView(addWord);head.addView(sound);add(fixed,head);
         LinearLayout nav=horizontal();nav.setPadding(d(10),0,d(10),0);
         HorizontalScrollView tabs=lookupStrip(nav);
         TextView dict=inspectorAction("Dictionary",()->{});nav.addView(dict);
@@ -3416,22 +3438,24 @@ public class MainActivity extends Activity {
                     JSONObject entry=findEntry(b,word);
                     String form=entry==null?"":entry.optString("lemma").trim();
                     if(!form.isEmpty()&&!form.equals(word))add(panel,text("Dictionary form · "+form,13,muted,false));
-                    if(!senses.isEmpty())lookupSense(panel,senses.get(0),true,false,selected,expanded,render[0]);
-                    if(entry!=null){
-                        addDefinition(panel,entry,preferred(entry));
-                        String note=entry.optString("pronunciation");
-                        if(!note.isEmpty()&&!note.equals(readingFor(word,b.source,entry)))add(panel,text(note,Design.LABEL,muted,false));
-                    }
+                    boolean personal=entry!=null&&!senses.isEmpty()&&senses.get(0).source.equals("My Dictionary");
+                    if(personal)readerGloss(panel,entry,senses.get(0));
+                    else if(!senses.isEmpty())lookupSense(panel,senses.get(0),true,false,selected,expanded,render[0]);
                     LinearLayout actions=horizontal();
                     if(entry==null){
                         weight(actions,inspectorAction("Add to dictionary",()->{if(senses.isEmpty())mine.performClick();else addWord.performClick();}));
-                        weight(actions,inspectorAction("View full entry",()->previewWord(b,i,word,senses,senses.isEmpty()?mine:addWord)));
+                        if(!senses.isEmpty())weight(actions,inspectorAction("Full entry",()->previewWord(b,i,word,senses,addWord)));
                     }else{
-                        weight(actions,inspectorAction("View dictionary entry",()->openSaved(entry)));
-                        weight(actions,inspectorAction("Save this context",()->keepPassage(entry,b,i)));
+                        weight(actions,inspectorAction("View entry",()->openSaved(entry)));
+                        weight(actions,inspectorAction("Save context",()->keepPassage(entry,b,i)));
                     }
-                    add(panel,actions);divider(panel);gap(panel,10);
-                    lookupContext(panel,b,i,senses.isEmpty()?null:senses.get(0));
+                    add(panel,actions);divider(panel);
+                    lookupDisclosure(panel,"In this passage",expanded.contains("passage"),()->{
+                        if(!expanded.add("passage"))expanded.remove("passage");render[0].run();
+                    });
+                    if(expanded.contains("passage")){
+                        lookupContext(panel,b,i,senses.isEmpty()?null:senses.get(0));
+                    }else divider(panel);
                     if(senses.size()>1){
                         lookupDisclosure(panel,"Other meanings ("+(senses.size()-1)+")",expanded.contains("others"),()->{
                             if(!expanded.add("others"))expanded.remove("others");render[0].run();
@@ -3442,12 +3466,6 @@ public class MainActivity extends Activity {
                             for(int n=1;n<senses.size();n++)lookupSense(panel,senses.get(n),false,false,selected,expanded,render[0]);
                         }else divider(panel);
                     }
-                    LinearLayout tools=horizontal();
-                    if(mine.getParent()!=null)((ViewGroup)mine.getParent()).removeView(mine);
-                    weight(tools,mine);
-                    if(prefs.getBoolean("settings:shortcut",true)&&actionTabs.containsKey("Translation"))
-                        weight(tools,inspectorAction("Translate",()->actionTabs.get("Translation").performClick()));
-                    add(panel,tools);
                 }
             }else if(!answer[0].isEmpty()&&study.getAsBoolean()){
                 studyAnswer(panel,active[0].id,answer[0],word,senses.isEmpty()?null:senses.get(0));
@@ -3707,7 +3725,9 @@ public class MainActivity extends Activity {
         });
         more.setOnClickListener(v->{String k=learnedKey(b,word);ArrayList<String> options=new ArrayList<>(Arrays.asList(prefs.getBoolean(k,false)?"Mark as learning":"Mark as learned","Edit vocabulary entry","Pronunciation details","Original passage","Review meaning with AI","Close lookup"));int partCount=0;for(int[] range:lexicalRanges(b,b.paragraphs.get(i)))if(range[0]>=selectedStart&&range[1]<=selectedEnd&&b.paragraphs.get(i).substring(range[0],range[1]).codePoints().anyMatch(Character::isLetterOrDigit))partCount++;if(partCount>1)options.add("Look up individual words");
             if(!dictionaryMode[0]&&!chosen[0].device())options.add("Translator settings");
+            if(dictionaryMode[0]&&prefs.getBoolean("settings:shortcut",true)&&actionTabs.containsKey("Translation"))options.add("Translate");
             sheetMenu(word,options.toArray(new String[0]),n->{
+                if(options.get(n).equals("Translate")){actionTabs.get("Translation").performClick();return;}
                 if(options.get(n).equals("Translator settings")){
                     Ai.Config profile=chosen[0];
                     LinearLayout form=studioForm();EditText id=studioField(form,"Model ID",profile.model,false);
@@ -3783,7 +3803,8 @@ public class MainActivity extends Activity {
             toggle.setOnClickListener(v->{
                 boolean open=more.getVisibility()==View.GONE;
                 if(open&&more.getChildCount()==0){
-                    studioField(more,"Context qualifier",info.optString("qualifier"),false).setTag("qualifier");
+                    EditText scope=studioField(more,"Sense qualifier (optional)",info.optString("qualifier"),false);
+                    scope.setHint("Only when it clarifies the meaning");scope.setTag("qualifier");
                     studioField(more,"Part of speech for this meaning",info.optString("role"),false).setTag("role");
                     fields[0].setTag(R.string.vocabulary_meaning,more);
                     for(int i=1;i<ResearchFile.SENSE.length;i++)
@@ -3815,6 +3836,7 @@ public class MainActivity extends Activity {
                     for(String key:new String[]{"role","qualifier"}){
                         String extra=detailsView==null?((JSONObject)row[0].getTag()).optString(key):
                             ((EditText)detailsView.findViewWithTag(key)).getText().toString().trim();
+                        if(key.equals("qualifier"))extra=EntryText.qualifier(extra);
                         if(!extra.isEmpty())fields.put(key,extra);
                     }
                     for(int i=1;i<row.length;i++){
@@ -4046,7 +4068,7 @@ public class MainActivity extends Activity {
 
         LinearLayout answer=vertical();answer.setVisibility(View.GONE);add(card,answer);
         String primary=preferred(entry);
-        TextView meaning=equivalent(primary,ResearchFile.role(entry,primary),Design.WORD);meaning.setGravity(Gravity.CENTER);
+        TextView meaning=equivalent(primary,ResearchFile.role(entry,primary),Design.WORD,qualifier(entry,primary));meaning.setGravity(Gravity.CENTER);
         meaning.setTextLocale(locale(entry.optString("target")));add(answer,meaning);
         addDefinition(answer,entry,primary);
         String full=entry.optString("context");
@@ -4062,7 +4084,7 @@ public class MainActivity extends Activity {
         other.remove(primary);
         if(!full.isEmpty()&&full.length()>token.length()+72)add(extra,linguistic(full,Design.BODY,muted,entry,primary));
         for(String alternate:other){
-            add(extra,equivalent(alternate,ResearchFile.role(entry,alternate),Design.BODY));addDefinition(extra,entry,alternate);
+            add(extra,equivalent(alternate,ResearchFile.role(entry,alternate),Design.BODY,qualifier(entry,alternate)));addDefinition(extra,entry,alternate);
         }
         JSONObject detail=ResearchFile.detail(entry,primary);
         for(int n=1;n<ResearchFile.SENSE.length;n++)if(!detail.optString(ResearchFile.SENSE[n]).isEmpty())
@@ -4183,12 +4205,19 @@ public class MainActivity extends Activity {
         line.setText(emphasis(value,entry.optString("word"),meaning,ResearchFile.role(entry,meaning)));
         line.setLineSpacing(d(2),1);return line;
     }
+    private String qualifier(JSONObject entry,String meaning){
+        return ResearchFile.detail(entry,meaning).optString("qualifier");
+    }
     private TextView equivalent(String value,String part,int size){
+        return equivalent(value,part,size,"");
+    }
+    private TextView equivalent(String value,String part,int size,String scope){
+        String suffix=EntryText.suffix(scope);
         String marker=EntryText.marker(part);
-        SpannableString line=new SpannableString(value+(marker.isEmpty()?"":"  "+marker));
+        SpannableString line=new SpannableString(value+(marker.isEmpty()?"":"  "+marker)+suffix);
         line.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,value.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if(!marker.isEmpty()){
-            line.setSpan(new android.text.style.RelativeSizeSpan(.79f),value.length(),line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if(line.length()>value.length()){
+            line.setSpan(new android.text.style.RelativeSizeSpan(size<=14?.90f:.81f),value.length(),line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             line.setSpan(new android.text.style.ForegroundColorSpan(muted),value.length(),line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         TextView view=text("",size,ink,false);view.setText(line);return view;
@@ -4235,8 +4264,8 @@ public class MainActivity extends Activity {
     }
     private void senseBody(LinearLayout parent,JSONObject entry,String meaning){
         JSONObject detail=ResearchFile.detail(entry,meaning);
-        String literal=detail.optString("literalMeaning"),qualifier=detail.optString("qualifier");
-        String subtitle=(qualifier.isEmpty()?"":"["+qualifier+"]  ")+(literal.isEmpty()?"":"[lit. “"+literal+"”]");
+        String literal=detail.optString("literalMeaning");
+        String subtitle=(literal.isEmpty()?"":"[lit. “"+literal+"”]");
         if(!subtitle.isEmpty()){gap(parent,3);add(parent,text(subtitle,Design.LABEL,muted,false));}
         addDefinition(parent,entry,meaning);entryExample(parent,entry,meaning,0);
     }
@@ -4291,7 +4320,7 @@ public class MainActivity extends Activity {
             boolean first=true;
             for(String meaning:ResearchFile.senses(entry)){
                 gap(form,16);
-                add(form,equivalent((total>1?++n+".  ":"")+meaning,ResearchFile.role(entry,meaning),Design.SECTION));
+                add(form,equivalent((total>1?++n+".  ":"")+meaning,ResearchFile.role(entry,meaning),Design.SECTION,qualifier(entry,meaning)));
                 senseBody(form,entry,meaning);
                 gap(form,8);add(form,text(researchState(entry,meaning),Design.CAPTION,muted,false));
                 entrySections(form,entry,meaning,first);first=false;
@@ -4339,12 +4368,16 @@ public class MainActivity extends Activity {
             for(String sense:ResearchFile.senses(e)){count++;if(ResearchProgress.done(e,sense))complete++;}
         }
         String state=complete==0?researchState(entry,preferred(entry)):complete==count?"Researched":complete+" of "+count+" researched";
-        head.addView(text(state,Design.CAPTION,muted,false));add(item,head);entryReading(item,entry);
+        head.addView(text(state,Design.CAPTION,muted,false));
+        space(head,6);
+        String word=entry.optString("word"),source=entry.optString("source");
+        head.addView(iconButton("audio","Listen to "+word,()->speak(word,source)));
+        add(item,head);entryReading(item,entry);
         int n=0;
         for(int i:records){
             JSONObject e=vocab.optJSONObject(i);
             for(String meaning:ResearchFile.senses(e)){
-                gap(item,5);add(item,equivalent((count>1?++n+".  ":"")+meaning,ResearchFile.role(e,meaning),Design.BODY));
+                gap(item,5);add(item,equivalent((count>1?++n+".  ":"")+meaning,ResearchFile.role(e,meaning),Design.BODY,qualifier(e,meaning)));
             }
         }
         touch(item,Color.TRANSPARENT,Design.RADIUS,()->fullEntry(records));

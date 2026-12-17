@@ -2,6 +2,8 @@ package org.lingua.reader;
 
 public class EntryTextTest {
     public static void main(String[] args){
+        assert EntryText.suffix(" [of a substance] ").equals("  [of a substance]");
+        assert EntryText.suffix("  ").isEmpty()&&EntryText.suffix("-").isEmpty();
         assert EntryText.marker("Adjective").equals("(adj.)");
         assert EntryText.marker("v.").equals("(v.)");
         assert EntryText.marker("").isEmpty();

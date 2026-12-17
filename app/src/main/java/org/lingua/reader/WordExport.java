@@ -7,7 +7,7 @@ import java.util.List;
 final class WordExport {
     static final String[] HEADERS={"Word or phrase","Pronunciation","Part of speech","Preferred meaning",
         "All meanings","Source language","Target language","Original context","Book","Notes","Date added",
-        "Learned","Review stage","Dictionary form","Source credit","Thai reading correction"};
+        "Learned","Review stage","Dictionary form","Source credit","Thai reading correction","Sense qualifiers (in meaning order)"};
     static String day(long added){
         return added<=0?"":Instant.ofEpochMilli(added).atZone(ZoneId.systemDefault()).toLocalDate().toString();
     }

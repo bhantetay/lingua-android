@@ -16,7 +16,7 @@ final class ResearchFile {
     static final String[] NAMES={"Pronunciation","Part of speech","Etymology","Region or dialect","Regional meaning or usage","Central Thai equivalent","References","Etymology source"};
     static final String[] COLUMNS={"entry","revision","word","source","target","context","sense","translation",
         "definition","distinction","usage","example","exampleTranslation","exampleReading","family","pronunciation","classification","etymology","region","regionalUsage","centralThai","references","originSource",
-        "literalMeaning","antonyms","example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown","grammar","exampleSource"};
+        "literalMeaning","antonyms","example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown","grammar","exampleSource","qualifier"};
     static final String[] TITLES={"Precise translation","Compare similar words","Thai regional usage","Etymology","Dictionary audit","Comprehensive research"};
     static final String[] GOALS={
         "Find the most precise translation for each sense in context. Explain why the nearest usual alternatives are less exact.",
@@ -27,7 +27,7 @@ final class ResearchFile {
         "Research exact meanings, usage, example sentences with translations, near-synonyms, pronunciation and etymology. Check regional usage where relevant."
     };
     static String prompt(int index,String standard){
-        return ResearchStandard.instructions(standard,GOALS[index])+"\n\nReturn a downloadable file in the original format with exactly the supplied columns. Preserve entry, revision, word, source, target, context and sense. Fill all supported fields. Part of speech may differ by sense. Keep other word-level fields consistent. Only add a new numbered sense for a distinct attested meaning. For CSV use quoted UTF-8 fields. For JSON preserve the format and rows structure.";
+        return ResearchStandard.instructions(standard,GOALS[index])+"\n\nReturn a downloadable file in the original format with exactly the supplied columns. Preserve entry, revision, word, source, target, context and sense. Fill all supported fields. Keep translation bare. Use the separate qualifier field without brackets. A blank preserves the existing qualifier. Use REMOVE to propose retiring one. Part of speech may differ by sense. Keep other word-level fields consistent. Only add a new numbered sense for a distinct attested meaning. For CSV use quoted UTF-8 fields. For JSON preserve the format and rows structure.";
     }
     static JSONObject detail(JSONObject entry,String translation){
         JSONObject all=entry==null?null:entry.optJSONObject("senseDetails");
@@ -56,7 +56,7 @@ final class ResearchFile {
         for(int i=0;i<WORD.length;i++)if(!entry.optString(WORD[i]).isEmpty())lines.add(NAMES[i]+" · "+entry.optString(WORD[i]));
         return String.join("\n",lines);
     }
-    private static boolean optional(String key){return key.equals("originSource")||Arrays.asList(SENSE).indexOf(key)>=5;}
+    private static boolean optional(String key){return key.equals("qualifier")||key.equals("originSource")||Arrays.asList(SENSE).indexOf(key)>=5;}
     static String revision(JSONObject entry)throws Exception{
         JSONArray values=new JSONArray();
         for(String field:new String[]{"word","source","target","context","thaiReading","researchStatus"})values.put(entry.optString(field));
@@ -91,6 +91,7 @@ final class ResearchFile {
                 for(String key:new String[]{"word","source","target","context"})row.put(key,e.optString(key));
                 for(String key:WORD)row.put(key,key.equals("classification")?role(e,translation):e.optString(key));
                 for(String key:SENSE)row.put(key,detail(e,translation).optString(key));
+                row.put("qualifier",detail(e,translation).optString("qualifier"));
                 if(++size>5000||n>100)throw new IOException("Too many senses. Filter the list first.");
                 for(String key:COLUMNS){
                     String value=row.getString(key);
@@ -242,6 +243,14 @@ final class ResearchFile {
             roles.put(translation,part.isEmpty()?roles.getOrDefault(prior,""):part);
             JSONObject sense=new JSONObject(detail(old,prior).toString());
             for(String k:SENSE)if(!row.getString(k).trim().isEmpty())sense.put(k,row.getString(k).trim());
+            String scope=row.optString("qualifier").trim();
+            if(scope.equals("REMOVE"))sense.remove("qualifier");
+            else if(!scope.isEmpty()&&!scope.equals("-")&&!scope.equals(sense.optString("qualifier"))){
+                scope=EntryText.qualifier(scope);
+                if(scope.isEmpty()||scope.length()>100||scope.contains("[")||scope.contains("]"))
+                    throw new IOException("Use one short sense qualifier.");
+                sense.put("qualifier",scope);
+            }
             if(!add){meanings.set(slot,translation);details.remove(prior);}else meanings.add(translation);
             details.put(translation,sense);
         }

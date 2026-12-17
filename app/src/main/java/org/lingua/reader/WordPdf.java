@@ -57,8 +57,12 @@ final class WordPdf {
                 if(y+112>BOTTOM)next();
                 block(f[0],17,INK,true);
                 block(join(f[1],f[2],f[5]+" → "+f[6]),11,BLUE,false);
-                block(f[3],13,INK,true);
-                for(String sense:PersonalLexicon.meanings(f[4]))if(!sense.equals(f[3]))block(sense,12,INK,false);
+                String[] scopes=f[16].split("\n",-1);
+                java.util.List<String> meanings=PersonalLexicon.meanings(f[4]);
+                int primary=meanings.indexOf(f[3]);
+                block(f[3]+(primary>=0&&primary<scopes.length?EntryText.suffix(scopes[primary]):""),13,INK,true);
+                for(int i=0;i<meanings.size();i++)if(i!=primary)
+                    block(meanings.get(i)+(i<scopes.length?EntryText.suffix(scopes[i]):""),12,INK,false);
                 if(!f[13].isEmpty())block("Dictionary form   "+f[13],11,MUTED,false);
                 if(!f[15].isEmpty())block("Thai reading   "+f[15],11,MUTED,false);
                 block(f[7],11,MUTED,false);

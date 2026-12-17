@@ -36,7 +36,7 @@ public class ResearchBatchTest {
         assert ReviewFields.sourceHost("file:///data").isEmpty();
         assert ResearchBatch.review(table,entries).skipped==2;
         String[] cells=lines[1].split("\t");
-        assert cells.length==35;
+        assert cells.length==36;
         assert ResearchBatch.HEADER.split("\t").length==ResearchBatch.WIDTH;
         assert ResearchFile.SENSE.length==ResearchFile.LABELS.length;
         assert ResearchFile.WORD.length==ResearchFile.NAMES.length;
@@ -55,6 +55,7 @@ public class ResearchBatchTest {
         cells[8]="àan";cells[11]="read";cells[12]="https://example.org/first";
         for(int i=16;i<cells.length;i++)cells[i]="test "+i;
         cells[26]="https://example.org/second";cells[30]="https://example.org/third";cells[31]="https://example.org/origin";
+        cells[35]="written material";
         String ready=String.join("\t",cells);
         reject(ready.replace(cells[26],"-"),entries);
         reject(ready.replace(cells[31],"-"),entries);
@@ -88,6 +89,22 @@ public class ResearchBatchTest {
         try{ResearchBatch.review("No table here",entries);throw new AssertionError();}catch(IOException expected){}
         try{ResearchBatch.resultLines(String.join("\n",Collections.nCopies(5001,nextKey+"\tword")));throw new AssertionError();}catch(IOException expected){}
         JSONObject proposed=result.changes.get(0).after;
+        assert ResearchStandard.withQualifiers("Custom").contains("actively seeking uses outside the proposed boundary");
+        assert ResearchStandard.withQualifiers(ResearchStandard.OFFLINE).equals(ResearchStandard.OFFLINE);
+        assert ResearchFile.detail(proposed,"read").getString("qualifier").equals("written material");
+        assert !ResearchFile.detail(proposed,"study").has("qualifier");
+        String previous=String.join("\t",Arrays.copyOf(cells,35));
+        assert ResearchBatch.isTable(ResearchBatch.PREVIOUS_HEADER+"\n"+previous);
+        assert ResearchBatch.review(previous,entries).changes.size()==1;
+        assert ResearchSheets.decode(new JSONArray().put(new JSONArray(Arrays.asList(ResearchBatch.PREVIOUS_HEADER.split("\t")))).put(new JSONArray(Arrays.asList(previous.split("\t"))))).endsWith(previous);
+        String again=ResearchBatch.table(Collections.singletonList(proposed),false);
+        assert again.split("\n")[1].endsWith("\twritten material");
+        String revised=ready.replace(cells[0],ResearchProgress.keys(again).get(0));
+        JSONArray prior=new JSONArray().put(proposed);
+        assert ResearchBatch.review(revised.replace("written material","-"),prior).changes.isEmpty();
+        JSONObject removed=ResearchBatch.review(revised.replace("written material","REMOVE"),prior).changes.get(0).after;
+        assert !ResearchFile.detail(removed,"read").has("qualifier");
+        assert ResearchFile.detail(proposed,"read").has("qualifier");
         assert ResearchProgress.done(proposed,"read");
         assert !ResearchProgress.done(proposed,"study");
         List<JSONObject> part=Collections.singletonList(proposed);

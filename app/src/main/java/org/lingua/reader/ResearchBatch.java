@@ -9,7 +9,9 @@ import org.json.*;
 /** One pasteable line per sense. Keys identify a specific revision without exposing local IDs. */
 final class ResearchBatch {
     static final String LEGACY_HEADER="Key\tWord\tFrom\tTo\tMeaning\tPart of speech\tDefinition\tUsage\tReading\tExample\tExample reading\tExample translation\tSource\tWord family\tContext\tStatus";
-    static final String HEADER=LEGACY_HEADER+"\tEtymology\tLiteral meaning\tSynonym distinctions\tAntonyms\tRegion or dialect\tRegional usage\tCentral Thai equivalent\tExample 2\tExample 2 reading\tExample 2 translation\tExample 2 source\tExample 3\tExample 3 reading\tExample 3 translation\tExample 3 source\tEtymology source\tTranslation equivalence\tHow the words fit\tSource grammar";
+    static final String PREVIOUS_HEADER=LEGACY_HEADER+"\tEtymology\tLiteral meaning\tSynonym distinctions\tAntonyms\tRegion or dialect\tRegional usage\tCentral Thai equivalent\tExample 2\tExample 2 reading\tExample 2 translation\tExample 2 source\tExample 3\tExample 3 reading\tExample 3 translation\tExample 3 source\tEtymology source\tTranslation equivalence\tHow the words fit\tSource grammar";
+    static final String HEADER=PREVIOUS_HEADER+"\tSense qualifier";
+    static boolean validWidth(int n){return n==16||n==35||n==WIDTH;}
     static final int WIDTH=HEADER.split("\t").length;
     static final String[] EXTRA={"etymology","literalMeaning","distinction","antonyms","region","regionalUsage","centralThai","example2","reading2","translation2","source2","example3","reading3","translation3","source3","originSource","equivalence","breakdown","grammar"};
     static final String[] FIELDS={"translation","classification","definition","usage","pronunciation","example",
@@ -50,6 +52,7 @@ final class ResearchBatch {
                 row[8]=safe(e.optString("pronunciation"));
                 if(context)row[14]=safe(VocabularyDetails.excerpt(e.optString("context"),e.getString("word"),e.optInt("contextOffset",-1)));
                 row[15]="Pending";
+                row[35]=safe(ResearchFile.detail(e,meaning).optString("qualifier"));
                 out.append('\n').append(String.join("\t",row));
                 if(out.length()>SHARE_LIMIT)throw new IOException("Choose fewer words for this batch.");
             }
@@ -57,7 +60,7 @@ final class ResearchBatch {
         return out.toString();
     }
     static boolean isTable(String input){
-        return input.startsWith(LEGACY_HEADER) && (input.startsWith(HEADER+"\n") ||
+        return input.startsWith(LEGACY_HEADER) && (input.startsWith(PREVIOUS_HEADER+"\n") || input.startsWith(PREVIOUS_HEADER+"\r\n") || input.startsWith(HEADER+"\n") ||
             input.startsWith(HEADER+"\r\n") || input.startsWith(LEGACY_HEADER+"\n") ||
             input.startsWith(LEGACY_HEADER+"\r\n"));
     }
@@ -135,12 +138,12 @@ final class ResearchBatch {
             String[] v=line.split("\t",WIDTH+1);
             Match match=matching.get(v[0]);
             if(match==null){result.skipped++;continue;}
-            if((v.length==16||v.length==WIDTH)&&!"Ready".equalsIgnoreCase(v[15].trim())){result.skipped++;continue;}
+            if(validWidth(v.length)&&!"Ready".equalsIgnoreCase(v[15].trim())){result.skipped++;continue;}
             Group group=groups.computeIfAbsent(match.index,i->new Group());
             if(v.length>4&&v[4].length()<=180)group.meanings.add(v[4].trim());
             if(group.problem!=null)continue;
             try{
-                if(v.length!=16&&v.length!=WIDTH)throw new IOException("Incomplete row. Copy all 35 columns.");
+                if(!validWidth(v.length))throw new IOException("Incomplete row. Copy all columns.");
                 if(match.slot>100)throw new IOException("Too many meanings for this word.");
                 if(group.rows.containsKey(match.slot))throw new IOException("Repeated row. Keep one result per key.");
                 group.rows.put(match.slot,decode(v,entries.getJSONObject(match.index),match));
@@ -170,9 +173,10 @@ final class ResearchBatch {
             if(!safe(row.getString(k)).equals(v[column++]))throw new IOException("Word or language changed.");
         for(String k:FIELDS){
             String value=v[column++].trim();
-            if(!"-".equals(value))row.put(v.length==WIDTH&&k.equals("references")?"exampleSource":k,value);
+            if(!"-".equals(value))row.put(v.length>=35&&k.equals("references")?"exampleSource":k,value);
         }
-        if(v.length==WIDTH){
+        if(v.length>=35){
+            if(v.length==WIDTH)row.put("qualifier",v[35].trim());
             for(int j=0;j<EXTRA.length;j++){
                 String value=v[16+j].trim();
                 if(!"-".equals(value))row.put(EXTRA[j],value);

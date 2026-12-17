@@ -6,6 +6,15 @@ import java.util.regex.*;
 /** Text ranges stay in the original UTF-16 coordinates used by Android spans. */
 final class EntryText {
     private EntryText(){}
+    static String qualifier(String value){
+        String q=value.trim().replaceAll("\\s+"," ");
+        if(q.startsWith("[")&&q.endsWith("]"))q=q.substring(1,q.length()-1).trim();
+        return q.equals("-")?"":q;
+    }
+    static String suffix(String value){
+        String q=qualifier(value);
+        return q.isEmpty()?"":"  ["+q+"]";
+    }
     static String marker(String part){
         switch(part.toLowerCase(Locale.ROOT).replace(".","").trim()){
             case "noun":case "n":return "(n.)";
