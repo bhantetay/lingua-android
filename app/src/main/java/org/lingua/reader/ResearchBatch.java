@@ -65,13 +65,57 @@ final class ResearchBatch {
         if(lines.length>5001)throw new IOException("Choose fewer rows.");
         return lines;
     }
+    static final class Issue {
+        final String word,reading,reason,saved,proposed;
+        Issue(JSONObject entry,String reason,Collection<String> meanings){
+            word=entry.optString("word");
+            reading=entry.optString("pronunciation");
+            this.reason=reason;
+            saved=String.join(" · ",ResearchFile.senses(entry));
+            proposed=String.join(" · ",meanings);
+        }
+    }
     static final class Result {
-        final List<ResearchFile.Proposal> changes;
-        final int skipped;
-        Result(List<ResearchFile.Proposal> changes,int skipped){this.changes=changes;this.skipped=skipped;}
+        final List<ResearchFile.Proposal> changes=new ArrayList<>();
+        final List<Issue> issues=new ArrayList<>();
+        int skipped;
+    }
+    private static final class Match {
+        final int index,slot;
+        final String revision;
+        Match(int index,int slot,String revision){this.index=index;this.slot=slot;this.revision=revision;}
+    }
+    private static final class Group {
+        final Map<Integer,JSONObject> rows=new TreeMap<>();
+        final List<String> meanings=new ArrayList<>();
+        String problem;
+    }
+    // Ignore surrounding chat text. Never infer missing fields or boundaries from spaces.
+    static List<String> resultLines(String input)throws IOException{
+        if(input.length()>ResearchFile.LIMIT)throw new IOException("Choose a smaller batch.");
+        List<String> rows=new ArrayList<>();
+        int start=0;
+        while(start<input.length()){
+            int end=input.indexOf('\n',start);
+            if(end<0)end=input.length();
+            String line=input.substring(start,end);
+            start=end+1;
+            if(line.endsWith("\r"))line=line.substring(0,line.length()-1);
+            if(line.startsWith("\ufeff"))line=line.substring(1);
+            if(line.indexOf('\t')<0&&line.indexOf('\u2003')>=0)line=line.replace('\u2003','\t');
+            int left=0;
+            while(left<line.length()&&line.charAt(left)==' ')left++;
+            if(left>0)line=line.substring(left);
+            if(line.length()<22||line.charAt(21)!='\t'||!line.substring(0,21).matches("L[a-f0-9]{20}"))continue;
+            if(rows.size()>=5000)throw new IOException("Choose fewer rows.");
+            rows.add(line);
+        }
+        if(rows.isEmpty())throw new IOException("No results found. Copy the full ChatGPT reply with the table and word keys.");
+        return rows;
     }
     static Result review(String input,JSONArray entries)throws Exception{
-        Map<String,JSONObject> matching=new HashMap<>();
+        List<String> lines=resultLines(input);
+        Map<String,Match> matching=new HashMap<>();
         Set<String> ids=new HashSet<>();
         for(int i=0;i<entries.length();i++){
             JSONObject e=entries.optJSONObject(i);
@@ -79,56 +123,73 @@ final class ResearchBatch {
             if(!ids.add(e.getString("researchId")))throw new IOException("Duplicate local IDs. Prepare another batch.");
             String rev=ResearchFile.revision(e);
             int count=Math.max(1,ResearchFile.senses(e).size());
-            for(int n=0;n<count;n++){
-                JSONObject row=new JSONObject();
-                for(String k:ResearchFile.COLUMNS)row.put(k,"");
-                for(String k:new String[]{"word","source","target","context"})row.put(k,e.optString(k));
-                matching.put(key(e,rev,n),row.put("entry",e.getString("researchId")).put("revision",rev).put("sense","S"+(n+1)));
-            }
+            for(int n=0;n<count;n++)matching.put(key(e,rev,n),new Match(i,n+1,rev));
         }
-        int skipped=0;
-        JSONArray rows=new JSONArray();
-        Set<String> seen=new HashSet<>();
-        for(String line:lines(input)){
-            if(line.equals(HEADER)||line.equals(LEGACY_HEADER)||line.trim().isEmpty())continue;
+        Result result=new Result();
+        Map<Integer,Group> groups=new LinkedHashMap<>();
+        for(String line:lines){
             String[] v=line.split("\t",WIDTH+1);
-            if(v.length!=16&&v.length!=WIDTH)throw new IOException("Copy all "+WIDTH+" columns, including the final dashes.");
-            if(!"Ready".equalsIgnoreCase(v[15].trim())){skipped++;continue;}
-            JSONObject row=matching.get(v[0]);
-            if(row==null){skipped++;continue;}
-            if(!seen.add(v[0]))throw new IOException("Repeated result. Keep only one ready row per key.");
-            int column=1;
-            for(String k:new String[]{"word","source","target"})
-                if(!safe(row.getString(k)).equals(v[column++]))throw new IOException("Word or language changed.");
-            for(String k:FIELDS){
-                String value=v[column++].trim();
-                if(!"-".equals(value))row.put(v.length==WIDTH&&k.equals("references")?"exampleSource":k,value);
-            }
-            if(v.length==WIDTH){
-                for(int j=0;j<EXTRA.length;j++){
-                    String value=v[16+j].trim();
-                    if(!"-".equals(value))row.put(EXTRA[j],value);
-                }
-                for(String required:new String[]{"classification","definition","pronunciation","example","exampleReading","exampleTranslation","exampleSource"})
-                    if(row.getString(required).isEmpty())throw new IOException("Ready rows need grammar, reading, definition and a sourced example.");
-                for(String suffix:new String[]{"2","3"}){
-                    int present=0;
-                    for(String prefix:new String[]{"example","reading","translation","source"})
-                        if(!row.getString(prefix+suffix).isEmpty())present++;
-                    if(present!=0&&present!=4)throw new IOException("Example "+suffix+" needs all four fields or four dashes.");
-                }
-                if(row.getString("etymology").isEmpty()!=row.getString("originSource").isEmpty())
-                    throw new IOException("Include both etymology and its source, or leave both as dashes.");
-                for(String k:new String[]{"exampleSource","source2","source3","originSource"}){
-                    String url=row.getString(k);
-                    if(!url.isEmpty()&&!url.matches("https?://[^\\s/]+.*"))throw new IOException("Use direct example and origin links.");
-                }
-            }
-            if(row.getString("translation").isEmpty())throw new IOException("A ready row needs a meaning.");
-            rows.put(row);
+            Match match=matching.get(v[0]);
+            if(match==null){result.skipped++;continue;}
+            if((v.length==16||v.length==WIDTH)&&!"Ready".equalsIgnoreCase(v[15].trim())){result.skipped++;continue;}
+            Group group=groups.computeIfAbsent(match.index,i->new Group());
+            if(v.length>4&&v[4].length()<=180)group.meanings.add(v[4].trim());
+            if(group.problem!=null)continue;
+            try{
+                if(v.length!=16&&v.length!=WIDTH)throw new IOException("Incomplete row. Copy all 35 columns.");
+                if(match.slot>100)throw new IOException("Too many meanings for this word.");
+                if(group.rows.containsKey(match.slot))throw new IOException("Repeated row. Keep one result per key.");
+                group.rows.put(match.slot,decode(v,entries.getJSONObject(match.index),match));
+            }catch(IOException problem){group.problem=problem.getMessage();}
         }
-        if(rows.length()==0)return new Result(Collections.emptyList(),skipped);
-        String data=new JSONObject().put("format","lingua-research-1").put("rows",rows).toString();
-        return new Result(ResearchFile.parse(data,entries),skipped);
+        for(Map.Entry<Integer,Group> item:groups.entrySet()){
+            int index=item.getKey();
+            Group group=item.getValue();
+            JSONObject entry=entries.getJSONObject(index);
+            if(group.problem==null){
+                try{
+                    ResearchFile.Proposal change=ResearchFile.proposal(index,entry,group.rows);
+                    if(change!=null)result.changes.add(change);
+                }catch(IOException problem){group.problem=problem.getMessage();}
+            }
+            if(group.problem!=null)result.issues.add(new Issue(entry,group.problem,group.meanings));
+        }
+        return result;
+    }
+    private static JSONObject decode(String[] v,JSONObject entry,Match match)throws Exception{
+        JSONObject row=new JSONObject();
+        for(String k:ResearchFile.COLUMNS)row.put(k,"");
+        for(String k:new String[]{"word","source","target","context"})row.put(k,entry.optString(k));
+        row.put("entry",entry.getString("researchId")).put("revision",match.revision).put("sense","S"+match.slot);
+        int column=1;
+        for(String k:new String[]{"word","source","target"})
+            if(!safe(row.getString(k)).equals(v[column++]))throw new IOException("Word or language changed.");
+        for(String k:FIELDS){
+            String value=v[column++].trim();
+            if(!"-".equals(value))row.put(v.length==WIDTH&&k.equals("references")?"exampleSource":k,value);
+        }
+        if(v.length==WIDTH){
+            for(int j=0;j<EXTRA.length;j++){
+                String value=v[16+j].trim();
+                if(!"-".equals(value))row.put(EXTRA[j],value);
+            }
+            for(String required:new String[]{"classification","definition","pronunciation","example","exampleReading","exampleTranslation","exampleSource"})
+                if(row.getString(required).isEmpty())throw new IOException("Ready rows need grammar, reading, definition and a sourced example.");
+            for(String suffix:new String[]{"2","3"}){
+                int present=0;
+                for(String prefix:new String[]{"example","reading","translation","source"})
+                    if(!row.getString(prefix+suffix).isEmpty())present++;
+                if(present!=0&&present!=4)throw new IOException("Example "+suffix+" needs all four fields or four dashes.");
+            }
+            if(row.getString("etymology").isEmpty()!=row.getString("originSource").isEmpty())
+                throw new IOException("Include both etymology and its source, or leave both as dashes.");
+            for(String k:new String[]{"exampleSource","source2","source3","originSource"}){
+                String url=row.getString(k);
+                if(!url.isEmpty()&&!url.matches("https?://[^\\s/]+.*"))throw new IOException("Use direct example and origin links.");
+            }
+        }
+        if(row.getString("translation").isEmpty())throw new IOException("A ready row needs a meaning.");
+        ResearchFile.validateRow(row);
+        return row;
     }
 }

@@ -6,8 +6,8 @@ import org.json.*;
 
 public class ResearchBatchTest {
     static void reject(String data,JSONArray entries)throws Exception{
-        try{ResearchBatch.review(data,entries);throw new AssertionError("Invalid result accepted");}
-        catch(IOException expected){}
+        ResearchBatch.Result result=ResearchBatch.review(data,entries);
+        assert result.changes.isEmpty()&&result.issues.size()==1;
     }
     public static void main(String[] args)throws Exception{
         JSONObject word=new JSONObject().put("researchId",UUID.randomUUID().toString()).put("word","อ่าน")
@@ -60,6 +60,33 @@ public class ResearchBatchTest {
         reject(ready.replace(cells[31],"-"),entries);
         ResearchBatch.Result result=ResearchBatch.review("```tsv\n"+lines[0]+"\n"+lines[2]+"\n"+ready+"\n```",entries);
         assert result.skipped==1&&result.changes.size()==1;
+        JSONObject next=new JSONObject(word.toString()).put("word","เขียน").put("meaning","write")
+            .put("researchId",UUID.randomUUID().toString());
+        JSONArray mixed=new JSONArray().put(word).put(next);
+        String nextKey=ResearchBatch.table(Collections.singletonList(next),false).split("\n")[1].split("\t")[0];
+        String valid=ready.replace(cells[0],nextKey).replace("อ่าน","เขียน").replace("\tread\t","\twrite\t");
+        String second=ready.replace(cells[0],lines[2].split("\t")[0]);
+        String reply="Worked for 11m 15s\n\n```tsv\n"+lines[0]+"\n"+ready+"\n"+valid+"\n"+second+"\n```\n\nSources and commentary";
+        for(String wrapped:new String[]{reply,reply.replace("\n","\r\n"),reply.replace('\t','\u2003'),
+                reply.replace("```tsv","").replace("```",""),reply.replace(ready+"\n",ready+"\n"+ready+"\n")}){
+            ResearchBatch.Result partial=ResearchBatch.review(wrapped,mixed);
+            assert partial.changes.size()==1&&partial.changes.get(0).index==1;
+            assert partial.issues.size()==1&&partial.issues.get(0).word.equals("อ่าน");
+            assert partial.issues.get(0).saved.equals("read · study");
+            assert partial.issues.get(0).proposed.contains("read · read");
+            Set<Integer> accepted=new HashSet<>();
+            ReviewFields.toggleAll(partial.changes,accepted);
+            assert accepted.equals(Collections.singleton(1));
+            assert word.getString("meaning").equals("read\nstudy")&&!next.has("classification");
+        }
+        String corrected=second.replace("\tread\t","\tstudy\t");
+        assert ResearchBatch.review(reply.replace(second,corrected),mixed).changes.size()==2;
+        assert ResearchBatch.review(reply.replace(second,corrected.replace("\tVerb\t","\tNoun\t")),mixed).issues.size()==1;
+        assert ResearchBatch.review(reply.replace(second,second+"\textra"),mixed).changes.size()==1;
+        assert ResearchBatch.review(reply.replace(second,second.replace(cells[26],"-")),mixed).issues.size()==1;
+        assert ResearchBatch.review(ready+"\n"+second,entries).issues.size()==1;
+        try{ResearchBatch.review("No table here",entries);throw new AssertionError();}catch(IOException expected){}
+        try{ResearchBatch.resultLines(String.join("\n",Collections.nCopies(5001,nextKey+"\tword")));throw new AssertionError();}catch(IOException expected){}
         JSONObject proposed=result.changes.get(0).after;
         List<ResearchFile.Proposal> review=Arrays.asList(result.changes.get(0),
             new ResearchFile.Proposal(14,word,proposed),new ResearchFile.Proposal(42,word,proposed));

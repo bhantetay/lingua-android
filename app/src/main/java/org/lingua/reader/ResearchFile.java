@@ -182,11 +182,7 @@ final class ResearchFile {
         Map<String,Map<Integer,JSONObject>> grouped=new LinkedHashMap<>();
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.getJSONObject(i);
-            for(String key:COLUMNS){
-                if(optional(key)&&!row.has(key))row.put(key,"");
-                Object value=row.opt(key);
-                if(!(value instanceof String)||((String)value).length()>(key.equals("context")?200000:8000))throw new IOException("Invalid field.");
-            }
+            validateRow(row);
             String id=row.getString("entry"),number=row.getString("sense");
             if(ids.getOrDefault(id,-1)<0||!number.matches("S([1-9][0-9]?|100)"))throw new IOException("Unknown entry or sense.");
             Map<Integer,JSONObject> group=grouped.computeIfAbsent(id,k->new TreeMap<>());
@@ -194,35 +190,46 @@ final class ResearchFile {
         }
         List<Proposal> changes=new ArrayList<>();
         for(String id:grouped.keySet()){
-            int index=ids.get(id);JSONObject old=vocab.getJSONObject(index);
-            String rev=revision(old);
-            JSONObject next=new JSONObject(old.toString()),details=new JSONObject();
-            List<String> meanings=senses(old);Map<String,String> updates=new HashMap<>();
-            for(String sense:meanings)details.put(sense,detail(old,sense));
-            for(Map.Entry<Integer,JSONObject> pair:grouped.get(id).entrySet()){
-                JSONObject row=pair.getValue();int slot=pair.getKey()-1;
-                if(slot>meanings.size()||!rev.equals(row.getString("revision")))throw new IOException("Entry changed. Export again.");
-                for(String k:new String[]{"word","source","target"})if(!row.getString(k).equals(old.optString(k)))throw new IOException("Headword mismatch.");
-                for(String k:WORD){
-                    String value=row.getString(k).trim();
-                    if(value.isEmpty()||value.equals(old.optString(k)))continue;
-                    if(updates.containsKey(k)&&!value.equals(updates.get(k)))throw new IOException("Conflicting word details.");
-                    updates.put(k,value);next.put(k,value);
-                }
-                boolean add=slot==meanings.size();
-                String prior=add?"":meanings.get(slot);
-                String translation=PersonalLexicon.spelling(row.getString("translation"));
-                if(translation.isEmpty())translation=prior;
-                if(translation.isEmpty()||translation.matches("(?s).*\\R.*")||(!translation.equals(prior)&&meanings.contains(translation)))throw new IOException("Check duplicate meanings.");
-                JSONObject sense=new JSONObject(detail(old,prior).toString());
-                for(String k:SENSE)if(!row.getString(k).trim().isEmpty())sense.put(k,row.getString(k).trim());
-                if(!add){meanings.set(slot,translation);details.remove(prior);}else meanings.add(translation);
-                details.put(translation,sense);
-            }
-            next.put("senseDetails",details).put("meaning",String.join("\n",meanings)).put("preferredMeaning",meanings.get(0));
-            if(!revision(next).equals(rev))changes.add(new Proposal(index,old,next));
+            int index=ids.get(id);
+            Proposal change=proposal(index,vocab.getJSONObject(index),grouped.get(id));
+            if(change!=null)changes.add(change);
         }
         return changes;
+    }
+    static void validateRow(JSONObject row)throws Exception{
+        for(String key:COLUMNS){
+            if(optional(key)&&!row.has(key))row.put(key,"");
+            Object value=row.opt(key);
+            if(!(value instanceof String)||((String)value).length()>(key.equals("context")?200000:8000))throw new IOException("Invalid field.");
+        }
+    }
+    static Proposal proposal(int index,JSONObject old,Map<Integer,JSONObject> group)throws Exception{
+        String rev=revision(old);
+        JSONObject next=new JSONObject(old.toString()),details=new JSONObject();
+        List<String> meanings=senses(old);Map<String,String> updates=new HashMap<>();
+        for(String sense:meanings)details.put(sense,detail(old,sense));
+        for(Map.Entry<Integer,JSONObject> pair:group.entrySet()){
+            JSONObject row=pair.getValue();int slot=pair.getKey()-1;
+            if(slot>meanings.size()||!rev.equals(row.getString("revision")))throw new IOException("Entry changed. Export again.");
+            for(String k:new String[]{"word","source","target"})if(!row.getString(k).equals(old.optString(k)))throw new IOException("Headword mismatch.");
+            for(String k:WORD){
+                String value=row.getString(k).trim();
+                if(value.isEmpty())continue;
+                if(updates.containsKey(k)&&!value.equals(updates.get(k)))throw new IOException("Different values for "+NAMES[Arrays.asList(WORD).indexOf(k)].toLowerCase(Locale.ROOT)+".");
+                updates.put(k,value);next.put(k,value);
+            }
+            boolean add=slot==meanings.size();
+            String prior=add?"":meanings.get(slot);
+            String translation=PersonalLexicon.spelling(row.getString("translation"));
+            if(translation.isEmpty())translation=prior;
+            if(translation.isEmpty()||translation.matches("(?s).*\\R.*")||(!translation.equals(prior)&&meanings.contains(translation)))throw new IOException("Check duplicate meanings.");
+            JSONObject sense=new JSONObject(detail(old,prior).toString());
+            for(String k:SENSE)if(!row.getString(k).trim().isEmpty())sense.put(k,row.getString(k).trim());
+            if(!add){meanings.set(slot,translation);details.remove(prior);}else meanings.add(translation);
+            details.put(translation,sense);
+        }
+        next.put("senseDetails",details).put("meaning",String.join("\n",meanings)).put("preferredMeaning",meanings.get(0));
+        return revision(next).equals(rev)?null:new Proposal(index,old,next);
     }
     static String overlaps(JSONArray entries){
         Map<String,Set<String>> groups=new LinkedHashMap<>();

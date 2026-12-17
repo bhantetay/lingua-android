@@ -680,30 +680,62 @@ public class MainActivity extends Activity {
         clip.getDescription().setExtras(options);
         getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);toast("Copied");
     }
-    private void pasteResearch(){
+    private void pasteResearch(){pasteResearch("");}
+    private void pasteResearch(String reply){
         LinearLayout form=studioForm();
-        EditText input=studioField(form,"Paste the complete results table from ChatGPT","",true);
+        EditText input=studioField(form,"Paste the whole ChatGPT reply",reply,true);
         input.setMinLines(6);input.setSaveEnabled(false);
-        add(form,text("Only ready rows that still match this dictionary can be reviewed. Nothing is applied until you select it.",Design.LABEL,muted,false));
+        add(form,text("Lingua finds the table and sets aside words with conflicts. You choose which updates to apply.",Design.LABEL,muted,false));
         formSheet("Paste results",form,"Review",d->{
             String raw=input.getText().toString();
             if(raw.trim().isEmpty()){input.setError("Paste results first");return;}
-            d.dismiss();reviewBatch(raw);
+            d.dismiss();reviewBatch(raw,true);
         });
     }
-    private void reviewBatch(String raw){
+    private void reviewBatch(String raw){reviewBatch(raw,false);}
+    private void reviewBatch(String raw,boolean pasted){
+        LinearLayout origin=body;
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
             try{
                 ResearchBatch.Result result=ResearchBatch.review(raw,new JSONArray(snapshot));
                 runOnUiThread(()->{
-                    if(!researchCurrent(snapshot))return;
+                    if(body!=origin||!researchCurrent(snapshot))return;
                     if(result.skipped>0)toast(result.skipped+" pending, unmatched or outdated rows skipped");
-                    if(!result.changes.isEmpty())reviewResearch(snapshot,result.changes);
+                    if(!result.changes.isEmpty())new ResearchReview(snapshot,result.changes,result.issues).show();
+                    else if(!result.issues.isEmpty())researchIssues(result.issues,0);
                     else if(result.skipped==0)toast("No changes found");
                 });
-            }catch(Exception e){runOnUiThread(()->toast(e.getClass()==IOException.class?e.getMessage():"Check the results and try again."));}
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    if(body!=origin||!researchCurrent(snapshot))return;
+                    if(pasted&&raw.length()<=ResearchBatch.SHARE_LIMIT)pasteResearch(raw);
+                    toast(e.getClass()==IOException.class?e.getMessage():"Check the results and try again.");
+                });
+            }
         });
+    }
+    private void researchIssues(List<ResearchBatch.Issue> issues,int start){
+        LinearLayout form=studioForm();
+        add(form,text("These words stay unchanged. You can apply the other results and return with corrected rows later.",Design.BODY,muted,false));
+        int end=Math.min(start+10,issues.size());
+        for(int i=start;i<end;i++){
+            ResearchBatch.Issue issue=issues.get(i);
+            gap(form,16);divider(form);gap(form,16);
+            add(form,text(issue.word+(issue.reading.isEmpty()?"":"  ["+issue.reading+"]"),Design.WORD,ink,true));
+            gap(form,6);add(form,text(issue.reason,Design.BODY,muted,false));
+            LinearLayout compare=horizontal();
+            compare.setGravity(Gravity.TOP);
+            LinearLayout before=vertical(),after=vertical();
+            before.setPadding(0,0,d(12),0);
+            researchNote(before,"Saved",issue.saved);
+            researchNote(after,"Proposed",issue.proposed);
+            weight(compare,before);weight(compare,after);add(form,compare);
+        }
+        Dialog[] page=new Dialog[1];
+        if(start>0)add(form,link("Previous",()->{page[0].dismiss();researchIssues(issues,start-10);}));
+        if(end<issues.size())add(form,link("Next",()->{page[0].dismiss();researchIssues(issues,end);}));
+        page[0]=formSheet("Needs attention",form,"Done",Dialog::dismiss);
     }
     private String researchStandard(){
         return prefs.getString("researchStandardV2",ResearchStandard.OFFLINE);
@@ -890,6 +922,10 @@ public class MainActivity extends Activity {
                         runOnUiThread(()->{if(researchCurrent(snapshot))reviewBatch(raw);});
                         return;
                     }
+                    if(raw.length()<=ResearchBatch.SHARE_LIMIT&&raw.contains("\n"+ResearchBatch.HEADER)&&raw.contains("```")){
+                        runOnUiThread(()->{if(researchCurrent(snapshot))pasteResearch(raw);});
+                        return;
+                    }
                     List<ResearchFile.Proposal> changes=ResearchFile.parse(raw,entries);
                     runOnUiThread(()->{
                         if(!researchCurrent(snapshot)){toast("Dictionary changed. Open the file again.");return;}
@@ -904,7 +940,7 @@ public class MainActivity extends Activity {
         });
     }
     private void reviewResearch(String snapshot,List<ResearchFile.Proposal> changes){
-        new ResearchReview(snapshot,changes).show();
+        new ResearchReview(snapshot,changes,Collections.emptyList()).show();
     }
 
     private final class ResearchReview {
@@ -924,7 +960,9 @@ public class MainActivity extends Activity {
         boolean listing,showProposal=true;
         int index;
 
-        ResearchReview(String snapshot,List<ResearchFile.Proposal> changes){
+        final List<ResearchBatch.Issue> issues;
+        ResearchReview(String snapshot,List<ResearchFile.Proposal> changes,List<ResearchBatch.Issue> issues){
+            this.issues=issues;
             this.changes=changes;
             apply=action("Apply",true,()->{
                 if(selected.isEmpty())return;
@@ -941,6 +979,14 @@ public class MainActivity extends Activity {
             header.addView(position);
             header.addView(iconButton("close","Close review",dialog::dismiss));
             add(shell,header);divider(shell);
+            if(!issues.isEmpty()){
+                LinearLayout notice=horizontal();notice.setPadding(d(20),0,d(20),0);
+                notice.setMinimumHeight(d(Design.TOUCH));
+                weight(notice,text(issues.size()==1?"1 word needs attention":issues.size()+" words need attention",Design.BODY,accent,true));
+                notice.addView(new Glyph("next",accent),new LinearLayout.LayoutParams(d(18),d(18)));
+                touch(notice,Color.TRANSPARENT,0,()->researchIssues(issues,0));
+                add(shell,notice);divider(shell);
+            }
             LinearLayout modes=horizontal();modes.setPadding(d(10),0,d(10),0);
             weight(modes,listTab);weight(modes,detailTab);modes.addView(toggle);add(shell,modes);
             divider(shell);
