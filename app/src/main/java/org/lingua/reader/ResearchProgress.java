@@ -61,6 +61,24 @@ final class ResearchProgress {
         }
         return true;
     }
+    static final int PARTIAL=4;
+    // A single Saved row can contain several records, each with several meanings.
+    static final class Word {
+        final List<Integer> records=new ArrayList<>();
+        int senses,completed;
+        boolean waiting;
+        void add(int index,boolean done,boolean pending){
+            if(records.isEmpty()||records.get(records.size()-1)!=index)records.add(index);
+            senses++;
+            if(done)completed++;
+            waiting|=pending;
+        }
+        int status(){
+            if(waiting)return WAITING;
+            if(completed==0)return NEW;
+            return completed==senses?DONE:PARTIAL;
+        }
+    }
     static boolean eligible(int scope,boolean done,boolean pending){
         switch(scope){
             case NEW:return !done&&!pending;

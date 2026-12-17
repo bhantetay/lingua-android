@@ -11,7 +11,7 @@ FONTS = {
     'latin_sans': ('notosans', 'NotoSans[wdth,wght].ttf'),
     'latin_serif': ('notoserif', 'NotoSerif[wdth,wght].ttf'),
 }
-ICONS = ('library', 'book-open', 'bookmark', 'settings', 'chevron-left', 'chevron-right', 'plus', 'volume-2', 'x', 'ellipsis', 'search', 'check', 'play', 'pause', 'skip-back', 'skip-forward', 'repeat', 'languages', 'sliders-horizontal', 'headphones', 'download', 'pencil', 'trash-2')
+ICONS = ('library', 'book-open', 'bookmark', 'settings', 'chevron-left', 'chevron-right', 'plus', 'volume-2', 'x', 'ellipsis', 'search', 'check', 'play', 'pause', 'skip-back', 'skip-forward', 'repeat', 'languages', 'sliders-horizontal', 'headphones', 'download', 'pencil', 'trash-2', 'history', 'clipboard-paste', 'file-text', 'file-up', 'table-2', 'copy', 'share-2', 'folders', 'undo-2', 'list-checks', 'circle-check', 'circle-dashed', 'circle-dot', 'clock', 'arrow-up-down', 'hard-drive', 'rotate-ccw', 'book-marked', 'folder-input', 'files', 'archive', 'list-filter', 'notebook-pen')
 ANDROID = 'http://schemas.android.com/apk/res/android'
 ET.register_namespace('android', ANDROID)
 

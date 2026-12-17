@@ -144,3 +144,9 @@ Applying reviewed results records completed meanings. Legacy multi-sense entries
 Pasted batches, Sheets and research files share a results screen. Counts reflect approved writes. A new sense of an existing word counts as an update. Pending meanings, unchanged words, unselected proposals and issues are separate. View in Saved shows just the applied words. All saved restores the usual filters.
 
 A duplicate meaning can be corrected and submitted for review again without resubmitting the successful words. Each approval replaces the previous import undo point. A stale key never creates a word. Only a research CSV or JSON row explicitly marked NEW in the entry field, with a blank revision and S1, can propose a new word. The language pair and spelling must be distinct from existing entries. Review and approval are still required.
+
+## Saved words and research progress
+
+Saved and Research count the same distinct headwords using spelling and language pair. The overview covers the whole dictionary even when Saved has filters. Expand any populated status to inspect its words. Awaiting results takes priority when any meaning has an active request. Otherwise a word is fully researched if every meaning is complete, partly researched if only some are complete, and not researched if none are complete. The progress bar tracks fully researched words.
+
+Batch preparation still selects individual meanings within each matching entry. The unfinished filter can therefore include the outstanding meanings of a partly researched word. The history icon opens batch history. Research prompt and Exports and checks are on the overview. Updating a prompt still requires preview and confirmation.
