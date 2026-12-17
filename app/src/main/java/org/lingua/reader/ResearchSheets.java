@@ -7,10 +7,10 @@ import java.util.*;
 import java.util.regex.*;
 import org.json.*;
 
-/** Only the private research inbox is touched. Never send tokens to redirects or user-provided hosts. */
+/** Read the editorial prompt on request. Write only to the research inbox. Never send tokens to redirects or user-provided hosts. */
 final class ResearchSheets {
     static final String TAB="Research inbox";
-    private static final String RANGE="%27Research%20inbox%27%21A1%3AP5001";
+    private static final String RANGE="%27Research%20inbox%27%21A1%3AAI5001";
     private final String root,token;
     static String id(String link){
         Matcher match=Pattern.compile("https://docs[.]google[.]com/spreadsheets/d/([a-zA-Z0-9_-]{20,120})(?:[/?#].*)?").matcher(link.trim());
@@ -45,17 +45,28 @@ final class ResearchSheets {
             }
         }finally{c.disconnect();}
     }
+    String standard()throws Exception{
+        JSONObject data=request("/values/%27Research%20prompt%27%21A1%3AB50?valueRenderOption=FORMULA",null);
+        return ResearchStandard.fromRows(data.optJSONArray("values"));
+    }
     static String decode(JSONArray values)throws Exception{
         if(values==null||values.length()==0)return "";
         StringBuilder result=new StringBuilder();
+        int width=values.getJSONArray(0).length();
+        if(width!=16&&width!=ResearchBatch.WIDTH)throw new IOException("Check the inbox headings.");
         for(int i=0;i<values.length();i++){
             JSONArray row=values.getJSONArray(i);
             if(row.length()==0)continue;
-            if(row.length()>16)throw new IOException("Check the inbox columns.");
-            String[] cells=new String[16];
-            for(int j=0;j<16;j++)cells[j]=row.optString(j,"").replaceAll("[\\t\\r\\n]+"," ");
+            if(row.length()>width)throw new IOException("Check the inbox columns.");
+            // Old results may remain under the extended headings.
+            String[] cells=new String[i>0&&row.length()<=16?16:width];
+            for(int j=0;j<cells.length;j++){
+                cells[j]=row.optString(j,"").replaceAll("[\t\r\n]+"," ");
+                if(i>0&&j>=16&&cells[j].trim().isEmpty())cells[j]="-";
+            }
             String line=String.join("\t",cells);
-            if(i==0&&!line.equals(ResearchBatch.HEADER))throw new IOException("Unexpected inbox headings. Nothing written.");
+            if(i==0&&!line.equals(ResearchBatch.HEADER)&&!line.equals(ResearchBatch.LEGACY_HEADER))
+                throw new IOException("Unexpected inbox headings. Nothing written.");
             if(result.length()>0)result.append('\n');
             result.append(line);
         }
@@ -69,10 +80,12 @@ final class ResearchSheets {
         boolean found=false;
         for(int i=0;i<sheets.length();i++)found|=TAB.equals(sheets.getJSONObject(i).getJSONObject("properties").getString("title"));
         if(!found){
-            JSONObject add=new JSONObject().put("addSheet",new JSONObject().put("properties",new JSONObject().put("title",TAB)));
+            JSONObject add=new JSONObject().put("addSheet",new JSONObject().put("properties",new JSONObject().put("title",TAB).put("gridProperties",new JSONObject().put("columnCount",ResearchBatch.WIDTH).put("rowCount",5001))));
             request(":batchUpdate",new JSONObject().put("requests",new JSONArray().put(add)));
         }
         String existing=read();
+        if(existing.startsWith(ResearchBatch.LEGACY_HEADER+"\n")||existing.equals(ResearchBatch.LEGACY_HEADER))
+            throw new IOException("Update the inbox headings before sending. Existing results can still be read.");
         Set<String> keys=new HashSet<>();
         if(!existing.isEmpty())for(String row:ResearchBatch.lines(existing))keys.add(row.split("\t",2)[0]);
         JSONArray rows=new JSONArray();int count=0;

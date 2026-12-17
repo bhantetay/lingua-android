@@ -534,6 +534,7 @@ public class MainActivity extends Activity {
             gap(form,8);divider(form);
             add(form,link("Paste research results",()->{dialog.dismiss();pasteResearch();}));
             add(form,link("Google Sheets",()->{dialog.dismiss();sheetConnection(null);}));
+            add(form,link("Update research prompt",()->{dialog.dismiss();researchStandardSettings();}));
             add(form,link("Files, saved prompts and undo",()->{dialog.dismiss();researchTools();}));
             reset();
             dialog=formSheet("Research",form,"Prepare batch",d->{
@@ -602,12 +603,17 @@ public class MainActivity extends Activity {
                     gap(form,12);divider(form);
                     TextView focus=link("Comprehensive research  ▾",()->{});
                     add(form,focus);
-                    EditText instruction=studioField(form,"Research instructions",ResearchBatch.RULES,true);
-                    instruction.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12000)});
+                    String standard=researchStandard();
+                    EditText instruction=studioField(form,"Research focus",ResearchFile.GOALS[5],true);
+                    instruction.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
                     focus.setOnClickListener(v->sheetMenu("Research focus",ResearchFile.TITLES,n->{
                         focus.setText(getString(R.string.research_sort,ResearchFile.TITLES[n]));
-                        instruction.setText(String.join("\n",ResearchFile.GOALS[n],ResearchBatch.RULES));
+                        instruction.setText(ResearchFile.GOALS[n]);
                     }));
+                    java.util.function.Supplier<String> rules=()->ResearchStandard.instructions(standard,instruction.getText().toString().trim())
+                        +"\n\n"+ResearchStandard.contract();
+                    add(form,text("Includes the full research standard, three sourced examples where available, word families and origins.",Design.LABEL,muted,false));
+                    add(form,link("Read full instructions",()->previewStandard(rules.get(),false)));
                     TextView preview=text("",Design.LABEL,muted,false);
                     StringBuilder details=new StringBuilder();
                     for(String row:table.split("\n")){
@@ -619,7 +625,7 @@ public class MainActivity extends Activity {
                     preview.setText(details);preview.setVisibility(View.GONE);
                     add(form,link("Show or hide selected text",()->preview.setVisibility(preview.getVisibility()==View.GONE?View.VISIBLE:View.GONE)));
                     add(form,preview);
-                    java.util.function.Supplier<String> prompt=()->instruction.getText().toString().trim()+"\n\n"+table;
+                    java.util.function.Supplier<String> prompt=()->rules.get()+"\n\n"+table;
                     add(form,link("Share prompt",()->{
                         Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,prompt.get());
                         startActivity(Intent.createChooser(share,"Share research prompt"));
@@ -662,28 +668,68 @@ public class MainActivity extends Activity {
             }catch(Exception e){runOnUiThread(()->toast(e.getClass()==IOException.class?e.getMessage():"Check the results and try again."));}
         });
     }
+    private String researchStandard(){
+        return prefs.getString("researchStandardV2",ResearchStandard.OFFLINE);
+    }
+    private void previewStandard(String standard,boolean updating){
+        LinearLayout form=studioForm();
+        if(updating){
+            add(form,text("Review these instructions before using them in future prompts. Your saved words and custom prompts stay unchanged.",Design.BODY,muted,false));
+            gap(form,16);
+        }
+        TextView body=text(standard,Design.BODY,ink,false);
+        body.setLineSpacing(d(3),1);body.setTextIsSelectable(true);add(form,body);
+        formSheet(updating?"Review update":"Research instructions",form,updating?"Use this standard":"Done",d->{
+            if(updating){
+                prefs.edit().putString("researchStandardV2",standard).apply();
+                toast("Research prompt saved for offline use");
+            }
+            d.dismiss();
+        });
+    }
+    private void researchStandardSettings(){
+        LinearLayout form=studioForm();
+        add(form,text("New batches use this standard even when offline. The return format is added automatically.",Design.BODY,muted,false));
+        add(form,link("Read current standard",()->previewStandard(researchStandard(),false)));
+        divider(form);
+        add(form,link("Paste an updated standard",()->{
+            LinearLayout box=studioForm();
+            EditText input=studioField(box,"Paste editorial instructions only. Leave out spreadsheet actions and output formatting.","",true);
+            input.setSaveEnabled(false);
+            formSheet("Paste standard",box,"Preview",d->{
+                try{
+                    String rules=ResearchStandard.validate(input.getText().toString());
+                    d.dismiss();previewStandard(rules,true);
+                }catch(IOException e){input.setError(e.getMessage());}
+            });
+        }));
+        add(form,link("Restore built-in standard",()->previewStandard(ResearchStandard.OFFLINE,true)));
+        formSheet("Research prompt",form,"Update from Google Sheets",d->{d.dismiss();sheetConnection(null,true);});
+    }
+    private boolean pendingStandard;
     private String pendingSheet,pendingRows;
     private static final int SHEETS_AUTH=6103;
-    private void sheetConnection(String table){
+    private void sheetConnection(String table){sheetConnection(table,false);}
+    private void sheetConnection(String table,boolean updating){
         LinearLayout form=studioForm();
         EditText url=studioField(form,"Google Sheets link",prefs.getString("researchWorkbook",""),false);
-        add(form,text(table==null?"Check the Research inbox for ready rows. You choose which changes to accept.":"Send only this batch to Research inbox. Lingua creates the tab if needed and skips keys already present.",Design.BODY,ink,false));
+        add(form,text(updating?"Read the Research prompt tab for a preview. This action does not upload any vocabulary.":table==null?"Check the Research inbox for ready rows. You choose which changes to accept.":"Send only this batch to Research inbox. Lingua creates the tab if needed and skips keys already present.",Design.BODY,ink,false));
         gap(form,12);
-        add(form,text("Google grants access to spreadsheets on your account. Lingua uses only the linked workbook. People with access to it can see the submitted words and any included excerpts.",Design.LABEL,muted,false));
+        add(form,text(updating?"Google will request read access to spreadsheets. Lingua reads the linked research standard.":"Google grants access to spreadsheets on your account. Lingua uses only the linked workbook. People with access to it can see the submitted words and any included excerpts.",Design.LABEL,muted,false));
         add(form,link("Open spreadsheet",()->{
             String id=ResearchSheets.id(url.getText().toString());
             if(id.isEmpty()){url.setError("Paste a Google Sheets link");return;}
             startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.google.com/spreadsheets/d/"+id+"/edit")));
         }));
-        formSheet("Google Sheets",form,table==null?"Check results":"Send batch",d->{
+        formSheet("Google Sheets",form,updating?"Preview update":table==null?"Check results":"Send batch",d->{
             String id=ResearchSheets.id(url.getText().toString());
             if(id.isEmpty()){url.setError("Paste a Google Sheets link");return;}
             if(pendingSheet!=null){toast("Already connecting");return;}
             pendingSheet="https://docs.google.com/spreadsheets/d/"+id+"/edit";
-            pendingRows=table;
+            pendingStandard=updating;pendingRows=table;
             prefs.edit().putString("researchWorkbook",pendingSheet).apply();d.dismiss();
             AuthorizationRequest request=AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(
-                new com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/spreadsheets"))).build();
+                new com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/spreadsheets"+(updating?".readonly":"")))).build();
             Identity.getAuthorizationClient(this).authorize(request).addOnSuccessListener(result->{
                 if(isDestroyed()||isFinishing()||screen!=2){clearSheetRequest();return;}
                 try{
@@ -693,7 +739,7 @@ public class MainActivity extends Activity {
             }).addOnFailureListener(e->sheetAuthError());
         });
     }
-    private void clearSheetRequest(){pendingRows=null;pendingSheet=null;}
+    private void clearSheetRequest(){pendingStandard=false;pendingRows=null;pendingSheet=null;}
     private void sheetAuthError(){
         clearSheetRequest();
         if(!isDestroyed()&&!isFinishing())toast("Google access unavailable. Use Copy prompt and Paste results.");
@@ -701,16 +747,18 @@ public class MainActivity extends Activity {
     private void finishSheetAccess(String token){
         String link=pendingSheet,table=pendingRows;
         if(link==null||token==null||screen!=2){sheetAuthError();return;}
-        toast(table==null?"Checking results…":"Sending batch…");
+        boolean updating=pendingStandard;
+        toast(updating?"Reading research prompt…":table==null?"Checking results…":"Sending batch…");
         io.execute(()->{
             try{
                 ResearchSheets sheets=new ResearchSheets(link,token);
                 int sent=table==null?0:sheets.send(table);
-                String result=table==null?sheets.read():"";
+                String result=updating?sheets.standard():table==null?sheets.read():"";
                 runOnUiThread(()->{
                     clearSheetRequest();
                     if(isFinishing()||isDestroyed()||screen!=2)return;
-                    if(table!=null)toast(sent==0?"Already in the inbox":sent+" rows verified in Sheets");
+                    if(updating)previewStandard(result,true);
+                    else if(table!=null)toast(sent==0?"Already in the inbox":sent+" rows verified in Sheets");
                     else if(result.isEmpty())toast("The inbox is empty");
                     else reviewBatch(result);
                 });
@@ -736,12 +784,14 @@ public class MainActivity extends Activity {
     }
     private void researchPrompt(int n){
         LinearLayout form=studioForm();String key="researchPrompt"+n;
-        EditText field=studioField(form,"Instructions for your external assistant",prefs.getString(key,ResearchFile.prompt(n)),true);
-        add(form,link("Restore original",()->field.setText(ResearchFile.prompt(n))));
+        EditText field=studioField(form,"Instructions for your external assistant",prefs.getString(key,ResearchFile.prompt(n,researchStandard())),true);
+        add(form,link("Restore original",()->field.setText(ResearchFile.prompt(n,researchStandard()))));
         formSheet(ResearchFile.TITLES[n],form,"Copy prompt",dlg->{
             String value=field.getText().toString().trim();if(value.isEmpty())return;
             getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Research",value));
-            prefs.edit().putString(key,value).apply();dlg.dismiss();toast("Prompt copied");
+            SharedPreferences.Editor edit=prefs.edit();
+            if(value.equals(ResearchFile.prompt(n,researchStandard()).trim()))edit.remove(key);else edit.putString(key,value);
+            edit.apply();dlg.dismiss();toast("Prompt copied");
         });
     }
     private void checkGlosses(){
@@ -3269,6 +3319,7 @@ public class MainActivity extends Activity {
             add(block,top);number();
             fields[0]=field("One precise translation",value);add(block,fields[0]);gap(block,6);
             JSONObject info=ResearchFile.detail(original,value);
+            fields[0].setTag(info);
             fields[1]=field("Definition",info.optString("definition"));
             fields[1].setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             fields[1].setSingleLine(false);fields[1].setMaxLines(4);add(block,fields[1]);
@@ -3276,10 +3327,12 @@ public class MainActivity extends Activity {
             more.setVisibility(View.GONE);add(block,more);
             toggle.setOnClickListener(v->{
                 boolean open=more.getVisibility()==View.GONE;
+                if(open&&more.getChildCount()==0){
+                    for(int i=1;i<ResearchFile.SENSE.length;i++)
+                        fields[i+1]=studioField(more,ResearchFile.LABELS[i],info.optString(ResearchFile.SENSE[i]),true);
+                }
                 more.setVisibility(open?View.VISIBLE:View.GONE);toggle.setText(open?"Hide usage and examples":"Usage and examples");
             });
-            for(int i=1;i<ResearchFile.SENSE.length;i++)
-                fields[i+1]=studioField(more,ResearchFile.LABELS[i],info.optString(ResearchFile.SENSE[i]),true);
             divider(block);
         }
         void number(){
@@ -3301,7 +3354,8 @@ public class MainActivity extends Activity {
                 try{
                     JSONObject fields=new JSONObject();
                     for(int i=1;i<row.length;i++){
-                        String field=row[i].getText().toString().trim();
+                        String field=row[i]==null?((JSONObject)row[0].getTag()).optString(ResearchFile.SENSE[i-1])
+                            :row[i].getText().toString().trim();
                         if(!field.isEmpty())fields.put(ResearchFile.SENSE[i-1],field);
                     }
                     details.put(label,fields);values.add(label);
@@ -3641,6 +3695,39 @@ public class MainActivity extends Activity {
         }
         return marked;
     }
+    private void researchDetails(JSONObject entry){
+        LinearLayout form=studioForm();
+        savedDetails(form,entry);
+        for(String meaning:ResearchFile.senses(entry)){
+            gap(form,12);divider(form);gap(form,12);
+            add(form,thaiLabel(meaning,Design.SECTION,ink));
+            addDefinition(form,entry,meaning);
+            JSONObject sense=ResearchFile.detail(entry,meaning);
+            for(String key:new String[]{"usage","grammar","equivalence","literalMeaning","breakdown","distinction","antonyms","family"}){
+                int i=Arrays.asList(ResearchFile.SENSE).indexOf(key);
+                researchNote(form,ResearchFile.LABELS[i],sense.optString(key));
+            }
+            for(int n=1;n<=3;n++){
+                String example=sense.optString(n==1?"example":"example"+n);
+                if(example.isEmpty())continue;
+                researchNote(form,"Example "+n,example);
+                String reading=sense.optString(n==1?"exampleReading":"reading"+n);
+                String translation=sense.optString(n==1?"exampleTranslation":"translation"+n);
+                String source=sense.optString(n==1?"exampleSource":"source"+n);
+                if(!reading.isEmpty())add(form,text(reading,Design.LABEL,muted,false));
+                if(!translation.isEmpty())add(form,text(translation,Design.BODY,ink,false));
+                if(!source.isEmpty())add(form,text(source,Design.CAPTION,muted,false));
+            }
+        }
+        for(int i=2;i<ResearchFile.WORD.length;i++)
+            researchNote(form,ResearchFile.NAMES[i],entry.optString(ResearchFile.WORD[i]));
+        formSheet(entry.optString("word"),form,"Done",Dialog::dismiss);
+    }
+    private void researchNote(LinearLayout form,String label,String value){
+        if(value.isEmpty())return;
+        gap(form,14);add(form,text(label,Design.LABEL,accent,true));gap(form,4);
+        add(form,text(value,Design.BODY,ink,false));
+    }
     private void savedDetails(LinearLayout item,JSONObject entry){
         String kind=VocabularyDetails.part(inspectorPos(entry.optString("classification")));
         String sound=entry.optString("pronunciation").trim();
@@ -3676,6 +3763,9 @@ public class MainActivity extends Activity {
         addDefinition(item,j,preferred(j));
         if(!j.optString("region").isEmpty())add(item,text(j.optString("region")+
             (j.optString("centralThai").isEmpty()?"":" · Central Thai  "+j.optString("centralThai")),Design.LABEL,accent,false));
+        if(j.has("senseDetails")&&("Research received".equals(j.optString("researchStatus"))
+                ||ResearchFile.detail(j,preferred(j)).length()>1))
+            add(item,link("Usage and research",()->researchDetails(j)));
         savedContext(item,j);
         if(isThai(j.optString("source"))){
             gap(item,6);addThaiDetail(item,j.optString("word"),j);

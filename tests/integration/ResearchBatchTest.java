@@ -21,16 +21,45 @@ public class ResearchBatchTest {
         assert lines.length==3;
         assert ResearchBatch.review(table,entries).skipped==2;
         String[] cells=lines[1].split("\t");
-        assert cells.length==16;
+        assert cells.length==35;
+        assert ResearchBatch.HEADER.split("\t").length==ResearchBatch.WIDTH;
+        assert ResearchFile.SENSE.length==ResearchFile.LABELS.length;
+        assert ResearchFile.WORD.length==ResearchFile.NAMES.length;
+        assert ResearchStandard.OFFLINE.length()>10000;
+        assert ResearchStandard.OFFLINE.contains("six short Thai frames");
+        assert ResearchStandard.contract().contains(ResearchBatch.WIDTH+" fields");
+        assert ResearchStandard.instructions(ResearchStandard.OFFLINE,"Focus").contains("Pali");
+        try{ResearchStandard.fromRows(new JSONArray());throw new AssertionError("Accepted missing standard");}
+        catch(IOException expected){}
         cells[5]="Verb";cells[6]="Interpret written words.";cells[9]="อ่าน";cells[10]="àan";
         cells[13]="การอ่าน (kaan-àan) reading";cells[15]="Ready";
+        String old=String.join("\t",Arrays.copyOf(cells,16));
+        assert ResearchBatch.review(ResearchBatch.LEGACY_HEADER+"\n"+old,entries).changes.size()==1;
+        assert ResearchSheets.decode(new JSONArray().put(new JSONArray(Arrays.asList(ResearchBatch.LEGACY_HEADER.split("\t")))).put(new JSONArray(Arrays.asList(old.split("\t"))))).endsWith(old);
+        reject(String.join("\t",cells),entries);
+        cells[8]="àan";cells[11]="read";cells[12]="https://example.org/first";
+        for(int i=16;i<cells.length;i++)cells[i]="test "+i;
+        cells[26]="https://example.org/second";cells[30]="https://example.org/third";cells[31]="https://example.org/origin";
         String ready=String.join("\t",cells);
+        reject(ready.replace(cells[26],"-"),entries);
+        reject(ready.replace(cells[31],"-"),entries);
         ResearchBatch.Result result=ResearchBatch.review("```tsv\n"+lines[0]+"\n"+lines[2]+"\n"+ready+"\n```",entries);
         assert result.skipped==1&&result.changes.size()==1;
         JSONObject proposed=result.changes.get(0).after;
         assert proposed.getString("notes").equals("PRIVATE")&&!word.has("classification");
         assert ResearchFile.detail(proposed,"read").getString("family").equals(cells[13]);
         assert ResearchFile.detail(proposed,"read").getString("exampleReading").equals("àan");
+        JSONObject details=ResearchFile.detail(proposed,"read");
+        assert details.getString("exampleSource").equals(cells[12]);
+        for(int j=0;j<ResearchBatch.EXTRA.length;j++){
+            String key=ResearchBatch.EXTRA[j];
+            assert cells[16+j].equals(details.optString(key,proposed.optString(key))):key;
+        }
+        assert !ResearchFile.revision(word).equals(ResearchFile.revision(proposed));
+        for(boolean csv:new boolean[]{true,false}){
+            String file=ResearchFile.write(Collections.singletonList(proposed),csv);
+            assert ResearchFile.parse(file,new JSONArray().put(proposed)).isEmpty();
+        }
         assert proposed.getString("meaning").equals("read\nstudy");
         reject(ready+"\n"+ready,entries);
         reject(ready.replace("อ่าน","other"),entries);
