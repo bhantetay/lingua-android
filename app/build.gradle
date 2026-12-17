@@ -41,6 +41,7 @@ dependencies {
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
     implementation 'com.google.re2j:re2j:1.8'
     implementation 'com.anyascii:anyascii:0.3.3'
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
     implementation 'com.google.mlkit:translate:17.0.3'
 }
 

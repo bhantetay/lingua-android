@@ -1,6 +1,8 @@
 package org.lingua.reader;
 
 import android.app.*;
+import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+import com.google.android.gms.auth.api.identity.Identity;
 import android.content.*;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -487,7 +489,238 @@ public class MainActivity extends Activity {
         }
         return indices;
     }
-    private void externalResearch(){
+    private final class BatchSheet {
+        final ArrayList<Integer> matches=matchingWords(),pool=new ArrayList<>();
+        final Set<Integer> chosen=new LinkedHashSet<>();
+        final Map<String,Integer> counts=new HashMap<>();
+        final LinearLayout form=studioForm(),list=vertical(),sizes=horizontal();
+        final TextView scope=link("",()->{}),order=link("",()->{}),summary=text("",Design.LABEL,muted,true);
+        final CheckBox context=studyCheck("Include a short book excerpt",false);
+        final String[] orders={"Oldest first","Newest first","Most tapped before saving","Alphabetical"};
+        int limit=10,sorting=0,page=0;
+        boolean marked=researchFilter.isEmpty();
+        Dialog dialog;
+        void open(){
+            JSONArray history=taps();
+            for(int i=0;i<history.length();i++){
+                JSONObject tap=history.optJSONObject(i);
+                if(tap!=null)counts.put(tap.optString("id"),tap.optInt("count"));
+            }
+            if(marked&&matches.stream().noneMatch(i->needs(i)))marked=false;
+            LinearLayout bar=horizontal();
+            weight(bar,scope);bar.addView(link("Filters",()->{dialog.dismiss();savedFilters();}));add(form,bar);
+            scope.setOnClickListener(v->{marked=!marked;reset();});
+            divider(form);gap(form,12);add(form,text("Batch size",Design.LABEL,muted,true));
+            for(int size:new int[]{10,20,50,0}){
+                TextView tab=link(size==0?"Custom":String.valueOf(size),()->{
+                    if(size>0){limit=size;reset();return;}
+                    LinearLayout box=studioForm();
+                    EditText input=studioField(box,"Number of words",String.valueOf(limit),false);
+                    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                    formSheet("Custom batch",box,"Select",d->{
+                        int n;
+                        try{n=Integer.parseInt(input.getText().toString());}catch(Exception ex){n=0;}
+                        if(n<1||n>5000){input.setError("Choose 1 to 5,000");return;}
+                        limit=n;d.dismiss();reset();
+                    });
+                });
+                tab.setPadding(0,0,0,0);weight(sizes,tab);
+            }
+            add(form,sizes);
+            order.setOnClickListener(v->sheetMenu("Choose order",orders,n->{sorting=n;reset();}));
+            LinearLayout row=horizontal();weight(row,summary);row.addView(order);add(form,row);
+            add(form,list);divider(form);add(form,context);
+            add(form,text("Only selected words, meanings, readings and grammar are included by default.",Design.LABEL,muted,false));
+            gap(form,8);divider(form);
+            add(form,link("Paste research results",()->{dialog.dismiss();pasteResearch();}));
+            add(form,link("Google Sheets",()->{dialog.dismiss();sheetConnection(null);}));
+            add(form,link("Files, saved prompts and undo",()->{dialog.dismiss();researchTools();}));
+            reset();
+            dialog=formSheet("Research",form,"Prepare batch",d->{
+                if(chosen.isEmpty()){toast("Choose at least one word");return;}
+                d.dismiss();prepareBatch(new ArrayList<>(chosen),context.isChecked());
+            });
+        }
+        boolean needs(int i){return "Needs research".equals(vocab.optJSONObject(i).optString("researchStatus"));}
+        void reset(){
+            pool.clear();page=0;
+            for(int i:matches)if(!marked||needs(i))pool.add(i);
+            Comparator<Integer> age=Comparator.comparingLong(i->vocab.optJSONObject(i).optLong("addedAt"));
+            age=age.thenComparingInt(i->i);
+            if(sorting==3)pool.sort(Comparator.comparing(i->vocab.optJSONObject(i).optString("word"),java.text.Collator.getInstance()));
+            else if(sorting==2)pool.sort(Comparator.<Integer>comparingInt(i->counts.getOrDefault(identity(vocab.optJSONObject(i)),0)).reversed().thenComparing(age));
+            else pool.sort(sorting==0?age:age.reversed());
+            chosen.clear();chosen.addAll(pool.subList(0,Math.min(limit,pool.size())));
+            scope.setText(getString(R.string.research_scope,marked?"Marked":"All matches",pool.size()));
+            order.setText(getString(R.string.research_sort,orders[sorting]));
+            int tab=limit==10?0:limit==20?1:limit==50?2:3;
+            for(int n=0;n<4;n++)styleTab((TextView)sizes.getChildAt(n),tab==n);
+            ((TextView)sizes.getChildAt(3)).setText(tab==3?String.valueOf(limit):"Custom");
+            render();
+        }
+        void count(){summary.setText(getString(R.string.research_count,chosen.size()));}
+        void render(){
+            list.removeAllViews();count();
+            if(pool.isEmpty())add(list,text("No matches. Change the filters or tap the selection above.",Design.BODY,muted,false));
+            int end=Math.min(pool.size(),page+5);
+            for(int k=page;k<end;k++){
+                int index=pool.get(k);JSONObject entry=vocab.optJSONObject(index);divider(list);
+                String sound=entry.optString("pronunciation");
+                String label=entry.optString("word")+(sound.isEmpty()?"":"   ["+sound+"]");
+                String meaning=entry.optString("meaning").split("\n",2)[0];
+                SpannableString lines=new SpannableString(label+"\n"+meaning);
+                lines.setSpan(new android.text.style.ForegroundColorSpan(muted),label.length(),lines.length(),0);
+                CheckBox check=studyCheck("",chosen.contains(index));check.setText(lines);check.setPadding(d(8),d(7),0,d(7));
+                check.setOnCheckedChangeListener((b,on)->{if(on)chosen.add(index);else chosen.remove(index);count();});
+                add(list,check);
+            }
+            if(pool.size()>5){
+                LinearLayout nav=horizontal();
+                if(page>0)nav.addView(link("Previous",()->{page-=5;render();}));
+                TextView range=text((page+1)+"–"+end+" of "+pool.size(),Design.CAPTION,muted,false);
+                range.setGravity(Gravity.CENTER);weight(nav,range);
+                if(end<pool.size())nav.addView(link("Next",()->{page+=5;render();}));
+                add(list,nav);
+            }
+        }
+    }
+
+    private void externalResearch(){new BatchSheet().open();}
+    private void prepareBatch(ArrayList<Integer> indices,boolean context){
+        if(!ensureResearchIds())return;
+        String snapshot=prefs.getString("vocab","[]");
+        io.execute(()->{
+            try{
+                JSONArray entries=new JSONArray(snapshot);List<JSONObject> selected=new ArrayList<>();
+                for(int index:indices)selected.add(entries.getJSONObject(index));
+                String table=ResearchBatch.table(selected,context);
+                runOnUiThread(()->{
+                    if(!researchCurrent(snapshot))return;
+                    LinearLayout form=studioForm();
+                    add(form,text(indices.size()+" words  ·  "+(context?"With excerpts":"No book text"),Design.SECTION,ink,true));
+                    gap(form,8);add(form,text("Paste the prompt into ChatGPT. Copy the returned table and choose Paste research results to review it.",Design.BODY,muted,false));
+                    gap(form,12);divider(form);
+                    TextView focus=link("Comprehensive research  ▾",()->{});
+                    add(form,focus);
+                    EditText instruction=studioField(form,"Research instructions",ResearchBatch.RULES,true);
+                    instruction.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12000)});
+                    focus.setOnClickListener(v->sheetMenu("Research focus",ResearchFile.TITLES,n->{
+                        focus.setText(getString(R.string.research_sort,ResearchFile.TITLES[n]));
+                        instruction.setText(String.join("\n",ResearchFile.GOALS[n],ResearchBatch.RULES));
+                    }));
+                    TextView preview=text("",Design.LABEL,muted,false);
+                    StringBuilder details=new StringBuilder();
+                    for(String row:table.split("\n")){
+                        if(row.equals(ResearchBatch.HEADER))continue;
+                        String[] values=row.split("\t");
+                        details.append(values[1]).append("  ·  ").append(values[4]).append("\n");
+                        if(!values[14].equals("-"))details.append(values[14]).append("\n");
+                    }
+                    preview.setText(details);preview.setVisibility(View.GONE);
+                    add(form,link("Show or hide selected text",()->preview.setVisibility(preview.getVisibility()==View.GONE?View.VISIBLE:View.GONE)));
+                    add(form,preview);
+                    java.util.function.Supplier<String> prompt=()->instruction.getText().toString().trim()+"\n\n"+table;
+                    add(form,link("Share prompt",()->{
+                        Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,prompt.get());
+                        startActivity(Intent.createChooser(share,"Share research prompt"));
+                    }));
+                    add(form,link("Send to Google Sheets",()->sheetConnection(table)));
+                    add(form,link("Copy rows for Sheets",()->copyBatch(table)));
+                    formSheet("Ready to research",form,"Copy prompt",d->{copyBatch(prompt.get());d.dismiss();});
+                });
+            }catch(Exception ex){runOnUiThread(()->toast("Could not prepare this batch. Try fewer words."));}
+        });
+    }
+    private void copyBatch(String value){
+        ClipData clip=ClipData.newPlainText("Lingua research",value);
+        PersistableBundle options=new PersistableBundle();options.putBoolean("android.content.extra.IS_SENSITIVE",true);
+        clip.getDescription().setExtras(options);
+        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);toast("Copied");
+    }
+    private void pasteResearch(){
+        LinearLayout form=studioForm();
+        EditText input=studioField(form,"Paste the complete results table from ChatGPT","",true);
+        input.setMinLines(6);input.setSaveEnabled(false);
+        add(form,text("Only ready rows that still match this dictionary can be reviewed. Nothing is applied until you select it.",Design.LABEL,muted,false));
+        formSheet("Paste results",form,"Review",d->{
+            String raw=input.getText().toString();
+            if(raw.trim().isEmpty()){input.setError("Paste results first");return;}
+            d.dismiss();reviewBatch(raw);
+        });
+    }
+    private void reviewBatch(String raw){
+        String snapshot=prefs.getString("vocab","[]");
+        io.execute(()->{
+            try{
+                ResearchBatch.Result result=ResearchBatch.review(raw,new JSONArray(snapshot));
+                runOnUiThread(()->{
+                    if(!researchCurrent(snapshot))return;
+                    if(result.skipped>0)toast(result.skipped+" pending, unmatched or outdated rows skipped");
+                    if(!result.changes.isEmpty())reviewResearch(snapshot,result.changes,new HashSet<>(),0);
+                    else if(result.skipped==0)toast("No changes found");
+                });
+            }catch(Exception e){runOnUiThread(()->toast(e.getClass()==IOException.class?e.getMessage():"Check the results and try again."));}
+        });
+    }
+    private String pendingSheet,pendingRows;
+    private static final int SHEETS_AUTH=6103;
+    private void sheetConnection(String table){
+        LinearLayout form=studioForm();
+        EditText url=studioField(form,"Google Sheets link",prefs.getString("researchWorkbook",""),false);
+        add(form,text(table==null?"Check the Research inbox for ready rows. You choose which changes to accept.":"Send only this batch to Research inbox. Lingua creates the tab if needed and skips keys already present.",Design.BODY,ink,false));
+        gap(form,12);
+        add(form,text("Google grants access to spreadsheets on your account. Lingua uses only the linked workbook. People with access to it can see the submitted words and any included excerpts.",Design.LABEL,muted,false));
+        add(form,link("Open spreadsheet",()->{
+            String id=ResearchSheets.id(url.getText().toString());
+            if(id.isEmpty()){url.setError("Paste a Google Sheets link");return;}
+            startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.google.com/spreadsheets/d/"+id+"/edit")));
+        }));
+        formSheet("Google Sheets",form,table==null?"Check results":"Send batch",d->{
+            String id=ResearchSheets.id(url.getText().toString());
+            if(id.isEmpty()){url.setError("Paste a Google Sheets link");return;}
+            if(pendingSheet!=null){toast("Already connecting");return;}
+            pendingSheet="https://docs.google.com/spreadsheets/d/"+id+"/edit";
+            pendingRows=table;
+            prefs.edit().putString("researchWorkbook",pendingSheet).apply();d.dismiss();
+            AuthorizationRequest request=AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(
+                new com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/spreadsheets"))).build();
+            Identity.getAuthorizationClient(this).authorize(request).addOnSuccessListener(result->{
+                if(isDestroyed()||isFinishing()||screen!=2){clearSheetRequest();return;}
+                try{
+                    if(result.hasResolution())startIntentSenderForResult(result.getPendingIntent().getIntentSender(),SHEETS_AUTH,null,0,0,0);
+                    else finishSheetAccess(result.getAccessToken());
+                }catch(Exception e){sheetAuthError();}
+            }).addOnFailureListener(e->sheetAuthError());
+        });
+    }
+    private void clearSheetRequest(){pendingRows=null;pendingSheet=null;}
+    private void sheetAuthError(){
+        clearSheetRequest();
+        if(!isDestroyed()&&!isFinishing())toast("Google access unavailable. Use Copy prompt and Paste results.");
+    }
+    private void finishSheetAccess(String token){
+        String link=pendingSheet,table=pendingRows;
+        if(link==null||token==null||screen!=2){sheetAuthError();return;}
+        toast(table==null?"Checking results…":"Sending batch…");
+        io.execute(()->{
+            try{
+                ResearchSheets sheets=new ResearchSheets(link,token);
+                int sent=table==null?0:sheets.send(table);
+                String result=table==null?sheets.read():"";
+                runOnUiThread(()->{
+                    clearSheetRequest();
+                    if(isFinishing()||isDestroyed()||screen!=2)return;
+                    if(table!=null)toast(sent==0?"Already in the inbox":sent+" rows verified in Sheets");
+                    else if(result.isEmpty())toast("The inbox is empty");
+                    else reviewBatch(result);
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{clearSheetRequest();if(!isDestroyed())toast(e.getClass()==IOException.class?e.getMessage():"Could not verify the inbox. Check Sheets before retrying.");});
+            }
+        });
+    }
+
+    private void researchTools(){
         sheetMenu("External research",new String[]{"Copy a research prompt","Export marked words · "+researchScope(2).size(),
             "Export current results · "+matchingWords().size(),"Export all · "+vocab.length(),"Review returned file",
             "Check for shared translations","Undo last research import"},n->{
@@ -533,21 +766,25 @@ public class MainActivity extends Activity {
     private boolean researchCurrent(String snapshot){
         return !isFinishing()&&!isDestroyed()&&screen==2&&snapshot.equals(prefs.getString("vocab","[]"));
     }
+    private boolean ensureResearchIds(){
+        Set<String> ids=new HashSet<>();boolean changed=false;
+        try{
+            for(int i=0;i<vocab.length();i++){
+                JSONObject e=vocab.optJSONObject(i);if(e==null)continue;
+                String id=e.optString("researchId");
+                if(!id.matches("[a-f0-9-]{36}")||!ids.add(id)){
+                    e.put("researchId",UUID.randomUUID().toString());changed=true;
+                }
+            }
+            if(changed)saveReviews();
+        }catch(Exception ex){toast("Could not prepare words");return false;}
+        return true;
+    }
     private void researchResult(int req,android.net.Uri uri){
         ArrayList<Integer> indices=req==196?null:researchScope((req-190)/2);
         if(indices!=null){
             if(indices.isEmpty()){toast("No matching words");return;}
-            Set<String> ids=new HashSet<>();boolean changed=false;
-            try{
-                for(int i=0;i<vocab.length();i++){
-                    JSONObject e=vocab.optJSONObject(i);if(e==null)continue;
-                    String id=e.optString("researchId");
-                    if(!id.matches("[a-f0-9-]{36}")||!ids.add(id)){
-                        e.put("researchId",UUID.randomUUID().toString());changed=true;
-                    }
-                }
-                if(changed)saveReviews();
-            }catch(Exception ex){toast("Could not prepare words");return;}
+            if(!ensureResearchIds())return;
         }
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
@@ -1335,7 +1572,10 @@ public class MainActivity extends Activity {
         controls.addView(iconButton("sliders-horizontal","Sort and filter saved words",this::savedFilters));
         add(col,controls);
         gap(col,4);
-        LinearLayout filters=horizontal();VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);TextView count=text("",Design.CAPTION,muted,false);visibleWordRows=list;visibleWordCount=count;for(String f:new String[]{"All","Due","Learning","Learned"}){TextView v=link(f,()->{});v.setTextSize(Design.LABEL);v.setPadding(0,0,0,0);styleTab(v,f.equals(wordFilter));v.setOnClickListener(w->{wordFilter=f;wordLimit=60;for(int n=0;n<filters.getChildCount();n++){TextView child=(TextView)filters.getChildAt(n);boolean active=child.getText().toString().equals(f);styleTab(child,active);}wordRows(list,count);});weight(filters,v);}add(col,filters);gap(col,8);add(col,count);gap(col,8);col.requestFocus();search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int countChars){wordQuery=s.toString();wordLimit=60;if(wordSearchPending!=null)mainHandler.removeCallbacks(wordSearchPending);wordSearchPending=()->{if(screen==2&&visibleWordRows==list)wordRows(list,count);};mainHandler.postDelayed(wordSearchPending,120);}public void afterTextChanged(Editable e){}});wordRows(list,count);}
+        LinearLayout filters=horizontal();VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);TextView count=text("",Design.CAPTION,muted,false);visibleWordRows=list;visibleWordCount=count;for(String f:new String[]{"All","Due","Learning","Learned"}){TextView v=link(f,()->{});v.setTextSize(Design.LABEL);v.setPadding(0,0,0,0);styleTab(v,f.equals(wordFilter));v.setOnClickListener(w->{wordFilter=f;wordLimit=60;for(int n=0;n<filters.getChildCount();n++){TextView child=(TextView)filters.getChildAt(n);boolean active=child.getText().toString().equals(f);styleTab(child,active);}wordRows(list,count);});weight(filters,v);}add(col,filters);gap(col,4);
+        LinearLayout actions=horizontal();weight(actions,count);
+        actions.addView(link("Research",this::externalResearch));add(col,actions);
+        gap(col,4);col.requestFocus();search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int countChars){wordQuery=s.toString();wordLimit=60;if(wordSearchPending!=null)mainHandler.removeCallbacks(wordSearchPending);wordSearchPending=()->{if(screen==2&&visibleWordRows==list)wordRows(list,count);};mainHandler.postDelayed(wordSearchPending,120);}public void afterTextChanged(Editable e){}});wordRows(list,count);}
 
     private int section;
     private ScrollView settingsScroll;
@@ -1821,7 +2061,14 @@ public class MainActivity extends Activity {
     private EditText field(String hint,String value){EditText e=new EditText(this);e.setTextColor(ink);e.setHintTextColor(muted);e.setTextSize(Design.BODY);e.setTypeface(type().ui(value,false));e.setSingleLine(true);e.setMinHeight(d(Design.TOUCH));e.setHint(hint);e.setText(value);e.setPadding(d(Design.X3),d(Design.X2),d(Design.X3),d(Design.X2));GradientDrawable fieldBg=shape(paper,Design.RADIUS);fieldBg.setStroke(1,line);GradientDrawable focused=shape(paper,Design.RADIUS);focused.setStroke(d(1),accent);android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();states.addState(new int[]{android.R.attr.state_focused},focused);states.addState(new int[]{},fieldBg);e.setBackground(states);return e;}
 
     private static String read(InputStream in,int limit)throws IOException{ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] a=new byte[8192];int n;while((n=in.read(a))!=-1){if(b.size()+n>limit)throw new IOException("Text file is too large for this prototype");b.write(a,0,n);}return b.toString("UTF-8");}
-    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req>=190&&req<=196){if(result==RESULT_OK&&data!=null&&data.getData()!=null)researchResult(req,data.getData());return;}if(req>=CSV_ALL&&req<=PDF_FILTERED){if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportWords(req,data.getData());return;}if(req==DICT_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importDictionaryResult(data.getData());return;}if(req>=EXPORT_BACKUP&&req<=IMPORT_WORDS){if(result==RESULT_OK&&data!=null&&data.getData()!=null)portableResult(req,data.getData());return;}if(req==INSTALL_ACCESS){if(getPackageManager().canRequestPackageInstalls())launchInstaller();else toast("Installation permission not granted. You can still download in your browser.");return;}if(req==FULL_BOOK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importWholeBook(data.getData());return;}if(req==BOOK_TEXT||req==BOOK_COVER){if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleBookFile(req,data.getData());return;}if(req==FONT_IMPORT||req==WALLPAPER_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importAppearance(req,data.getData());return;}if(req!=IMPORT||result!=RESULT_OK||data==null||data.getData()==null)return;android.net.Uri uri=data.getData();String title="Imported text";try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){if(cursor!=null&&cursor.moveToFirst()){int i=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)title=cursor.getString(i).replaceFirst("(?i)\\.txt$","");}}catch(Exception ignored){}final String fileTitle=title;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");String content=read(in,2_000_000).replace("\uFEFF","").trim();if(content.isEmpty())throw new IOException("File is empty");runOnUiThread(()->importDialog(fileTitle,content));}catch(Exception e){runOnUiThread(()->toast(e.getMessage()));}});}
+    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);
+        if(req==SHEETS_AUTH){
+            if(result!=RESULT_OK||data==null){clearSheetRequest();return;}
+            try{finishSheetAccess(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).getAccessToken());}
+            catch(Exception e){sheetAuthError();}
+            return;
+        }
+        if(req>=190&&req<=196){if(result==RESULT_OK&&data!=null&&data.getData()!=null)researchResult(req,data.getData());return;}if(req>=CSV_ALL&&req<=PDF_FILTERED){if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportWords(req,data.getData());return;}if(req==DICT_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importDictionaryResult(data.getData());return;}if(req>=EXPORT_BACKUP&&req<=IMPORT_WORDS){if(result==RESULT_OK&&data!=null&&data.getData()!=null)portableResult(req,data.getData());return;}if(req==INSTALL_ACCESS){if(getPackageManager().canRequestPackageInstalls())launchInstaller();else toast("Installation permission not granted. You can still download in your browser.");return;}if(req==FULL_BOOK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importWholeBook(data.getData());return;}if(req==BOOK_TEXT||req==BOOK_COVER){if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleBookFile(req,data.getData());return;}if(req==FONT_IMPORT||req==WALLPAPER_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importAppearance(req,data.getData());return;}if(req!=IMPORT||result!=RESULT_OK||data==null||data.getData()==null)return;android.net.Uri uri=data.getData();String title="Imported text";try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){if(cursor!=null&&cursor.moveToFirst()){int i=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)title=cursor.getString(i).replaceFirst("(?i)\\.txt$","");}}catch(Exception ignored){}final String fileTitle=title;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");String content=read(in,2_000_000).replace("\uFEFF","").trim();if(content.isEmpty())throw new IOException("File is empty");runOnUiThread(()->importDialog(fileTitle,content));}catch(Exception e){runOnUiThread(()->toast(e.getMessage()));}});}
     private void importDialog(String title,String content){LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(10));EditText name=field("Book title",title),source=field("Source language (name or BCP-47 tag)","Thai"),target=field("Translation language","English");add(form,name);gap(form,8);add(form,source);gap(form,8);add(form,target);alert().setTitle("Add to your library").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Import",(a,b)->{String n=name.getText().toString().trim(),s=source.getText().toString().trim(),t=target.getText().toString().trim();if(n.isEmpty()||s.isEmpty()||t.isEmpty()){toast("All fields are required");return;}ArrayList<String> p=new ArrayList<>();for(String chunk:content.split("\\r?\\n+")){String z=chunk.trim();if(!z.isEmpty())splitParagraph(p,z,locale(s));}if(p.isEmpty()){toast("No text found");return;}Book book=new Book(UUID.randomUUID().toString(),n,s,t,p);try{saveBook(book);books.add(book);showLibrary();}catch(Exception e){toast("Could not save book");}}).show();}
     private void splitParagraph(ArrayList<String> out,String value,Locale loc){
         if(value.length()<=1800){out.add(value);return;}

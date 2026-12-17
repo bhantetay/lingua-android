@@ -1,0 +1,93 @@
+package org.lingua.reader;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.*;
+import org.json.*;
+
+/** Only the private research inbox is touched. Never send tokens to redirects or user-provided hosts. */
+final class ResearchSheets {
+    static final String TAB="Research inbox";
+    private static final String RANGE="%27Research%20inbox%27%21A1%3AP5001";
+    private final String root,token;
+    static String id(String link){
+        Matcher match=Pattern.compile("https://docs[.]google[.]com/spreadsheets/d/([a-zA-Z0-9_-]{20,120})(?:[/?#].*)?").matcher(link.trim());
+        return match.matches()?match.group(1):"";
+    }
+    ResearchSheets(String link,String access)throws IOException{
+        String id=id(link);
+        if(id.isEmpty()||access==null||access.isEmpty())throw new IOException("Check the sheet link and sign in again.");
+        root="https://sheets.googleapis.com/v4/spreadsheets/"+id;
+        token=access;
+    }
+    private JSONObject request(String suffix,JSONObject payload)throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(root+suffix).openConnection();
+        try{
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(12000);c.setReadTimeout(20000);
+            c.setRequestProperty("Authorization","Bearer "+token);
+            if(payload!=null){
+                c.setDoOutput(true);c.setRequestMethod("POST");
+                c.setRequestProperty("Content-Type","application/json");
+                try(OutputStream out=c.getOutputStream()){out.write(payload.toString().getBytes(StandardCharsets.UTF_8));}
+            }
+            int status=c.getResponseCode();
+            if(status<200||status>=300)throw new IOException("Sheets returned "+status+". Check access and the sheet link.");
+            try(InputStream in=c.getInputStream();ByteArrayOutputStream data=new ByteArrayOutputStream()){
+                byte[] block=new byte[8192];int n;
+                while((n=in.read(block))!=-1){
+                    if(data.size()+n>ResearchFile.LIMIT)throw new IOException("Archive older inbox rows first.");
+                    data.write(block,0,n);
+                }
+                return new JSONObject(data.toString("UTF-8"));
+            }
+        }finally{c.disconnect();}
+    }
+    static String decode(JSONArray values)throws Exception{
+        if(values==null||values.length()==0)return "";
+        StringBuilder result=new StringBuilder();
+        for(int i=0;i<values.length();i++){
+            JSONArray row=values.getJSONArray(i);
+            if(row.length()==0)continue;
+            if(row.length()>16)throw new IOException("Check the inbox columns.");
+            String[] cells=new String[16];
+            for(int j=0;j<16;j++)cells[j]=row.optString(j,"").replaceAll("[\\t\\r\\n]+"," ");
+            String line=String.join("\t",cells);
+            if(i==0&&!line.equals(ResearchBatch.HEADER))throw new IOException("Unexpected inbox headings. Nothing written.");
+            if(result.length()>0)result.append('\n');
+            result.append(line);
+        }
+        return result.toString();
+    }
+    String read()throws Exception{
+        return decode(request("/values/"+RANGE+"?valueRenderOption=FORMULA",null).optJSONArray("values"));
+    }
+    int send(String table)throws Exception{
+        JSONArray sheets=request("?fields=sheets(properties(title))",null).getJSONArray("sheets");
+        boolean found=false;
+        for(int i=0;i<sheets.length();i++)found|=TAB.equals(sheets.getJSONObject(i).getJSONObject("properties").getString("title"));
+        if(!found){
+            JSONObject add=new JSONObject().put("addSheet",new JSONObject().put("properties",new JSONObject().put("title",TAB)));
+            request(":batchUpdate",new JSONObject().put("requests",new JSONArray().put(add)));
+        }
+        String existing=read();
+        Set<String> keys=new HashSet<>();
+        if(!existing.isEmpty())for(String row:ResearchBatch.lines(existing))keys.add(row.split("\t",2)[0]);
+        JSONArray rows=new JSONArray();int count=0;
+        Set<String> sent=new HashSet<>();
+        for(String line:ResearchBatch.lines(table)){
+            String[] fields=line.split("\t",-1);
+            if(keys.contains(fields[0]))continue;
+            rows.put(new JSONArray(Arrays.asList(fields)));
+            if(!line.equals(ResearchBatch.HEADER)){count++;sent.add(line);}
+        }
+        if(count==0)return 0;
+        if(existing.split("\n").length+rows.length()>5001)throw new IOException("Archive older inbox rows before sending.");
+        request("/values/"+RANGE+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",new JSONObject().put("values",rows));
+        sent.removeAll(Arrays.asList(ResearchBatch.lines(read())));
+        if(!sent.isEmpty())throw new IOException("Check the inbox. Some rows could not be verified.");
+        return count;
+    }
+}
