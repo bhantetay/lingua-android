@@ -61,6 +61,15 @@ public class ResearchBatchTest {
         ResearchBatch.Result result=ResearchBatch.review("```tsv\n"+lines[0]+"\n"+lines[2]+"\n"+ready+"\n```",entries);
         assert result.skipped==1&&result.changes.size()==1;
         JSONObject proposed=result.changes.get(0).after;
+        List<ResearchFile.Proposal> review=Arrays.asList(result.changes.get(0),
+            new ResearchFile.Proposal(14,word,proposed),new ResearchFile.Proposal(42,word,proposed));
+        Set<Integer> selected=new HashSet<>(Collections.singleton(14));
+        ReviewFields.toggleAll(review,selected);
+        assert selected.equals(new HashSet<>(Arrays.asList(0,14,42)));
+        ReviewFields.toggleAll(review,selected);
+        assert selected.isEmpty();
+        ReviewFields.toggleAll(review,selected);
+        assert selected.size()==3;
         assert proposed.getString("notes").equals("PRIVATE")&&!word.has("classification");
         assert ResearchFile.detail(proposed,"read").getString("family").equals(cells[13]);
         assert ResearchFile.detail(proposed,"read").getString("exampleReading").equals("àan");

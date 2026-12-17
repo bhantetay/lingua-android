@@ -19,6 +19,11 @@ final class ReviewFields {
         {"Sources","references","originSource"}
     };
 
+    static void toggleAll(java.util.List<ResearchFile.Proposal> changes,java.util.Set<Integer> selected){
+        if(selected.size()==changes.size())selected.clear();
+        else for(ResearchFile.Proposal change:changes)selected.add(change.index);
+    }
+
     // Only compact standalone web addresses. Keep free-form citations intact.
     static String sourceHost(String value){
         try{

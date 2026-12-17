@@ -458,16 +458,17 @@ public class MainActivity extends Activity {
         LinearLayout title=horizontal();
         weight(title,heading("Dictionary"));
         if(dictionaryTab==1)title.addView(link("Export",this::exportMenu));
+        if(dictionaryTab==3)title.addView(link("Prompt settings",this::researchStandardSettings));
         title.addView(iconButton("more","Dictionary tools",this::personalTools));
         add(top,title);
         LinearLayout tabs=horizontal();
-        String[] names={"Look up","Saved","Review"};
-        for(int i=0;i<names.length;i++){
+        String[] names={"Look up","Saved","Review","Research"};
+        for(int i:new int[]{0,1,3,2}){
             final int index=i;
             TextView tab=link(names[i],()->{
                 if(dictionaryTab!=index){dictionaryTab=index;showWords();}
             });
-            tab.setTextSize(Design.BODY);
+            tab.setTextSize(Design.LABEL);
             tab.setPadding(0,0,0,0);
             styleTab(tab,i==dictionaryTab);
             weight(tabs,tab);
@@ -477,6 +478,7 @@ public class MainActivity extends Activity {
         divider(body);
         if(dictionaryTab==0)new LookupScreen().show();
         else if(dictionaryTab==1)showSaved();
+        else if(dictionaryTab==3)new BatchSheet().open();
         else showReviewHome();
     }
 
@@ -493,13 +495,13 @@ public class MainActivity extends Activity {
         final ArrayList<Integer> matches=matchingWords(),pool=new ArrayList<>();
         final Set<Integer> chosen=new LinkedHashSet<>();
         final Map<String,Integer> counts=new HashMap<>();
-        final LinearLayout form=studioForm(),list=vertical(),sizes=horizontal();
+        final LinearLayout form=vertical(),list=vertical(),sizes=horizontal();
         final TextView scope=link("",()->{}),order=link("",()->{}),summary=text("",Design.LABEL,muted,true);
         final CheckBox context=studyCheck("Include a short book excerpt",false);
         final String[] orders={"Oldest first","Newest first","Most tapped before saving","Alphabetical"};
         int limit=10,sorting=0,page=0;
         boolean marked=researchFilter.isEmpty();
-        Dialog dialog;
+        TextView prepare;
         void open(){
             JSONArray history=taps();
             for(int i=0;i<history.length();i++){
@@ -507,10 +509,27 @@ public class MainActivity extends Activity {
                 if(tap!=null)counts.put(tap.optString("id"),tap.optInt("count"));
             }
             if(marked&&matches.stream().noneMatch(i->needs(i)))marked=false;
+            LinearLayout tools=horizontal();
+            tools.setPadding(d(10),0,d(10),0);
+            tools.addView(link("Paste results",MainActivity.this::pasteResearch));
+            flexible(tools);
+            tools.addView(link("Files",MainActivity.this::researchTools));
+            tools.addView(link("Google Sheets",()->sheetConnection(null)));
+            add(body,tools);divider(body);
+            form.setPadding(d(20),d(8),d(20),d(16));
+            body.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));
             LinearLayout bar=horizontal();
-            weight(bar,scope);bar.addView(link("Filters",()->{dialog.dismiss();savedFilters();}));add(form,bar);
-            scope.setOnClickListener(v->{marked=!marked;reset();});
-            divider(form);gap(form,12);add(form,text("Batch size",Design.LABEL,muted,true));
+            weight(bar,text("New batch",Design.SECTION,ink,true));
+            bar.addView(link("Filters",MainActivity.this::savedFilters));add(form,bar);
+            String filters=activeFilters();
+            if(!filters.isEmpty()){add(form,text(filters,Design.LABEL,muted,false));gap(form,8);}
+            LinearLayout controls=horizontal();
+            scope.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);scope.setPadding(0,0,0,0);
+            order.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);order.setPadding(0,0,0,0);
+            weight(controls,scope);weight(controls,order);add(form,controls);
+            scope.setOnClickListener(v->sheetMenu("Choose words",new String[]{"Marked for research","All matching words"},i->{marked=i==0;reset();}));
+            order.setOnClickListener(v->sheetMenu("Choose order",orders,n->{sorting=n;reset();}));
+            divider(form);gap(form,14);add(form,text("Batch size",Design.LABEL,muted,true));
             for(int size:new int[]{10,20,50,0}){
                 TextView tab=link(size==0?"Custom":String.valueOf(size),()->{
                     if(size>0){limit=size;reset();return;}
@@ -527,20 +546,16 @@ public class MainActivity extends Activity {
                 tab.setPadding(0,0,0,0);weight(sizes,tab);
             }
             add(form,sizes);
-            order.setOnClickListener(v->sheetMenu("Choose order",orders,n->{sorting=n;reset();}));
-            LinearLayout row=horizontal();weight(row,summary);row.addView(order);add(form,row);
-            add(form,list);divider(form);add(form,context);
-            add(form,text("Only selected words, meanings, readings and grammar are included by default.",Design.LABEL,muted,false));
-            gap(form,8);divider(form);
-            add(form,link("Paste research results",()->{dialog.dismiss();pasteResearch();}));
-            add(form,link("Google Sheets",()->{dialog.dismiss();sheetConnection(null);}));
-            add(form,link("Update research prompt",()->{dialog.dismiss();researchStandardSettings();}));
-            add(form,link("Files, saved prompts and undo",()->{dialog.dismiss();researchTools();}));
-            reset();
-            dialog=formSheet("Research",form,"Prepare batch",d->{
-                if(chosen.isEmpty()){toast("Choose at least one word");return;}
-                d.dismiss();prepareBatch(new ArrayList<>(chosen),context.isChecked());
+            gap(form,6);add(form,context);gap(form,6);
+            add(form,list);
+            divider(body);
+            LinearLayout footer=horizontal();footer.setPadding(d(20),d(8),d(20),d(8));
+            weight(footer,summary);
+            prepare=action("Prepare batch",true,()->{
+                if(!chosen.isEmpty())prepareBatch(new ArrayList<>(chosen),context.isChecked());
             });
+            footer.addView(prepare);add(body,footer);
+            reset();
         }
         boolean needs(int i){return "Needs research".equals(vocab.optJSONObject(i).optString("researchStatus"));}
         void reset(){
@@ -559,7 +574,10 @@ public class MainActivity extends Activity {
             ((TextView)sizes.getChildAt(3)).setText(tab==3?String.valueOf(limit):"Custom");
             render();
         }
-        void count(){summary.setText(getString(R.string.research_count,chosen.size()));}
+        void count(){
+            summary.setText(getString(R.string.research_count,chosen.size()));
+            prepare.setEnabled(!chosen.isEmpty());prepare.setAlpha(chosen.isEmpty()?.42f:1f);
+        }
         void render(){
             list.removeAllViews();count();
             if(pool.isEmpty())add(list,text("No matches. Change the filters or tap the selection above.",Design.BODY,muted,false));
@@ -586,8 +604,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void externalResearch(){new BatchSheet().open();}
+    private void externalResearch(){dictionaryTab=3;showWords();}
     private void prepareBatch(ArrayList<Integer> indices,boolean context){
+        LinearLayout origin=body;
         if(!ensureResearchIds())return;
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
@@ -596,42 +615,60 @@ public class MainActivity extends Activity {
                 for(int index:indices)selected.add(entries.getJSONObject(index));
                 String table=ResearchBatch.table(selected,context);
                 runOnUiThread(()->{
-                    if(!researchCurrent(snapshot))return;
+                    if(!researchCurrent(snapshot)||dictionaryTab!=3||body!=origin)return;
                     LinearLayout form=studioForm();
-                    add(form,text(indices.size()+" words  ·  "+(context?"With excerpts":"No book text"),Design.SECTION,ink,true));
-                    gap(form,8);add(form,text("Paste the prompt into ChatGPT. Copy the returned table and choose Paste research results to review it.",Design.BODY,muted,false));
+                    add(form,text(indices.size()+(indices.size()==1?" word":" words"),Design.TITLE,ink,false));
+                    gap(form,5);add(form,text(context?"Includes short book excerpts":"No book excerpts included",Design.LABEL,muted,false));
                     gap(form,12);divider(form);
                     TextView focus=link("Comprehensive research  ▾",()->{});
-                    add(form,focus);
+                    focus.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);focus.setPadding(0,0,0,0);
+                    gap(form,16);add(form,text("Research focus",Design.LABEL,muted,true));add(form,focus);
                     String standard=researchStandard();
-                    EditText instruction=studioField(form,"Research focus",ResearchFile.GOALS[5],true);
+                    EditText instruction=field("What should the research cover?",ResearchFile.GOALS[5]);
+                    instruction.setSingleLine(false);
+                    instruction.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                    instruction.setMinLines(2);instruction.setMaxLines(4);
                     instruction.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
+                    add(form,instruction);gap(form,12);
                     focus.setOnClickListener(v->sheetMenu("Research focus",ResearchFile.TITLES,n->{
                         focus.setText(getString(R.string.research_sort,ResearchFile.TITLES[n]));
                         instruction.setText(ResearchFile.GOALS[n]);
                     }));
                     java.util.function.Supplier<String> rules=()->ResearchStandard.instructions(standard,instruction.getText().toString().trim())
                         +"\n\n"+ResearchStandard.contract();
-                    add(form,text("Includes the full research standard, three sourced examples where available, word families and origins.",Design.LABEL,muted,false));
-                    add(form,link("Read full instructions",()->previewStandard(rules.get(),false)));
+                    LinearLayout inspect=horizontal();
+                    weight(inspect,link("Full instructions",()->previewStandard(rules.get(),false)));
+                    add(form,inspect);
                     TextView preview=text("",Design.LABEL,muted,false);
                     StringBuilder details=new StringBuilder();
                     for(String row:table.split("\n")){
                         if(row.equals(ResearchBatch.HEADER))continue;
                         String[] values=row.split("\t");
-                        details.append(values[1]).append("  ·  ").append(values[4]).append("\n");
+                        details.append(values[1]);
+                        if(!values[8].equals("-"))details.append("  [").append(values[8]).append("]");
+                        details.append("  ·  ").append(values[4]).append("\n");
                         if(!values[14].equals("-"))details.append(values[14]).append("\n");
                     }
                     preview.setText(details);preview.setVisibility(View.GONE);
-                    add(form,link("Show or hide selected text",()->preview.setVisibility(preview.getVisibility()==View.GONE?View.VISIBLE:View.GONE)));
-                    add(form,preview);
+                    TextView words=link("Show words",()->{});
+                    weight(inspect,words);
+                    words.setOnClickListener(v->{
+                        boolean open=preview.getVisibility()!=View.VISIBLE;
+                        words.setText(open?"Hide words":"Show words");
+                        preview.setVisibility(open?View.VISIBLE:View.GONE);
+                    });
+                    add(form,preview);divider(form);gap(form,14);
                     java.util.function.Supplier<String> prompt=()->rules.get()+"\n\n"+table;
+                    add(form,text("ChatGPT",Design.SECTION,ink,true));gap(form,6);
+                    add(form,text("Copy the prompt into ChatGPT, then bring the table back to Paste results.",Design.BODY,muted,false));
                     add(form,link("Share prompt",()->{
                         Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,prompt.get());
                         startActivity(Intent.createChooser(share,"Share research prompt"));
                     }));
-                    add(form,link("Send to Google Sheets",()->sheetConnection(table)));
-                    add(form,link("Copy rows for Sheets",()->copyBatch(table)));
+                    divider(form);gap(form,14);add(form,text("Google Sheets",Design.SECTION,ink,true));
+                    LinearLayout sheets=horizontal();
+                    weight(sheets,link("Send to Sheets",()->sheetConnection(table)));
+                    weight(sheets,link("Copy rows",()->copyBatch(table)));add(form,sheets);
                     formSheet("Ready to research",form,"Copy prompt",d->{copyBatch(prompt.get());d.dismiss();});
                 });
             }catch(Exception ex){runOnUiThread(()->toast("Could not prepare this batch. Try fewer words."));}
@@ -880,6 +917,11 @@ public class MainActivity extends Activity {
         final TextView proposed=link("Proposed",()->render(true)),saved=link("Saved",()->render(false));
         final CheckBox include=studyCheck("Include word",false);
         final TextView apply;
+        final TextView listTab=link("List",()->mode(true)),detailTab=link("One by one",()->mode(false));
+        final TextView toggle=link("Select all",this::toggleAll),summary=text("",Design.LABEL,muted,true);
+        final ListView rows=new ListView(MainActivity.this);
+        final ReviewAdapter adapter=new ReviewAdapter();
+        boolean listing,showProposal=true;
         int index;
 
         ResearchReview(String snapshot,List<ResearchFile.Proposal> changes){
@@ -899,22 +941,94 @@ public class MainActivity extends Activity {
             header.addView(position);
             header.addView(iconButton("close","Close review",dialog::dismiss));
             add(shell,header);divider(shell);
+            LinearLayout modes=horizontal();modes.setPadding(d(10),0,d(10),0);
+            weight(modes,listTab);weight(modes,detailTab);modes.addView(toggle);add(shell,modes);
+            divider(shell);
             tabs.setPadding(d(10),0,d(10),0);
             weight(tabs,proposed);weight(tabs,saved);add(shell,tabs);
             shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            rows.setAdapter(adapter);rows.setDivider(new android.graphics.drawable.ColorDrawable(line));
+            rows.setDividerHeight(1);rows.setPadding(d(12),0,d(12),0);
+            shell.addView(rows,new LinearLayout.LayoutParams(-1,0,1));
             divider(shell);
             footer.setPadding(d(12),d(8),d(16),d(8));
-            weight(footer,include);footer.addView(apply);add(shell,footer);
+            summary.setPadding(d(8),0,0,0);weight(footer,summary);weight(footer,include);footer.addView(apply);add(shell,footer);
             include.setOnCheckedChangeListener((v,checked)->{
                 int id=changes.get(index).index;
                 if(checked)selected.add(id);else selected.remove(id);
                 updateAction();
             });
             dialog.setContentView(shell);
-            move(0);
+            mode(changes.size()>1);
             showSheet(dialog,Math.min(d(740),getResources().getDisplayMetrics().heightPixels*90/100));
         }
+        void mode(boolean list){
+            listing=list;
+            styleTab(listTab,list);styleTab(detailTab,!list);
+            rows.setVisibility(list?View.VISIBLE:View.GONE);scroll.setVisibility(list?View.GONE:View.VISIBLE);
+            summary.setVisibility(list?View.VISIBLE:View.GONE);include.setVisibility(list?View.GONE:View.VISIBLE);
+            position.setVisibility(list?View.GONE:View.VISIBLE);
+            if(list){
+                render(showProposal);
+                if(index<rows.getFirstVisiblePosition()||index>rows.getLastVisiblePosition())rows.setSelection(index);
+                updateAction();
+            }else move(index);
+        }
+        void toggleAll(){
+            ReviewFields.toggleAll(changes,selected);
+            include.setChecked(selected.contains(changes.get(index).index));
+            adapter.notifyDataSetChanged();updateAction();
+        }
+        final class ReviewAdapter extends BaseAdapter {
+            public int getCount(){return changes.size();}
+            public Object getItem(int i){return changes.get(i);}
+            public long getItemId(int i){return changes.get(i).index;}
+            public View getView(int i,View reuse,ViewGroup parent){
+                ReviewRow row=reuse instanceof ReviewRow?(ReviewRow)reuse:new ReviewRow();
+                row.bind(i);return row;
+            }
+        }
+        final class ReviewRow extends LinearLayout {
+            final CheckBox check=studyCheck("",false);
+            final TextView head=text("",Design.SECTION,ink,true),reading=text("",Design.LABEL,accent,false);
+            final TextView gloss=text("",Design.BODY,ink,false),note=text("",Design.LABEL,muted,false);
+            final LinearLayout details=horizontal();
+            ReviewRow(){
+                super(MainActivity.this);setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
+                addView(check,new LayoutParams(d(48),d(48)));
+                LinearLayout col=vertical();col.setPadding(0,d(12),d(8),d(12));
+                head.setIncludeFontPadding(true);reading.setIncludeFontPadding(true);
+                add(col,head);add(col,reading);gap(col,4);add(col,gloss);
+                note.setMaxLines(2);note.setEllipsize(TextUtils.TruncateAt.END);add(col,note);
+                weight(details,col);details.addView(new Glyph("next",muted),new LayoutParams(d(18),d(18)));
+                weight(this,details);
+            }
+            void bind(int i){
+                ResearchFile.Proposal change=changes.get(i);
+                JSONObject entry=showProposal?change.after:change.before;
+                String word=entry.optString("word"),sound=entry.optString("pronunciation");
+                if(sound.isEmpty())sound=entry.optString("thaiReading");
+                head.setText(word);reading.setText(sound.isEmpty()?"":"["+sound+"]");
+                reading.setVisibility(sound.isEmpty()?GONE:VISIBLE);
+                List<String> meanings=ResearchFile.senses(entry);
+                String first=meanings.isEmpty()?"":meanings.get(0);
+                String pos=entry.optString("classification");
+                String label=pos.isEmpty()?first:getString(R.string.review_gloss,first,pos);
+                gloss.setText(meanings.size()>1?getString(R.string.review_more,label,meanings.size()-1):label);
+                String definition=ResearchFile.detail(entry,first).optString("definition");
+                note.setText(definition);note.setVisibility(definition.isEmpty()?GONE:VISIBLE);
+                check.setContentDescription("Include "+word);
+                check.setOnCheckedChangeListener(null);check.setChecked(selected.contains(change.index));
+                check.setOnCheckedChangeListener((v,on)->{
+                    if(on)selected.add(change.index);else selected.remove(change.index);
+                    updateAction();
+                });
+                touch(details,Color.TRANSPARENT,Design.RADIUS,()->{index=i;mode(false);});
+            }
+        }
         void updateAction(){
+            toggle.setText(selected.size()==changes.size()?"Clear all":"Select all");
+            summary.setText(getString(R.string.review_count,selected.size(),changes.size()));
             apply.setText(selected.isEmpty()?"Apply":"Apply ("+selected.size()+")");
             apply.setEnabled(!selected.isEmpty());apply.setAlpha(selected.isEmpty()?.42f:1f);
         }
@@ -934,7 +1048,7 @@ public class MainActivity extends Activity {
             position.setText(getString(R.string.research_selection,i+1,changes.size()));
             position.setContentDescription("Go to word, "+(i+1)+" of "+changes.size());
             include.setChecked(selected.contains(changes.get(i).index));
-            updateAction();render(true);
+            updateAction();render(showProposal);
         }
         View arrow(boolean forward){
             int target=index+(forward?1:-1);
@@ -944,6 +1058,8 @@ public class MainActivity extends Activity {
         }
         void render(boolean preview){
             styleTab(proposed,preview);styleTab(saved,!preview);
+            showProposal=preview;
+            if(listing){adapter.notifyDataSetChanged();return;}
             form.removeAllViews();scroll.scrollTo(0,0);
             ResearchFile.Proposal change=changes.get(index);
             JSONObject entry=preview?change.after:change.before;
@@ -1329,7 +1445,7 @@ public class MainActivity extends Activity {
     }
 
     private void savedFilters(){
-        sheetMenu(dictionaryTab==2?"Practice filters":"Saved words",new String[]{alphabetical?"Sort by newest":"Sort alphabetically",
+        sheetMenu(dictionaryTab==2?"Practice filters":dictionaryTab==3?"Research filters":"Saved words",new String[]{alphabetical?"Sort by newest":"Sort alphabetically",
                 "Language · "+(savedLanguage.isEmpty()?"All":savedLanguage),
                 "Book · "+savedBookLabel(),"Part of speech · "+(savedPart.isEmpty()?"All":savedPart),
                 "Date added · "+dateLabel(),"Learning · "+wordFilter,
@@ -1776,7 +1892,7 @@ public class MainActivity extends Activity {
         gap(col,4);
         LinearLayout filters=horizontal();VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);TextView count=text("",Design.CAPTION,muted,false);visibleWordRows=list;visibleWordCount=count;for(String f:new String[]{"All","Due","Learning","Learned"}){TextView v=link(f,()->{});v.setTextSize(Design.LABEL);v.setPadding(0,0,0,0);styleTab(v,f.equals(wordFilter));v.setOnClickListener(w->{wordFilter=f;wordLimit=60;for(int n=0;n<filters.getChildCount();n++){TextView child=(TextView)filters.getChildAt(n);boolean active=child.getText().toString().equals(f);styleTab(child,active);}wordRows(list,count);});weight(filters,v);}add(col,filters);gap(col,4);
         LinearLayout actions=horizontal();weight(actions,count);
-        actions.addView(link("Research",this::externalResearch));add(col,actions);
+        actions.setMinimumHeight(d(40));add(col,actions);
         gap(col,4);col.requestFocus();search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int countChars){wordQuery=s.toString();wordLimit=60;if(wordSearchPending!=null)mainHandler.removeCallbacks(wordSearchPending);wordSearchPending=()->{if(screen==2&&visibleWordRows==list)wordRows(list,count);};mainHandler.postDelayed(wordSearchPending,120);}public void afterTextChanged(Editable e){}});wordRows(list,count);}
 
     private int section;
