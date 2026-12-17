@@ -29,6 +29,15 @@ public class ResearchFileTest {
         JSONArray rows=file.getJSONArray("rows");
         JSONObject first=rows.getJSONObject(0);
         assert first.getString("translation").equals("elect");
+        assert ResearchFile.review(json,entries).unchanged.equals(Collections.singletonList(0));
+        JSONObject fresh=new JSONObject(first.toString()).put("entry","NEW").put("revision","")
+            .put("source","Thai").put("target","English");
+        JSONArray additions=new JSONArray().put(fresh).put(new JSONObject(fresh.toString()).put("word","ใหม่").put("translation","new"));
+        ResearchBatch.Result reviewed=ResearchFile.review(new JSONObject().put("format","lingua-research-1").put("rows",additions).toString(),entries);
+        assert reviewed.issues.size()==1&&reviewed.changes.size()==1;
+        assert reviewed.changes.get(0).index>=entries.length();
+        assert reviewed.changes.get(0).after.getString("word").equals("ใหม่");
+        assert entries.length()==1;
         first.put("translation","vote for").put("definition","").put("notes","attack");
         rows.put(new JSONObject(first.toString()).put("sense","S3").put("translation","select").put("definition","Test sense"));
         JSONObject after=ResearchFile.parse(file.toString(),entries).get(0).after;

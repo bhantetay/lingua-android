@@ -204,7 +204,9 @@ public class MainActivity extends Activity {
     private void enter(View v,float offset,boolean horizontal,int duration){v.animate().cancel();if(!motion()){v.setAlpha(1f);v.setTranslationX(0f);v.setTranslationY(0f);return;}v.setAlpha(.84f);if(horizontal)v.setTranslationX(d(offset));else v.setTranslationY(d(offset));v.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(duration).setInterpolator(new android.view.animation.PathInterpolator(.2f,0f,0f,1f)).start();}
     private GradientDrawable sheetShape(){GradientDrawable g=shape(paper,Design.SHEET);float r=d(Design.SHEET);g.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});return g;}
     private void showSheet(Dialog dialog,int height){Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.BOTTOM);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.30f);w.setWindowAnimations(motion()?R.style.LinguaSheetMotion:0);}dialog.show();if(w!=null){w.setLayout(-1,height);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}}
+    private boolean showingReport;
     private void base(int tab){
+        showingReport=false;
         readingBindings.clear();
         if(tab!=1||audioBook!=null&&audioBook!=current)closeAudio();if(tab!=1){stopAuto();manualQueue.clear();}audioBar=null;audioLabel=null;audioPlay=null;autoControl=null;autoStatus=null;
         int from=lastRenderedTab;String book=current==null?"":current.id;boolean pageTurn=from==1&&tab==1&&book.equals(lastRenderedBook)&&page!=lastRenderedPage;int direction=page>=lastRenderedPage?1:-1;boolean changedBook=from==1&&tab==1&&!book.equals(lastRenderedBook);lastRenderedTab=tab;lastRenderedBook=book;lastRenderedPage=page;
@@ -223,7 +225,7 @@ public class MainActivity extends Activity {
             touch(item,Color.TRANSPARENT,12,()->{if(n==activeTab){if(n==3&&section!=0)settingsPage(0);return;}auto=false;if(n==0)showLibrary();else if(n==1)showReadShelf();else if(n==2)showWords();else showSettings();});weight(bar,item);
         }divider(root);add(root,bar);
     }
-    @Override public void onBackPressed(){if(screen==2&&dictionaryTab==3&&batchScope>=0){batchScope=-1;showWords();return;}if(screen==3&&section!=0){settingsPage(0);return;}if(dictionaryFrame!=null){closeDictionary();return;}if(appearanceFrame!=null){if(appearancePage.isEmpty())closeAppearance();else changeAppearance(appearanceParent());return;}if(screen==2&&dictionaryTab==0&&!lookupQuery.isEmpty()){lookupQuery="";showWords();return;}if(screen==7){backFromStats();return;}if(screen==6){showWords();return;}if(screen==1){showReadShelf();return;}if(screen==4){cancelDraft();}else if(screen!=0){auto=false;showLibrary();}else super.onBackPressed();}
+    @Override public void onBackPressed(){if(showingReport){showWords();return;}if(screen==2&&dictionaryTab==3&&batchScope>=0){batchScope=-1;showWords();return;}if(screen==3&&section!=0){settingsPage(0);return;}if(dictionaryFrame!=null){closeDictionary();return;}if(appearanceFrame!=null){if(appearancePage.isEmpty())closeAppearance();else changeAppearance(appearanceParent());return;}if(screen==2&&dictionaryTab==0&&!lookupQuery.isEmpty()){lookupQuery="";showWords();return;}if(screen==7){backFromStats();return;}if(screen==6){showWords();return;}if(screen==1){showReadShelf();return;}if(screen==4){cancelDraft();}else if(screen!=0){auto=false;showLibrary();}else super.onBackPressed();}
     
     private LinearLayout scroll(){ScrollView s=new ScrollView(this);s.setFillViewport(false);s.setClipToPadding(false);s.setVerticalScrollBarEnabled(false);LinearLayout col=vertical();col.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));col.setFocusableInTouchMode(true);col.requestFocus();s.addView(col,new ScrollView.LayoutParams(-1,-2));body.addView(s,new LinearLayout.LayoutParams(-1,0,1));return col;}
     private void load(){books.add(new Book(SAMPLE,"A quiet morning","Thai","English",Arrays.asList(TH)));File dir=new File(getFilesDir(),"books");File[] files=dir.listFiles((f,n)->n.endsWith(".json"));if(files!=null){Arrays.sort(files);for(File f:files)try(FileInputStream in=new FileInputStream(f)){books.add(Book.read(new JSONObject(read(in,12_000_000))));}catch(Exception ignored){}}
@@ -275,7 +277,7 @@ public class MainActivity extends Activity {
         readerLayoutBusy=true;for(int i=start;i<end;i++)insertReaderRow(book,i,false,token);
         LinearLayout footer=vertical();readerFooter=footer;footer.setBackgroundColor(paper);footer.setPadding(d(Design.X4),d(Design.X1),d(Design.X4),0);
         readerProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);readerProgress.setMax(Math.max(1,book.paragraphs.size()));readerProgress.setProgressTintList(ColorStateList.valueOf(accent));readerProgress.setProgressBackgroundTintList(ColorStateList.valueOf(line));footer.addView(readerProgress,new LinearLayout.LayoutParams(-1,d(2)));
-        LinearLayout pages=horizontal();readerPrevious=link("‹  Previous",()->jumpParagraph(Math.max(0,page*PAGE-PAGE)));weight(pages,readerPrevious);readerPageLabel=text("",12,muted,false);readerPageLabel.setGravity(Gravity.CENTER);pages.addView(readerPageLabel,new LinearLayout.LayoutParams(d(78),-2));readerNext=link("Next  ›",()->jumpParagraph(Math.min(book.paragraphs.size()-1,(page+1)*PAGE)));weight(pages,readerNext);add(footer,pages);divider(root);add(root,footer);updateReaderProgress(initial);
+        LinearLayout pages=horizontal();readerPrevious=link("‹  Previous",()->jumpParagraph(Math.max(0,page*PAGE-PAGE)));weight(pages,readerPrevious);readerPageLabel=text("",12,muted,false);readerPageLabel.setGravity(Gravity.CENTER);pages.addView(readerPageLabel,new LinearLayout.LayoutParams(d(78),-2));readerNext=link("Next  ›",()->jumpParagraph(Math.min(book.paragraphs.size()-1,(page+1)*PAGE)));weight(pages,readerNext);if(!continuous)add(footer,pages);divider(root);add(root,footer);updateReaderProgress(initial);
         final ScrollView scroll=readerScroll;scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(scroll!=readerScroll||readerLayoutBusy||token!=generation)return;ReaderAnchor a=captureAnchor();if(a==null)return;updateReaderProgress(a.index);schedulePrefetch();if(continuousReading()&&selectedIndex<0){if(y>oy&&readerColumn.getHeight()-y-scroll.getHeight()<d(300))extendReader(false);else if(y<oy&&y<d(120))extendReader(true);}});
         restoreAnchor(new ReaderAnchor(initial,-1,0),true);root.setBackgroundColor(roleColor("Background"));body.setBackgroundColor(roleColor("Background"));chrome.setBackgroundColor(paper);mountAudio();if(audioPlaying)paintSpeech(true);schedulePrefetch();
     }
@@ -287,15 +289,89 @@ public class MainActivity extends Activity {
         TextView readingLine=text("",12,muted,false);readingLine.setPadding(0,d(2),0,d(2));add(passage,readingLine);
         TextView translation=text("",Design.TRANSLATION,muted,false);styleReading(translation,book.target,true);String existing=paragraphTranslation(book,idx);translation.setText(existing);translation.setVisibility(parallel&&!existing.isEmpty()?View.VISIBLE:View.GONE);translation.setPadding(0,d(4),0,0);add(passage,translation);ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);progress.setIndeterminateTintList(ColorStateList.valueOf(accent));progress.setVisibility(View.GONE);LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(d(18),d(18));pp.topMargin=d(4);passage.addView(progress,pp);
         LinearLayout actions=vertical();actions.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);LinearLayout audio=iconButton("audio","Listen to paragraph",()->speak(paragraph,book.source));add(actions,audio);
-        LinearLayout targetAudio=iconButton("play","Listen to translation",()->speak(paragraphTranslation(book,idx),book.target));add(actions,targetAudio);
-        TextView translate=readerIcon("translate","Translate paragraph",()->{if(alternativeText(book,idx))return;for(LiveRow row:liveRows)if(row.translation==translation)row.manuallyShown=true;translation.setVisibility(View.VISIBLE);styleReading(translation,book.target,true);requestParagraph(book,idx,translation,token,true);});add(actions,translate);
-        TextView phrase=readerIcon("more","Paragraph tools",()->paragraphTools(book,idx,translation,token));add(actions,phrase);content.addView(actions,new LinearLayout.LayoutParams(d(48),-2));add(panel,content);
-        View separator=new View(this);boolean followed=idx<book.paragraphs.size()-1;LiveRow live=new LiveRow(book,idx,original,translation,chapterLabel,actions,audio,translate,phrase,panel,separator,followed);live.attribution=googleCredit(readerMode().equals("dark"));add(passage,live.attribution);live.loading=progress;live.targetAudio=targetAudio;live.readingLine=readingLine;
+        LinearLayout targetAudio=iconButton("play","Listen to translation",()->speak(visibleTranslation(book,idx),book.target));add(actions,targetAudio);
+        LinearLayout translate=iconButton("languages","Translate with Gemini",()->{
+            for(LiveRow row:liveRows)if(row.translation==translation){toggleGemini(row);return;}
+        });
+        actions.addView(translate,0,new LinearLayout.LayoutParams(-1,-2));
+        TextView phrase=readerIcon("Paragraph tools",()->paragraphTools(book,idx,translation,token));add(actions,phrase);content.addView(actions,new LinearLayout.LayoutParams(d(48),-2));add(panel,content);
+        View separator=new View(this);boolean followed=idx<book.paragraphs.size()-1;LiveRow live=new LiveRow(book,idx,original,translation,chapterLabel,actions,audio,translate,phrase,panel,separator,followed);live.attribution=googleCredit(readerMode().equals("dark"));add(passage,live.attribution);live.inline=text("",Design.TRANSLATION,muted,false);live.inline.setPadding(0,d(8),0,d(4));
+        live.inline.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(passage,live.inline);
+        live.loading=progress;live.targetAudio=targetAudio;live.readingLine=readingLine;
         if(prepend){readerColumn.addView(panel,0,new LinearLayout.LayoutParams(-1,-2));if(followed)readerColumn.addView(separator,1,new LinearLayout.LayoutParams(-1,0));liveRows.add(0,live);}else{add(readerColumn,panel);if(followed)readerColumn.addView(separator,new LinearLayout.LayoutParams(-1,0));liveRows.add(live);}
         applyLiveRow(live);if(activeTranslation!=null&&activeTranslation.book==book&&activeTranslation.index==idx)showTranslationJob(activeTranslation,null,null);
     }
-    private TextView readerIcon(String kind,String label,Runnable click){TextView v=text(kind.equals("translate")?"文":"⋯",16,accent,false);v.setGravity(Gravity.CENTER);v.setMinimumHeight(d(Design.TOUCH));v.setContentDescription(label);touch(v,Color.TRANSPARENT,8,click);return v;}
-    private void paragraphTools(Book b,int i,TextView translation,int token){ArrayList<String> names=new ArrayList<>();ArrayList<Runnable> commands=new ArrayList<>();if(!prefs.getBoolean("reader:hideAudio",false)){names.add("Play from here");commands.add(()->startAudio(b,i));names.add("Listen to original");commands.add(()->speak(b.paragraphs.get(i),b.source));names.add("Listen to translation");commands.add(()->{String t=paragraphTranslation(b,i);if(t.isEmpty())toast("Translate the paragraph first");else speak(t,b.target);});}if(!prefs.getBoolean("reader:hideTranslate",false)){names.add("Compare AI models");commands.add(()->compareModels(b,i));names.add("Translate paragraph");commands.add(()->{if(alternativeText(b,i))return;for(LiveRow row:liveRows)if(row.translation==translation)row.manuallyShown=true;translation.setVisibility(View.VISIBLE);styleReading(translation,b.target,true);requestParagraph(b,i,translation,token,true);});}if(!prefs.getBoolean("reader:hidePhrase",false)){names.add("Look up a phrase");commands.add(()->phraseSheet(b,i));}if(!b.id.equals(SAMPLE)){names.add("Edit paragraph");commands.add(()->editParagraph(b,i));}if(isThai(b.source)){names.add("Correct word boundaries");commands.add(()->boundaryEditor(b,i));}if(names.isEmpty()){toast("No paragraph actions enabled");return;}sheetMenu("Paragraph",names.toArray(new String[0]),n->commands.get(n).run());}
+    private TextView readerIcon(String label,Runnable click){TextView v=text("⋯",16,accent,false);v.setGravity(Gravity.CENTER);v.setMinimumHeight(d(Design.TOUCH));v.setContentDescription(label);touch(v,Color.TRANSPARENT,8,click);return v;}
+    private String visibleTranslation(Book b,int index){
+        for(LiveRow row:liveRows)if(row.book==b&&row.index==index&&row.inlineOpen&&row.inlineReady)return row.inline.getText().toString();
+        return paragraphTranslation(b,index);
+    }
+    private void toggleGemini(LiveRow row){
+        ReaderAnchor anchor=captureAnchor();
+        if(row.inlineOpen||row.inlineBusy||row.inlineReady){
+            row.inlineOpen=!row.inlineOpen;applyLiveRow(row);restoreAnchor(anchor,false);return;
+        }
+        Book b=row.book;int i=row.index,token=generation;
+        Ai.Config profile=providerProfile("Gemini");
+        String source=b.source,target=b.target,paragraph=b.paragraphs.get(i);
+        String key="inline:"+cacheKey(profile,b,i,paragraph,false);
+        String existing=cache.getString(key,"");
+        if(existing.isEmpty()&&!profile.ready()){
+            profileEditor("Gemini",()->{if(token==generation&&liveRows.contains(row)&&providerProfile("Gemini").ready())toggleGemini(row);});return;
+        }
+        row.inlineOpen=true;row.inlineReady=!existing.isEmpty();row.inlineBusy=!row.inlineReady;
+        row.inline.setText(row.inlineReady?existing:"Translating with Gemini…");
+        applyLiveRow(row);restoreAnchor(anchor,false);
+        if(row.inlineReady)return;
+        paragraphIo.execute(()->{
+            if(token!=generation)return;
+            String translated=cache.getString(key,"");
+            try{
+                if(translated.isEmpty()){
+                    translated=Ai.translate(profile,source,target,paragraph,"",false).trim();
+                    if(!translated.isEmpty())cache.edit().putString(key,translated).apply();
+                }
+            }catch(Exception failure){translated="";}
+            String answer=translated;
+            runOnUiThread(()->{
+                if(isDestroyed()||isFinishing()||token!=generation||current!=b||!liveRows.contains(row))return;
+                row.inlineBusy=false;
+                if(!key.equals("inline:"+cacheKey(providerProfile("Gemini"),b,i,b.paragraphs.get(i),false))){
+                    row.inlineOpen=false;applyLiveRow(row);return;
+                }
+                ReaderAnchor pos=captureAnchor();
+                row.inlineReady=!answer.isEmpty();row.inline.setText(answer);
+                if(!row.inlineReady&&row.inlineOpen){
+                    row.inlineOpen=false;
+                    toast(Ai.freeOnly.getAsBoolean()?"Gemini is disabled by Free models only.":"Gemini couldn’t translate this paragraph. Tap to retry.");
+                }
+                applyLiveRow(row);restoreAnchor(pos,false);
+            });
+        });
+    }
+    private void paragraphTools(Book b,int i,TextView translation,int token){
+        ReaderMenu menu=new ReaderMenu("Paragraph "+(i+1));
+        if(!prefs.getBoolean("reader:hideTranslate",false)){
+            menu.item("languages","Translate paragraph",false,()->{
+                if(alternativeText(b,i))return;
+                for(LiveRow row:liveRows)if(row.translation==translation){row.manuallyShown=true;row.inlineOpen=false;applyLiveRow(row);}
+                translation.setVisibility(View.VISIBLE);styleReading(translation,b.target,true);requestParagraph(b,i,translation,token,true);
+            });
+            menu.item("sliders-horizontal","Compare translations",true,()->compareModels(b,i));
+        }
+        if(!prefs.getBoolean("reader:hidePhrase",false))menu.item("search","Look up a phrase",true,()->phraseSheet(b,i));
+        if(!prefs.getBoolean("reader:hideAudio",false)){
+            menu.group("Listen");
+            menu.item("play","Play from here",false,()->startAudio(b,i));
+            menu.item("audio","Original",false,()->speak(b.paragraphs.get(i),b.source));
+            String target=visibleTranslation(b,i);
+            if(!target.isEmpty())menu.item("audio","Translation",false,()->speak(target,b.target));
+        }
+        if(!b.id.equals(SAMPLE)||isThai(b.source))menu.group("Corrections");
+        if(!b.id.equals(SAMPLE))menu.item("pencil","Edit paragraph",true,()->editParagraph(b,i));
+        if(isThai(b.source))menu.item("pencil","Correct word boundaries",true,()->boundaryEditor(b,i));
+        if(menu.rows.getChildCount()==0)toast("No paragraph actions enabled");else menu.show();
+    }
     private boolean continuousReading(){return prefs.getBoolean("reader:continuous",true);}
     private ReaderAnchor pendingReflowAnchor;private int pendingParagraph=-1;private boolean readerLayoutBusy=false;private int anchorRevision=0;private ProgressBar readerProgress;private TextView readerPageLabel,readerPrevious,readerNext;
     private void jumpParagraph(int i){pendingParagraph=i;page=i/PAGE;openReader();}
@@ -303,7 +379,16 @@ public class MainActivity extends Activity {
     private static final class ReaderAnchor{final int index,offset,delta;ReaderAnchor(int i,int o,int d){index=i;offset=o;delta=d;}}
     private int withinColumn(View v){int y=0;while(v!=readerColumn&&v.getParent() instanceof View){y+=v.getTop();v=(View)v.getParent();}return y;}
     private ReaderAnchor captureAnchor(){if(readerScroll==null||liveRows.isEmpty())return null;int y=readerScroll.getScrollY();for(LiveRow r:liveRows){if(r.panel.getBottom()>y){TextView v=r.original;android.text.Layout l=v.getLayout();int top=withinColumn(v)+v.getTotalPaddingTop();if(l!=null&&v.getVisibility()==View.VISIBLE&&y>=top&&y<top+l.getHeight()){int ln=l.getLineForVertical(y-top);return new ReaderAnchor(r.index,sourceOffset(v,l.getLineStart(ln)),y-top-l.getLineTop(ln));}return new ReaderAnchor(r.index,-1,y-r.panel.getTop());}}return new ReaderAnchor(liveRows.get(liveRows.size()-1).index,-1,0);}
-    private void restoreAnchor(ReaderAnchor a,boolean persist){if(a==null||readerScroll==null){readerLayoutBusy=false;return;}final ScrollView target=readerScroll;final int revision=++anchorRevision;readerLayoutBusy=true;pendingReflowAnchor=a;target.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){public boolean onPreDraw(){if(target.getViewTreeObserver().isAlive())target.getViewTreeObserver().removeOnPreDrawListener(this);if(target!=readerScroll||revision!=anchorRevision)return true;int y=target.getScrollY();for(LiveRow r:liveRows)if(r.index==a.index){y=r.panel.getTop()+a.delta;android.text.Layout l=r.original.getLayout();if(a.offset>=0&&l!=null&&r.original.getVisibility()==View.VISIBLE){int ln=l.getLineForOffset(displayStart(r.original,a.offset));y=withinColumn(r.original)+r.original.getTotalPaddingTop()+l.getLineTop(ln)+a.delta;}break;}if(dictionaryFrame!=null&&selectedIndex>=0){for(LiveRow r:liveRows)if(r.index==selectedIndex&&r.original.getLayout()!=null){android.text.Layout l=r.original.getLayout();int ln=l.getLineForOffset(displayStart(r.original,selectedStart));int top=withinColumn(r.original)+r.original.getTotalPaddingTop()+l.getLineTop(ln);if(top<y||top+l.getLineBottom(ln)-l.getLineTop(ln)>y+target.getHeight())y=Math.max(0,top-d(12));break;}}target.scrollTo(0,Math.max(0,y));readerLayoutBusy=false;pendingReflowAnchor=null;if(persist)updateReaderProgress(a.index);return true;}});target.invalidate();}
+    private void restoreAnchor(ReaderAnchor a,boolean persist){if(a==null||readerScroll==null){readerLayoutBusy=false;return;}final ScrollView target=readerScroll;final int revision=++anchorRevision;readerLayoutBusy=true;pendingReflowAnchor=a;target.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){public boolean onPreDraw(){if(target.getViewTreeObserver().isAlive())target.getViewTreeObserver().removeOnPreDrawListener(this);if(target!=readerScroll||revision!=anchorRevision)return true;int y=target.getScrollY();for(LiveRow r:liveRows)if(r.index==a.index){y=r.panel.getTop()+a.delta;android.text.Layout l=r.original.getLayout();if(a.offset>=0&&l!=null&&r.original.getVisibility()==View.VISIBLE){int ln=l.getLineForOffset(displayStart(r.original,a.offset));y=withinColumn(r.original)+r.original.getTotalPaddingTop()+l.getLineTop(ln)+a.delta;}break;}if(dictionaryFrame!=null&&selectedIndex>=0){for(LiveRow r:liveRows)if(r.index==selectedIndex&&r.original.getLayout()!=null){android.text.Layout l=r.original.getLayout();int ln=l.getLineForOffset(displayStart(r.original,selectedStart));int top=withinColumn(r.original)+r.original.getTotalPaddingTop()+l.getLineTop(ln);if(top<y||top+l.getLineBottom(ln)-l.getLineTop(ln)>y+target.getHeight())y=Math.max(0,top-d(12));break;}}target.scrollTo(0,Math.max(0,y));readerLayoutBusy=false;pendingReflowAnchor=null;if(persist)updateReaderProgress(a.index);
+            if(continuousReading()&&selectedIndex<0&&ReaderWindow.needsMore(target.getHeight(),
+                    readerColumn.getHeight()-target.getScrollY(),liveRows.size(),PAGE)){
+                target.post(()->{
+                    if(target!=readerScroll||revision!=anchorRevision||liveRows.isEmpty())return;
+                    if(liveRows.get(liveRows.size()-1).index<current.paragraphs.size()-1)extendReader(false);
+                    else if(!target.canScrollVertically(-1)&&!target.canScrollVertically(1))extendReader(true);
+                });
+            }
+            return true;}});target.invalidate();}
     private void extendReader(boolean before){if(readerLayoutBusy||liveRows.isEmpty()||readerColumn==null)return;int first=liveRows.get(0).index,last=liveRows.get(liveRows.size()-1).index;if(before&&first==0||!before&&last>=current.paragraphs.size()-1)return;ReaderAnchor a=captureAnchor();readerLayoutBusy=true;if(before){for(int n=first-1;n>=ReaderWindow.precedingStart(first,PAGE);n--)insertReaderRow(current,n,true,generation);}else{for(int n=last+1;n<=ReaderWindow.followingEnd(last,current.paragraphs.size(),PAGE);n++)insertReaderRow(current,n,false,generation);}while(liveRows.size()>ReaderWindow.maxRows(PAGE)){LiveRow r=liveRows.remove(before?liveRows.size()-1:0);readerColumn.removeView(r.panel);readerColumn.removeView(r.separator);}restoreAnchor(a,false);}
     private Locale locale(String lang){return TranslationPolicy.locale(lang);}
     private int selectedIndex=-1,selectedStart=-1,selectedEnd=-1;
@@ -507,7 +592,7 @@ public class MainActivity extends Activity {
             history.put(event.put("count",count));
             while(history.length()>100)history.remove(0);
             prefs.edit().putString("batchHistory",history.toString()).apply();
-            if(screen==2&&dictionaryTab==3){batchScope=-1;showWords();}
+            if(table!=null&&screen==2&&dictionaryTab==3){batchScope=-1;showWords();}
         }catch(JSONException e){toast("Could not record batch");}
     }
     private void researchHistory(Set<String> pending){
@@ -795,10 +880,7 @@ public class MainActivity extends Activity {
                 ResearchBatch.Result result=ResearchBatch.review(raw,new JSONArray(snapshot));
                 runOnUiThread(()->{
                     if(body!=origin||!researchCurrent(snapshot))return;
-                    if(result.skipped>0)toast(result.skipped+" pending, unmatched or outdated rows skipped");
-                    if(!result.changes.isEmpty())new ResearchReview(snapshot,result.changes,result.issues).show();
-                    else if(!result.issues.isEmpty())researchIssues(result.issues,0);
-                    else if(result.skipped==0)toast("No changes found");
+                    reviewResearch(snapshot,result);
                 });
             }catch(Exception e){
                 runOnUiThread(()->{
@@ -809,13 +891,7 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private void researchIssues(List<ResearchBatch.Issue> issues,int start){
-        LinearLayout form=studioForm();
-        add(form,text("These words stay unchanged. You can apply the other results and return with corrected rows later.",Design.BODY,muted,false));
-        int end=Math.min(start+10,issues.size());
-        for(int i=start;i<end;i++){
-            ResearchBatch.Issue issue=issues.get(i);
-            gap(form,16);divider(form);gap(form,16);
+    private void issueDetails(LinearLayout form,ResearchBatch.Issue issue){
             add(form,text(issue.word+(issue.reading.isEmpty()?"":"  ["+issue.reading+"]"),Design.WORD,ink,true));
             gap(form,6);add(form,text(issue.reason,Design.BODY,muted,false));
             LinearLayout compare=horizontal();
@@ -825,6 +901,121 @@ public class MainActivity extends Activity {
             researchNote(before,"Saved",issue.saved);
             researchNote(after,"Proposed",issue.proposed);
             weight(compare,before);weight(compare,after);add(form,compare);
+    }
+    private void researchReport(ResearchBatch.Result result,List<Integer> created,List<Integer> revised,int skipped){
+        base(2);dictionaryTab=3;batchScope=-1;showingReport=true;
+        LinearLayout col=scroll();gap(col,16);
+        boolean saved=!created.isEmpty()||!revised.isEmpty();
+        int green=Color.parseColor(dark?"#49C984":"#087743");
+        if(saved){
+            LinearLayout center=horizontal();center.setGravity(Gravity.CENTER);
+            Glyph check=new Glyph("check",green);check.setPadding(d(5),d(5),d(5),d(5));
+            GradientDrawable ring=shape(Color.TRANSPARENT,0);ring.setShape(GradientDrawable.OVAL);ring.setStroke(d(2),green);
+            check.setBackground(ring);center.addView(check,d(32),d(32));add(col,center);gap(col,12);
+            enter(check,6,false,220);
+            check.post(()->check.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY));
+        }
+        TextView title=text(saved?"Research imported":"Research results",24,ink,true);
+        title.setGravity(Gravity.CENTER);add(col,title);gap(col,6);
+        String note=!saved?"No changes were made.":!result.issues.isEmpty()?"Some words need your attention.":
+            skipped>0||!result.pending.isEmpty()?"Selected changes saved.":"Your dictionary is up to date.";
+        TextView subtitle=text(note,13,muted,false);subtitle.setGravity(Gravity.CENTER);add(col,subtitle);gap(col,24);
+        LinearLayout counts=horizontal();counts.setGravity(Gravity.TOP);
+        int[] totals={created.size(),revised.size(),result.issues.size()};
+        String[] labels={"New entries","Updated","Issues"};
+        for(int n=0;n<3;n++){
+            LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);
+            cell.addView(text(""+totals[n],28,n==0&&totals[n]>0?green:ink,true));
+            TextView label=text(labels[n],13,muted,false);label.setGravity(Gravity.CENTER);cell.addView(label);weight(counts,cell);
+        }
+        add(col,counts);gap(col,22);divider(col);
+        reportSection(col,"New entries",created.size(),true,i->reportRow(created.get(i)));
+        reportSection(col,"Updated entries",revised.size(),created.isEmpty(),i->reportRow(revised.get(i)));
+        reportSection(col,"Needs attention",result.issues.size(),!saved,i->{
+            ResearchBatch.Issue issue=result.issues.get(i);LinearLayout row=vertical();
+            issueDetails(row,issue);
+            if(!issue.corrections.isEmpty())add(row,link("Correct meanings",()->correctResearch(result,issue)));
+            else add(row,link("Paste corrected results",this::pasteResearch));
+            divider(row);return row;
+        });
+        reportSection(col,"Pending meanings",result.pending.size(),!saved&&result.issues.isEmpty(),i->{
+            ResearchBatch.Pending p=result.pending.get(i);LinearLayout row=vertical();
+            add(row,text(vocab.optJSONObject(p.index).optString("word"),Design.WORD,ink,false));
+            add(row,text(p.meaning,14,muted,false));gap(row,12);divider(row);return row;
+        });
+        reportSection(col,"Unchanged",result.unchanged.size(),!saved&&result.issues.isEmpty()&&result.pending.isEmpty(),i->reportRow(result.unchanged.get(i)));
+        if(skipped>0)add(col,text("Not selected · "+skipped,13,muted,false));
+        divider(body);LinearLayout footer=horizontal();footer.setPadding(d(20),d(8),d(20),d(8));
+        if(saved)weight(footer,link("View in Saved",()->{
+            justImported=new ArrayList<>(created);justImported.addAll(revised);dictionaryTab=1;showWords();
+        }));
+        weight(footer,action("Done",true,this::showWords));add(body,footer);
+    }
+    private View reportRow(int index){return vocabularyRow(index,vocab.optJSONObject(index),Collections.singletonList(index));}
+    private void reportSection(LinearLayout col,String name,int count,boolean open,java.util.function.IntFunction<View> build){
+        if(count==0)return;
+        LinearLayout head=horizontal(),rows=vertical();head.setMinimumHeight(d(52));
+        head.addView(text(name,14,ink,true));space(head,8);weight(head,text(""+count,13,muted,false));
+        Glyph arrow=new Glyph("next",muted);head.addView(arrow,d(18),d(18));add(col,head);add(col,rows);
+        class Section implements Runnable {
+            int start;
+            public void run(){
+                rows.removeAllViews();int end=Math.min(count,start+10);
+                for(int i=start;i<end;i++)add(rows,build.apply(i));
+                if(count>10){
+                    LinearLayout nav=horizontal();
+                    if(start>0)weight(nav,link("Previous",()->{start-=10;run();focusHeader();}));
+                    if(end<count)weight(nav,link("Next",()->{start=end;run();focusHeader();}));
+                    add(rows,nav);
+                }
+            }
+            void focusHeader(){head.post(()->((ScrollView)col.getParent()).smoothScrollTo(0,head.getTop()));}
+            void expand(boolean show){
+                if(show&&rows.getChildCount()==0)run();
+                rows.setVisibility(show?View.VISIBLE:View.GONE);arrow.setRotation(show?-90:90);
+                head.setContentDescription(name+", "+count+(show?", collapse":", expand"));
+            }
+        }
+        Section section=new Section();section.expand(open);
+        touch(head,Color.TRANSPARENT,0,()->section.expand(rows.getVisibility()!=View.VISIBLE));divider(col);
+    }
+    private void correctResearch(ResearchBatch.Result prior,ResearchBatch.Issue issue){
+        String snapshot=prefs.getString("vocab","[]");LinearLayout origin=body,form=studioForm();
+        researchNote(form,"Saved",issue.saved);
+        Map<Integer,EditText> inputs=new TreeMap<>();
+        issue.corrections.forEach((slot,row)->inputs.put(slot,studioField(form,"Meaning "+slot,row.optString("translation"),false)));
+        formSheet(issue.word,form,"Review",dialog->{
+            Map<Integer,String> edits=new TreeMap<>();
+            inputs.forEach((k,v)->edits.put(k,PersonalLexicon.spelling(v.getText().toString())));
+            if(edits.containsValue("")){toast("Enter each meaning");return;}
+            io.execute(()->{
+                try{
+                    Map<Integer,JSONObject> rows=new TreeMap<>();
+                    for(int k:edits.keySet()){
+                        JSONObject row=new JSONObject(issue.corrections.get(k).toString()).put("translation",edits.get(k));
+                        ResearchFile.validateRow(row);rows.put(k,row);
+                    }
+                    ResearchBatch.Result retry=new ResearchBatch.Result();
+                    retry.compare(issue.index,new JSONArray(snapshot).getJSONObject(issue.index),rows);
+                    if(!retry.issues.isEmpty())throw new IOException();
+                    for(ResearchBatch.Issue other:prior.issues)if(other!=issue)retry.issues.add(other);
+                    retry.pending.addAll(prior.pending);
+                    runOnUiThread(()->{
+                        if(!dialog.isShowing()||body!=origin||!researchCurrent(snapshot))return;
+                        dialog.dismiss();reviewResearch(snapshot,retry);
+                    });
+                }catch(Exception ex){runOnUiThread(()->{if(dialog.isShowing())toast("Check that each meaning is distinct.");});}
+            });
+        });
+    }
+    private void researchIssues(List<ResearchBatch.Issue> issues,int start){
+        LinearLayout form=studioForm();
+        add(form,text("These words stay unchanged. You can apply the other results and return with corrected rows later.",Design.BODY,muted,false));
+        int end=Math.min(start+10,issues.size());
+        for(int i=start;i<end;i++){
+            ResearchBatch.Issue issue=issues.get(i);
+            gap(form,16);divider(form);gap(form,16);
+            issueDetails(form,issue);
         }
         Dialog[] page=new Dialog[1];
         if(start>0)add(form,link("Previous",()->{page[0].dismiss();researchIssues(issues,start-10);}));
@@ -1020,11 +1211,10 @@ public class MainActivity extends Activity {
                         runOnUiThread(()->{if(researchCurrent(snapshot))pasteResearch(raw);});
                         return;
                     }
-                    List<ResearchFile.Proposal> changes=ResearchFile.parse(raw,entries);
+                    ResearchBatch.Result result=ResearchFile.review(raw,entries);
                     runOnUiThread(()->{
                         if(!researchCurrent(snapshot)){toast("Dictionary changed. Open the file again.");return;}
-                        if(changes.isEmpty()){toast("No changes found");return;}
-                        reviewResearch(snapshot,changes);
+                        reviewResearch(snapshot,result);
                     });
                 }
             }catch(Exception ex){
@@ -1033,8 +1223,9 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private void reviewResearch(String snapshot,List<ResearchFile.Proposal> changes){
-        new ResearchReview(snapshot,changes,Collections.emptyList()).show();
+    private void reviewResearch(String snapshot,ResearchBatch.Result result){
+        if(result.changes.isEmpty())researchReport(result,Collections.emptyList(),Collections.emptyList(),0);
+        else new ResearchReview(snapshot,result).show();
     }
 
     private final class ResearchReview {
@@ -1055,13 +1246,13 @@ public class MainActivity extends Activity {
         int index;
 
         final List<ResearchBatch.Issue> issues;
-        ResearchReview(String snapshot,List<ResearchFile.Proposal> changes,List<ResearchBatch.Issue> issues){
-            this.issues=issues;
-            this.changes=changes;
+        ResearchReview(String snapshot,ResearchBatch.Result result){
+            this.issues=result.issues;
+            this.changes=result.changes;
             apply=action("Apply",true,()->{
                 if(selected.isEmpty())return;
                 dialog.dismiss();
-                applyResearch(snapshot,changes,new HashSet<>(selected));
+                applyResearch(snapshot,result,new HashSet<>(selected));
             });
         }
         void show(){
@@ -1148,7 +1339,7 @@ public class MainActivity extends Activity {
                 JSONObject entry=showProposal?change.after:change.before;
                 String word=entry.optString("word"),sound=entry.optString("pronunciation");
                 if(sound.isEmpty())sound=entry.optString("thaiReading");
-                head.setText(word);reading.setText(sound.isEmpty()?"":"["+sound+"]");
+                head.setText(change.index>=vocab.length()?word+" · New":word);reading.setText(sound.isEmpty()?"":"["+sound+"]");
                 reading.setVisibility(sound.isEmpty()?GONE:VISIBLE);
                 List<String> meanings=ResearchFile.senses(entry);
                 String first=meanings.isEmpty()?"":meanings.get(0);
@@ -1206,6 +1397,7 @@ public class MainActivity extends Activity {
             LinearLayout nav=horizontal(),title=vertical();
             title.setGravity(Gravity.CENTER_HORIZONTAL);
             String word=entry.optString("word"),reading=entry.optString("pronunciation");
+            if(change.index>=vocab.length())word=preview?word+" · New":"Not yet saved";
             if(reading.isEmpty())reading=entry.optString("thaiReading");
             TextView head=text(word,Design.TITLE,ink,false);head.setGravity(Gravity.CENTER);head.setIncludeFontPadding(true);
             title.addView(head);
@@ -1290,11 +1482,14 @@ public class MainActivity extends Activity {
             add(form,row);add(form,body);divider(form);
         }
     }
-    private void applyResearch(String snapshot,List<ResearchFile.Proposal> changes,Set<Integer> selected){
+    private void applyResearch(String snapshot,ResearchBatch.Result result,Set<Integer> selected){
+        LinearLayout origin=body;
         io.execute(()->{
             try{
                 JSONArray updated=new JSONArray(snapshot);
-                for(ResearchFile.Proposal change:changes)if(selected.contains(change.index)){
+                List<Integer> created=new ArrayList<>(),revised=new ArrayList<>();
+                int originalSize=updated.length();
+                for(ResearchFile.Proposal change:result.changes)if(selected.contains(change.index)){
                     JSONObject e=change.after,old=change.before;
                     String next=e.getString("meaning"),first=e.getString("preferredMeaning");
                     e.put("meaning",old.optString("meaning")).put("preferredMeaning",old.optString("preferredMeaning"));
@@ -1303,13 +1498,19 @@ public class MainActivity extends Activity {
                     e.put("meaning",next).put("preferredMeaning",first).put("researchStatus","Research received");
                     e.put("dictionarySource",WordSenses.mergeSources(e.optString("dictionarySource"),"External research"));
                     e.remove("meaningReviewStatus");e.remove("meaningReviewEvidence");e.remove("meaningReviewModel");
-                    updated.put(change.index,e);
+                    if(change.index>=originalSize){
+                        created.add(updated.length());
+                        updated.put(e.put("addedAt",System.currentTimeMillis()));
+                    }else{
+                        revised.add(change.index);updated.put(change.index,e);
+                    }
                 }
                 String encoded=updated.toString(),hash=researchHash(encoded);
                 runOnUiThread(()->{
-                    if(!researchCurrent(snapshot)){toast("Dictionary changed. Review again.");return;}
+                    if(body!=origin||!researchCurrent(snapshot)){toast("Dictionary changed. Review again.");return;}
                     prefs.edit().putString("vocab",encoded).putString("researchUndo",snapshot).putString("researchAfter",hash).apply();
-                    vocab=updated;recordBatch(null,"Entries imported",selected.size());if(dictionaryTab!=3)showWords();toast("Updated "+selected.size()+" entries");
+                    vocab=updated;recordBatch(null,"Entries imported",selected.size());
+                    researchReport(result,created,revised,result.changes.size()-selected.size());
                 });
             }catch(Exception ex){runOnUiThread(()->toast("Nothing imported"));}
         });
@@ -2020,10 +2221,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private List<Integer> justImported;
     private void showSaved(){
         RecyclerView rv=new RecyclerView(this);rv.setLayoutManager(new LinearLayoutManager(this));rv.setItemAnimator(null);rv.setClipToPadding(false);rv.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));body.addView(rv,new LinearLayout.LayoutParams(-1,0,1));LinearLayout col=vertical();col.setFocusableInTouchMode(true);
         gap(col,12);
         LinearLayout controls=horizontal();
+        if(justImported!=null){
+            List<Integer> entries=justImported;justImported=null;
+            weight(controls,text("Recently imported",Design.SECTION,ink,true));
+            controls.addView(link("All saved",this::showWords));add(col,controls);divider(col);
+            VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);list.replaceRows(entries);return;
+        }
         EditText search=shelfSearch("Search saved words",wordQuery);
         search.setContentDescription("Search vocabulary");
         weight(controls,search);
@@ -2157,7 +2365,8 @@ public class MainActivity extends Activity {
             if(key.equals(GEMINI_TAPS)||key.equals("ai:freeOnly"))showSettings();
         });add(col,row);divider(col);
     }
-    private View modeChoice(boolean verticalMode){
+    private View modeChoice(boolean verticalMode){return modeChoice(verticalMode,this::showSettings);}
+    private View modeChoice(boolean verticalMode,Runnable changed){
         boolean selected=verticalMode==continuousReading();LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);
         int color=selected?accent:muted;
         View illustration=new View(this){
@@ -2176,9 +2385,9 @@ public class MainActivity extends Activity {
             }
         };
         tile.addView(illustration,new LinearLayout.LayoutParams(-1,d(68)));
-        TextView label=text(ui(verticalMode?"Vertical":"Page by page"),14,color,selected);label.setGravity(Gravity.CENTER);add(tile,label);gap(tile,10);
+        TextView label=text(ui(verticalMode?"Scrolling":"Page by page"),14,color,selected);label.setGravity(Gravity.CENTER);add(tile,label);gap(tile,10);
         View rule=new View(this);rule.setBackgroundColor(selected?accent:line);tile.addView(rule,new LinearLayout.LayoutParams(-1,d(2)));
-        tile.setSelected(selected);touch(tile,Color.TRANSPARENT,6,()->{if(!selected){prefs.edit().putBoolean("reader:continuous",verticalMode).apply();showSettings();}});return tile;
+        tile.setSelected(selected);touch(tile,Color.TRANSPARENT,6,()->{if(!selected){prefs.edit().putBoolean("reader:continuous",verticalMode).apply();changed.run();}});return tile;
     }
     private int engineRevision;
     private void initSpeech(){
@@ -2604,10 +2813,12 @@ public class MainActivity extends Activity {
     private Dialog formSheet(String title,LinearLayout form,String action,java.util.function.Consumer<Dialog> save){Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(16),d(4),d(8),0);weight(header,text(title,Design.SECTION,ink,true));header.addView(iconButton("close","Cancel",dialog::dismiss));add(shell,header);divider(shell);ScrollView sc=studioScroll(form);shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));divider(shell);LinearLayout footer=horizontal();footer.setPadding(d(16),0,d(16),0);flexible(footer);footer.addView(link(action,()->save.accept(dialog)));add(shell,footer);shell.setFocusableInTouchMode(true);shell.requestFocus();dialog.setContentView(shell);showSheet(dialog,Math.min(d(680),getResources().getDisplayMetrics().heightPixels*85/100));if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);return dialog;}
     private final ArrayList<LiveRow> liveRows=new ArrayList<>();
     private static final class LiveRow {
-        final Book book;final int index;final TextView original,translation,chapter,translate,phrase;
+        final Book book;final int index;final TextView original,translation,chapter,phrase;
+        final LinearLayout translate;
+        TextView inline;boolean inlineOpen,inlineBusy,inlineReady;
         final LinearLayout actions,audio,panel;final View separator;final boolean followed;
         String spans="";boolean manuallyShown=false;ProgressBar loading;TextView readingLine;ImageView attribution;LinearLayout targetAudio;
-        LiveRow(Book b,int i,TextView o,TextView t,TextView c,LinearLayout a,LinearLayout au,TextView tr,TextView ph,LinearLayout p,View sep,boolean f){
+        LiveRow(Book b,int i,TextView o,TextView t,TextView c,LinearLayout a,LinearLayout au,LinearLayout tr,TextView ph,LinearLayout p,View sep,boolean f){
             book=b;index=i;original=o;translation=t;chapter=c;actions=a;audio=au;translate=tr;phrase=ph;panel=p;separator=sep;followed=f;
         }
     }
@@ -2620,7 +2831,7 @@ public class MainActivity extends Activity {
         String signature=roleColor("Text")+":"+roleColor("Highlighting")+":"+roleColor("Saved words")+":"+roleColor("Learned words")+":"+prefs.getFloat("reader:indent",0)+":"+wordSpacing(r.book)+":"+segmentationRevision+":"+prefs.getBoolean("thai:compounds",true);
         if(!signature.equals(r.spans)){r.spans=signature;setReaderText(r.original,r.book,r.index);}
         boolean only=prefs.getBoolean("reader:translationOnly",false),has=!paragraphTranslation(r.book,r.index).isEmpty();
-        r.original.setVisibility(only&&has?View.GONE:View.VISIBLE);
+        r.original.setVisibility(only&&has&&!r.inlineOpen?View.GONE:View.VISIBLE);
         r.translation.setVisibility(parallel||only&&has||r.manuallyShown?View.VISIBLE:View.GONE);
         r.attribution.setVisibility(has&&r.translation.getVisibility()==View.VISIBLE&&isGoogleResult(r.book,r.index,r.translation.getText())?View.VISIBLE:View.GONE);
         if(!has){r.translation.setTextSize(Design.LABEL);if(!r.manuallyShown)r.translation.setVisibility(View.GONE);else r.translation.setVisibility(View.VISIBLE);}
@@ -2628,11 +2839,23 @@ public class MainActivity extends Activity {
         r.original.setHighlightColor(roleColor("Highlighting"));boolean menus=!prefs.getBoolean("reader:hideMarginMenus",true);
         r.audio.setVisibility(prefs.getBoolean("settings:speakText",false)?View.VISIBLE:View.GONE);
         r.targetAudio.setVisibility(has&&prefs.getBoolean("settings:speakTarget",false)?View.VISIBLE:View.GONE);
-        r.translate.setVisibility(menus&&!prefs.getBoolean("reader:hideTranslate",false)?View.VISIBLE:View.GONE);
+        r.translate.setVisibility(prefs.getBoolean("reader:hideGemini",false)?View.GONE:View.VISIBLE);
+        r.inline.setVisibility(r.inlineOpen?View.VISIBLE:View.GONE);
+        if(r.inlineOpen){
+            r.translation.setVisibility(View.GONE);r.attribution.setVisibility(View.GONE);
+            r.targetAudio.setVisibility(r.inlineReady&&prefs.getBoolean("settings:speakTarget",false)?View.VISIBLE:View.GONE);
+            styleReading(r.inline,r.book.target,true);
+            if(!r.inlineReady)r.inline.setTextSize(13);
+        }
+        Glyph symbol=(Glyph)r.translate.getChildAt(0);
+        String kind=r.inlineOpen?"next":"languages";
+        if(!kind.equals(symbol.kind))symbol.setKind(kind);
+        symbol.setRotation(r.inlineOpen?-90:0);symbol.color=accent;symbol.invalidate();
+        r.translate.setContentDescription((r.inlineOpen?"Hide Gemini translation":"Translate with Gemini")+", paragraph "+(r.index+1));
         r.phrase.setVisibility(menus?View.VISIBLE:View.GONE);
-        r.actions.setVisibility(menus||r.audio.getVisibility()==View.VISIBLE||r.targetAudio.getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);
-        r.translate.setTextColor(accent);r.phrase.setTextColor(accent);
-        int iconSize=d(prefs.getFloat("reader:buttonSize",18));r.translate.setTextSize(prefs.getFloat("reader:buttonSize",18));r.phrase.setTextSize(prefs.getFloat("reader:buttonSize",18));View glyph=r.audio.getChildAt(0);if(glyph instanceof Glyph){((Glyph)glyph).color=accent;glyph.invalidate();ViewGroup.LayoutParams lp=glyph.getLayoutParams();if(lp.width!=iconSize){lp.width=iconSize;lp.height=iconSize;glyph.setLayoutParams(lp);}}
+        r.actions.setVisibility(menus||r.translate.getVisibility()==View.VISIBLE||r.audio.getVisibility()==View.VISIBLE||r.targetAudio.getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);
+        r.phrase.setTextColor(accent);
+        int iconSize=d(prefs.getFloat("reader:buttonSize",18));if(symbol.getLayoutParams().width!=iconSize)symbol.setLayoutParams(new LinearLayout.LayoutParams(iconSize,iconSize));r.phrase.setTextSize(prefs.getFloat("reader:buttonSize",18));View glyph=r.audio.getChildAt(0);if(glyph instanceof Glyph){((Glyph)glyph).color=accent;glyph.invalidate();ViewGroup.LayoutParams lp=glyph.getLayoutParams();if(lp.width!=iconSize){lp.width=iconSize;lp.height=iconSize;glyph.setLayoutParams(lp);}}
         boolean div=r.followed&&prefs.getBoolean("reader:dividers",false);int gap=r.followed?d(prefs.getFloat("reader:gap",12)):0;
         r.panel.setPadding(0,0,0,gap/2);if(r.followed){LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)r.separator.getLayoutParams();int h=div?1:0,m=gap-gap/2;if(lp.height!=h||lp.bottomMargin!=m){lp.height=h;lp.bottomMargin=m;r.separator.setLayoutParams(lp);}r.separator.setBackgroundColor(div?line:Color.TRANSPARENT);}
     }
@@ -3985,16 +4208,77 @@ public class MainActivity extends Activity {
                 try{filing.apply(j);saveReviews();showWords();}catch(JSONException e){toast("Could not save collections");}
             });}
             if(n==3)meaningReview(j.optString("source"),j.optString("target"),j.optString("word"),j.optString("context"),"",this::showWords,null);if(n==4)choosePreferred(j);if(n==5)showMeaningHistory(j);if(n==0)editEntry(null,-1,"","","","",j,this::showWords);if(n==1){prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply();showWords();}if(n==10)alert().setMessage("Delete this dictionary entry?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(x,y)->{vocab.remove(index);prefs.edit().putString("vocab",vocab.toString()).apply();showWords();}).show();});}
-    private void readerTools(Book b){ArrayList<String> names=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
-        names.add("Bookmark here");actions.add(()->{ReaderAnchor a=captureAnchor();int at=a==null?page*PAGE:a.index;prefs.edit().putInt("page:"+b.id,at/PAGE).putInt("paragraph:"+b.id,at).apply();toast("Bookmark saved");});
-        names.add(parallel?"Show original only":"Show parallel translation");actions.add(()->{parallel=!parallel;if(!parallel)stopAuto();prefs.edit().putBoolean("parallel",parallel).apply();redrawReader();});
-        names.add(auto?"Stop automatic translation":"Start automatic translation");actions.add(this::toggleAuto);
-        names.add("Current paragraph tools");actions.add(()->{ReaderAnchor a=captureAnchor();int i=a==null?page*PAGE:a.index;for(LiveRow r:liveRows)if(r.index==i){paragraphTools(b,i,r.translation,generation);return;}});
-        names.add("Contents");actions.add(this::chapterMenu);names.add("Audio playback");actions.add(()->{ReaderAnchor a=captureAnchor();audioMenu(b,a==null?page*PAGE:a.index);});
-        if(isThai(b.source)){names.add("Thai reading assistance");actions.add(this::thaiSettings);names.add("Correct Thai word boundaries");actions.add(()->{ReaderAnchor a=captureAnchor();boundaryEditor(b,a==null?page*PAGE:a.index);});}
-        names.add("Translation provider");actions.add(()->{stopAuto();selectProvider("paragraph","Paragraph translation",this::redrawReader);});names.add("Automatic translation settings");actions.add(this::prefetchSettings);names.add("Prepare offline");actions.add(()->offlineMenu(b));
-        names.add(continuousReading()?"Switch to page reading":"Switch to continuous reading");actions.add(()->{prefs.edit().putBoolean("reader:continuous",!continuousReading()).apply();redrawReader();});
-        names.add("Edit book details");actions.add(()->editBookDetails(b));if(!b.id.equals(SAMPLE)){names.add("Edit paragraph");actions.add(()->chooseEditParagraph(b));}names.add("Restart reading");actions.add(()->restartBook(b));sheetMenu("Reading tools",names.toArray(new String[0]),n->actions.get(n).run());}
+    private final class ReaderMenu {
+        final Dialog dialog=new Dialog(MainActivity.this);
+        final LinearLayout shell=vertical(),rows=vertical();
+        ReaderMenu(String title){
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);shell.setBackground(sheetShape());
+            LinearLayout head=horizontal();head.setPadding(d(20),d(6),d(8),0);
+            weight(head,sectionTitle(title));head.addView(iconButton("close","Close",dialog::dismiss));add(shell,head);
+            NestedScrollView scroll=new NestedScrollView(MainActivity.this);
+            rows.setPadding(d(20),0,d(20),d(16));scroll.addView(rows);
+            shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        }
+        void group(String title){
+            if(rows.getChildCount()>0){gap(rows,8);divider(rows);}
+            gap(rows,14);add(rows,text(title,13,muted,true));gap(rows,4);
+        }
+        void item(String icon,String label,boolean deeper,Runnable action){
+            LinearLayout row=horizontal();row.setMinimumHeight(d(48));row.addView(new Glyph(icon,accent),d(19),d(19));space(row,14);
+            TextView name=text(label,14,ink,false);name.setPadding(0,d(6),0,d(6));weight(row,name);
+            if(deeper)row.addView(new Glyph("next",muted),d(16),d(16));
+            touch(row,Color.TRANSPARENT,6,()->{dialog.dismiss();action.run();});add(rows,row);
+        }
+        void show(){
+            android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+            rows.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels,View.MeasureSpec.EXACTLY),View.MeasureSpec.UNSPECIFIED);
+            showDraggableMenu(dialog,shell,Math.min(rows.getMeasuredHeight()+d(64),dm.heightPixels*82/100));
+        }
+    }
+    private void readerTools(Book b){
+        ReaderMenu menu=new ReaderMenu("Reading tools");
+        LinearLayout modes=horizontal();
+        Runnable changed=()->{menu.dialog.dismiss();redrawReader();};
+        weight(modes,modeChoice(true,changed));weight(modes,modeChoice(false,changed));add(menu.rows,modes);
+        ReaderAnchor anchor=captureAnchor();int at=anchor==null?page*PAGE:anchor.index;
+        menu.group("In this book");
+        menu.item("words","Bookmark here",false,()->{
+            prefs.edit().putInt("page:"+b.id,at/PAGE).putInt("paragraph:"+b.id,at).apply();toast("Bookmark saved");
+        });
+        if(!b.chapterTitles.isEmpty())menu.item("book","Contents",true,this::chapterMenu);
+        menu.item("headphones","Listen",true,()->audioMenu(b,at));
+        menu.item("more","Current paragraph",true,()->{
+            for(LiveRow r:liveRows)if(r.index==at){paragraphTools(b,at,r.translation,generation);return;}
+        });
+        if(b.id.equals(SAMPLE))menu.item("skip-back","Restart reading",false,()->restartBook(b));
+        else menu.item("book","Book options",true,()->{
+            ReaderMenu options=new ReaderMenu("Book options");
+            options.item("pencil","Edit book details",true,()->editBookDetails(b));
+            options.item("pencil","Edit paragraph",true,()->chooseEditParagraph(b));
+            options.item("skip-back","Restart reading",false,()->restartBook(b));options.show();
+        });
+        menu.group("Reading aids");
+        menu.item("languages","Translation",true,()->translationTools(b));
+        if(isThai(b.source))menu.item("sliders-horizontal","Thai reading assistance",true,this::thaiSettings);
+        menu.show();
+    }
+    private void translationTools(Book b){
+        ReaderMenu menu=new ReaderMenu("Translation");
+        menu.group("By paragraph");
+        boolean hidden=prefs.getBoolean("reader:hideGemini",false);
+        menu.item("languages",hidden?"Show Gemini buttons":"Hide Gemini buttons",false,()->{
+            prefs.edit().putBoolean("reader:hideGemini",!hidden).apply();redrawReader();
+        });
+        menu.item("settings","Gemini settings",true,()->profileEditor("Gemini",this::redrawReader));
+        menu.item("sliders-horizontal","Paragraph tool provider",true,()->{stopAuto();selectProvider("paragraph","Paragraph translation",this::redrawReader);});
+        menu.group("Whole book");
+        menu.item("book",parallel?"Show original only":"Show parallel translation",false,()->{
+            parallel=!parallel;if(!parallel)stopAuto();prefs.edit().putBoolean("parallel",parallel).apply();redrawReader();
+        });
+        menu.item(auto?"pause":"play",auto?"Stop automatic translation":"Start automatic translation",false,this::toggleAuto);
+        menu.item("settings","Automatic translation settings",true,this::prefetchSettings);
+        menu.item("download","Prepare offline",true,()->offlineMenu(b));menu.show();
+    }
     private void chooseEditParagraph(Book b){if(b.id.equals(SAMPLE)){toast("The built-in sample cannot be edited");return;}int start=page*PAGE,end=Math.min(start+PAGE,b.paragraphs.size());String[] labels=new String[end-start];for(int n=start;n<end;n++){String q=b.paragraphs.get(n);labels[n-start]=(n+1)+" · "+q.substring(0,Math.min(80,q.length()));}alert().setTitle("Edit paragraph on this page").setItems(labels,(a,n)->editParagraph(b,start+n)).show();}
     private void editParagraph(Book b,int i){if(audioBook==b)closeAudio();stopAuto();LinearLayout form=studioForm();String original=b.paragraphs.get(i),translation=i<b.translations.size()?b.translations.get(i):"";EditText source=studioField(form,"Original",original,true),target=studioField(form,"Manual translation",translation,true);add(form,text("Changing the text invalidates nearby AI results. Existing vocabulary entries retain their original saved context.",Design.CAPTION,muted,false));formSheet("Edit paragraph",form,dlg->{String o=source.getText().toString().trim(),t=target.getText().toString().trim();if(o.isEmpty()||o.length()>6000||t.length()>12000){toast("Original must contain 1–6,000 characters; translation up to 12,000");return;}ArrayList<String> old=new ArrayList<>(b.translations);File oldFile=offlineFile(b,i);String oldKey=cacheKey(config("paragraph"),b,i,original,false);b.paragraphs.set(i,o);while(b.translations.size()<=i)b.translations.add("");b.translations.set(i,t);try{saveBook(b);if(!translation.equals(t)||!original.equals(o)){oldFile.delete();cache.edit().remove(oldKey).remove(cacheKey(config("paragraph"),b,i,o,false)).apply();}dlg.dismiss();redrawReader();}catch(Exception e){b.paragraphs.set(i,original);b.translations=old;toast("Could not save paragraph");}});}
     private void restartBook(Book b){alert().setTitle("Restart reading?").setMessage("Return to the first page. Saved words and translations will remain.").setNegativeButton("Cancel",null).setPositiveButton("Restart",(a,n)->{prefs.edit().putInt("page:"+b.id,0).putInt("paragraph:"+b.id,0).apply();if(screen==1)readBook(b);else showLibrary();}).show();}
@@ -4368,7 +4652,7 @@ public class MainActivity extends Activity {
             for(String sense:ResearchFile.senses(e)){count++;if(ResearchProgress.done(e,sense))complete++;}
         }
         String state=complete==0?researchState(entry,preferred(entry)):complete==count?"Researched":complete+" of "+count+" researched";
-        head.addView(text(state,Design.CAPTION,muted,false));
+        if(showingReport)head.addView(new Glyph("next",muted),d(16),d(16));else head.addView(text(state,Design.CAPTION,muted,false));
         space(head,6);
         String word=entry.optString("word"),source=entry.optString("source");
         head.addView(iconButton("audio","Listen to "+word,()->speak(word,source)));

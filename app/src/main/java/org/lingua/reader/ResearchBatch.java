@@ -74,15 +74,39 @@ final class ResearchBatch {
     }
     static final class Issue {
         final String word,reading,reason,saved,proposed;
+        int index=-1;
+        Map<Integer,JSONObject> corrections=Collections.emptyMap();
         Issue(JSONObject entry,String reason,Collection<String> meanings){
             word=entry.optString("word");
             reading=entry.optString("pronunciation");
-            this.reason=reason;
+            this.reason=reason.equals("Check duplicate meanings.")?
+                "Two meanings would have the same English headword. Check the saved and proposed meanings before choosing a correction.":reason;
             saved=String.join(" · ",ResearchFile.senses(entry));
             proposed=String.join(" · ",meanings);
         }
     }
+    static final class Pending {
+        final int index;
+        final String meaning;
+        Pending(int index,String meaning){this.index=index;this.meaning=meaning;}
+    }
     static final class Result {
+        final List<Integer> unchanged=new ArrayList<>();
+        final List<Pending> pending=new ArrayList<>();
+        void compare(int index,JSONObject entry,Map<Integer,JSONObject> rows)throws Exception{
+            try{
+                ResearchFile.Proposal change=ResearchFile.proposal(index,entry,rows);
+                if(change==null)unchanged.add(index);
+                else changes.add(change);
+            }catch(IOException error){
+                List<String> meanings=new ArrayList<>();
+                for(JSONObject row:rows.values())meanings.add(row.optString("translation"));
+                Issue issue=new Issue(entry,error.getMessage(),meanings);
+                issue.index=index;
+                if("Check duplicate meanings.".equals(error.getMessage()))issue.corrections=rows;
+                issues.add(issue);
+            }
+        }
         final List<ResearchFile.Proposal> changes=new ArrayList<>();
         final List<Issue> issues=new ArrayList<>();
         int skipped;
@@ -137,13 +161,24 @@ final class ResearchBatch {
         for(String line:lines){
             String[] v=line.split("\t",WIDTH+1);
             Match match=matching.get(v[0]);
-            if(match==null){result.skipped++;continue;}
-            if(validWidth(v.length)&&!"Ready".equalsIgnoreCase(v[15].trim())){result.skipped++;continue;}
+            if(match==null){
+                result.skipped++;
+                String word=v.length>1&&!v[1].trim().isEmpty()?v[1].trim():"Unknown word";
+                result.issues.add(new Issue(new JSONObject().put("word",word.substring(0,Math.min(word.length(),150))),
+                    "This result no longer matches a saved version. Check Saved and prepare a fresh batch for this word.",Collections.emptyList()));
+                continue;
+            }
+            if(validWidth(v.length)&&"Pending".equalsIgnoreCase(v[15].trim())){
+                List<String> meanings=ResearchFile.senses(entries.getJSONObject(match.index));
+                result.pending.add(new Pending(match.index,meanings.isEmpty()?"":meanings.get(match.slot-1)));
+                result.skipped++;continue;
+            }
             Group group=groups.computeIfAbsent(match.index,i->new Group());
             if(v.length>4&&v[4].length()<=180)group.meanings.add(v[4].trim());
             if(group.problem!=null)continue;
             try{
                 if(!validWidth(v.length))throw new IOException("Incomplete row. Copy all columns.");
+                if(!"Ready".equalsIgnoreCase(v[15].trim()))throw new IOException("Check whether the result is ready or still pending.");
                 if(match.slot>100)throw new IOException("Too many meanings for this word.");
                 if(group.rows.containsKey(match.slot))throw new IOException("Repeated row. Keep one result per key.");
                 group.rows.put(match.slot,decode(v,entries.getJSONObject(match.index),match));
@@ -153,13 +188,11 @@ final class ResearchBatch {
             int index=item.getKey();
             Group group=item.getValue();
             JSONObject entry=entries.getJSONObject(index);
-            if(group.problem==null){
-                try{
-                    ResearchFile.Proposal change=ResearchFile.proposal(index,entry,group.rows);
-                    if(change!=null)result.changes.add(change);
-                }catch(IOException problem){group.problem=problem.getMessage();}
+            if(group.problem==null)result.compare(index,entry,group.rows);
+            else{
+                Issue issue=new Issue(entry,group.problem,group.meanings);
+                issue.index=index;result.issues.add(issue);
             }
-            if(group.problem!=null)result.issues.add(new Issue(entry,group.problem,group.meanings));
         }
         return result;
     }

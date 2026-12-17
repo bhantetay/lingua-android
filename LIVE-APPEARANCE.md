@@ -22,3 +22,9 @@ Limitations: The source has not been built against the Android SDK. No independe
 indicator or side-rail placement is implemented. The dictionary/editor are unchanged from the
 previous refinement patch. Scroll position is not semantically anchored to a particular word
 during text reflow.
+
+## Reader controls
+
+Reading tools opens with Scrolling and Page by page. The choice shares the Reading setting. Only pages have Previous and Next. The progress line and audio controls remain available in both modes. Current paragraph contains phrase lookup, audio and corrections. Translation groups Gemini button visibility, provider selection, parallel display, automatic requests and offline preparation.
+
+The language icon beside each paragraph requests that paragraph alone from Gemini. The up arrow collapses the inline result. Reopening uses a separate local cache keyed by model, language pair, text and context. The book’s own translation and the configured paragraph tool are preserved. Hiding margin menus leaves Gemini available. Hide Gemini buttons independently in Reading tools → Translation.

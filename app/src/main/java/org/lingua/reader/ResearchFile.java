@@ -161,6 +161,14 @@ final class ResearchFile {
         Proposal(int index,JSONObject before,JSONObject after){this.index=index;this.before=before;this.after=after;}
     }
     static List<Proposal> parse(String text,JSONArray vocab)throws Exception{
+        ResearchBatch.Result result=review(text,vocab);
+        if(!result.issues.isEmpty())throw new IOException(result.issues.get(0).reason);
+        return result.changes;
+    }
+    static ResearchBatch.Result review(String text,JSONArray vocab)throws Exception{
+        ResearchBatch.Result result=new ResearchBatch.Result();
+        Set<String> blocked=new HashSet<>();
+        Set<String> identities=new HashSet<>();
         if(text.length()>LIMIT)throw new IOException("File too large.");
         if(text.startsWith("\ufeff"))text=text.substring(1);
         JSONArray rows;
@@ -184,6 +192,7 @@ final class ResearchFile {
         Map<String,Integer> ids=new HashMap<>();
         for(int i=0;i<vocab.length();i++){
             JSONObject e=vocab.optJSONObject(i);if(e==null)continue;
+            identities.add(identity(e.optString("source"),e.optString("target"),e.optString("word")));
             String id=e.optString("researchId");
             if(!id.isEmpty())ids.put(id,ids.containsKey(id)?-1:i);
         }
@@ -192,17 +201,40 @@ final class ResearchFile {
             JSONObject row=rows.getJSONObject(i);
             validateRow(row);
             String id=row.getString("entry"),number=row.getString("sense");
-            if(ids.getOrDefault(id,-1)<0||!number.matches("S([1-9][0-9]?|100)"))throw new IOException("Unknown entry or sense.");
+            if(id.equals("NEW")&&row.getString("revision").isEmpty()&&number.equals("S1")){
+                String word=PersonalLexicon.spelling(row.getString("word"));
+                String source=row.getString("source"),target=row.getString("target");
+                String identity=identity(source,target,word);
+                if(word.isEmpty()||word.length()>300||source.trim().isEmpty()||target.trim().isEmpty()
+                        ||row.getString("translation").trim().isEmpty()||!identities.add(identity)){
+                    result.issues.add(new ResearchBatch.Issue(row,"Check the headword, language pair and meaning. New words must be distinct.",Collections.emptyList()));
+                    continue;
+                }
+                JSONObject fresh=new JSONObject().put("word",word).put("source",source).put("target",target)
+                    .put("researchId",UUID.randomUUID().toString()).put("meaning","").put("context",row.getString("context"));
+                row.put("word",word).put("revision",revision(fresh));
+                result.compare(vocab.length()+i,fresh,Collections.singletonMap(1,row));
+                continue;
+            }
+            int index=ids.getOrDefault(id,-1);
+            if(index<0||!number.matches("S([1-9][0-9]?|100)")){
+                if(blocked.add(id))result.issues.add(new ResearchBatch.Issue(index<0?row:vocab.getJSONObject(index),
+                    "The saved entry or meaning could not be matched. Export this word again.",Collections.emptyList()));
+                continue;
+            }
             Map<Integer,JSONObject> group=grouped.computeIfAbsent(id,k->new TreeMap<>());
-            if(group.put(Integer.parseInt(number.substring(1)),row)!=null)throw new IOException("Repeated sense.");
+            if(group.put(Integer.parseInt(number.substring(1)),row)!=null&&blocked.add(id))
+                result.issues.add(new ResearchBatch.Issue(vocab.getJSONObject(index),"Repeated meaning. Keep one row per meaning.",Collections.emptyList()));
         }
-        List<Proposal> changes=new ArrayList<>();
-        for(String id:grouped.keySet()){
+        for(String id:grouped.keySet())if(!blocked.contains(id)){
             int index=ids.get(id);
-            Proposal change=proposal(index,vocab.getJSONObject(index),grouped.get(id));
-            if(change!=null)changes.add(change);
+            result.compare(index,vocab.getJSONObject(index),grouped.get(id));
         }
-        return changes;
+        return result;
+    }
+    private static String identity(String source,String target,String word){
+        String from=TranslationPolicy.locale(source).toLanguageTag(),to=TranslationPolicy.locale(target).toLanguageTag();
+        return PersonalLexicon.identity(from.equals("und")?source:from,to.equals("und")?target:to,word);
     }
     static void validateRow(JSONObject row)throws Exception{
         for(String key:COLUMNS){

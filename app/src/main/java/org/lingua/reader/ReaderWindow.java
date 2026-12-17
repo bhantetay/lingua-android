@@ -12,5 +12,8 @@ final class ReaderWindow {
     }
     static int precedingStart(int first,int pageSize){return Math.max(0,first-pageSize);}
     static int followingEnd(int last,int count,int pageSize){return Math.min(count-1,last+pageSize);}
+    static boolean needsMore(int viewport,int remaining,int mounted,int pageSize){
+        return viewport>0 && remaining<=viewport && mounted<maxRows(pageSize);
+    }
     static int maxRows(int pageSize){return MAX_PAGES*pageSize;}
 }

@@ -60,6 +60,7 @@ public class ResearchBatchTest {
         reject(ready.replace(cells[26],"-"),entries);
         reject(ready.replace(cells[31],"-"),entries);
         ResearchBatch.Result result=ResearchBatch.review("```tsv\n"+lines[0]+"\n"+lines[2]+"\n"+ready+"\n```",entries);
+        assert result.pending.size()==1&&result.pending.get(0).meaning.equals("study");
         assert result.skipped==1&&result.changes.size()==1;
         JSONObject next=new JSONObject(word.toString()).put("word","เขียน").put("meaning","write")
             .put("researchId",UUID.randomUUID().toString());
@@ -80,6 +81,12 @@ public class ResearchBatchTest {
             assert accepted.equals(Collections.singleton(1));
             assert word.getString("meaning").equals("read\nstudy")&&!next.has("classification");
         }
+        ResearchBatch.Issue conflict=ResearchBatch.review(reply,mixed).issues.get(0);
+        assert conflict.index==0&&conflict.corrections.size()==2;
+        conflict.corrections.get(2).put("translation","study");
+        ResearchBatch.Result retry=new ResearchBatch.Result();
+        retry.compare(0,word,conflict.corrections);
+        assert retry.changes.size()==1&&retry.issues.isEmpty();
         String corrected=second.replace("\tread\t","\tstudy\t");
         assert ResearchBatch.review(reply.replace(second,corrected),mixed).changes.size()==2;
         assert ResearchBatch.review(reply.replace(second,corrected.replace("\tàan\t","\tother\t")),mixed).issues.size()==1;
