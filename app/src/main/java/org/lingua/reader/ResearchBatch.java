@@ -60,6 +60,10 @@ final class ResearchBatch {
         return out.toString();
     }
     static boolean isTable(String input){
+        for(ResearchLevel level:ResearchLevel.values()){
+            String header=level.project(HEADER);
+            if(input.startsWith(header+"\n")||input.startsWith(header+"\r\n"))return true;
+        }
         return input.startsWith(LEGACY_HEADER) && (input.startsWith(PREVIOUS_HEADER+"\n") || input.startsWith(PREVIOUS_HEADER+"\r\n") || input.startsWith(HEADER+"\n") ||
             input.startsWith(HEADER+"\r\n") || input.startsWith(LEGACY_HEADER+"\n") ||
             input.startsWith(LEGACY_HEADER+"\r\n"));
@@ -137,7 +141,7 @@ final class ResearchBatch {
             int left=0;
             while(left<line.length()&&line.charAt(left)==' ')left++;
             if(left>0)line=line.substring(left);
-            if(line.length()<22||line.charAt(21)!='\t'||!line.substring(0,21).matches("L[a-f0-9]{20}"))continue;
+            if(line.length()<22||line.charAt(21)!='\t'||!line.substring(0,21).matches("[LQSD][a-f0-9]{20}"))continue;
             if(rows.size()>=5000)throw new IOException("Choose fewer rows.");
             rows.add(line);
         }
@@ -159,8 +163,8 @@ final class ResearchBatch {
         Result result=new Result();
         Map<Integer,Group> groups=new LinkedHashMap<>();
         for(String line:lines){
-            String[] v=line.split("\t",WIDTH+1);
-            Match match=matching.get(v[0]);
+            String[] v=ResearchLevel.expand(line.split("\t",WIDTH+1));
+            Match match=matching.get("L"+v[0].substring(1));
             if(match==null){
                 result.skipped++;
                 String word=v.length>1&&!v[1].trim().isEmpty()?v[1].trim():"Unknown word";
@@ -214,8 +218,13 @@ final class ResearchBatch {
                 String value=v[16+j].trim();
                 if(!"-".equals(value))row.put(EXTRA[j],value);
             }
-            for(String required:new String[]{"classification","definition","pronunciation","example","exampleReading","exampleTranslation","exampleSource"})
-                if(row.getString(required).isEmpty())throw new IOException("Ready rows need grammar, reading, definition and a sourced example.");
+            for(String required:new String[]{"classification","definition","pronunciation"})
+                if(row.getString(required).isEmpty())throw new IOException("Include part of speech, definition and reading.");
+            if(!v[0].startsWith("Q"))
+                for(String required:new String[]{"example","exampleReading","exampleTranslation","exampleSource"})
+                    if(row.getString(required).isEmpty())throw new IOException("Include a complete sourced example.");
+            if(v[0].startsWith("S")&&(row.getString("usage").isEmpty()||row.getString("distinction").isEmpty()))
+                throw new IOException("Include usage and synonym distinctions.");
             for(String suffix:new String[]{"2","3"}){
                 int present=0;
                 for(String prefix:new String[]{"example","reading","translation","source"})
@@ -231,6 +240,12 @@ final class ResearchBatch {
         }
         if(row.getString("translation").isEmpty())throw new IOException("A ready row needs a meaning.");
         ResearchFile.validateRow(row);
+        List<String> senses=ResearchFile.senses(entry);
+        if(!v[0].startsWith("L")&&!senses.isEmpty()){
+            String sense=senses.get(match.slot-1);
+            if(v[0].startsWith("D")||ResearchProgress.done(entry,sense))
+                ResearchLevel.protect(entry,sense,row);
+        }
         return row;
     }
 }

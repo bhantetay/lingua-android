@@ -908,22 +908,35 @@ public class MainActivity extends Activity {
                     add(form,text(indices.size()+(indices.size()==1?" word":" words"),Design.TITLE,ink,false));
                     gap(form,5);add(form,text(context?"Includes short book excerpts":"No book excerpts included",Design.LABEL,muted,false));
                     gap(form,12);divider(form);
-                    TextView focus=link("Comprehensive research  ▾",()->{});
-                    focus.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);focus.setPadding(0,0,0,0);
-                    gap(form,16);add(form,text("Research focus",Design.LABEL,muted,true));add(form,focus);
+                    ResearchLevel[] level={ResearchLevel.STANDARD};
+                    LinearLayout levels=horizontal();
+                    TextView summary=text(level[0].summary,Design.LABEL,muted,false);
+                    for(ResearchLevel choice:ResearchLevel.values()){
+                        TextView tab=link(choice.label,()->{
+                            level[0]=choice;
+                            summary.setText(choice.summary);
+                            for(int i=0;i<levels.getChildCount();i++)
+                                styleTab((TextView)levels.getChildAt(i),i==choice.ordinal());
+                        });
+                        tab.setPadding(0,0,0,0);
+                        styleTab(tab,choice==level[0]);
+                        weight(levels,tab);
+                    }
+                    gap(form,12);add(form,text("ChatGPT research",Design.SECTION,ink,true));
+                    add(form,levels);gap(form,8);add(form,summary);gap(form,12);
                     String standard=researchStandard();
-                    EditText instruction=field("What should the research cover?",ResearchFile.GOALS[5]);
+                    EditText instruction=field("Extra instructions (optional)","");
                     instruction.setSingleLine(false);
                     instruction.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
                     instruction.setMinLines(2);instruction.setMaxLines(4);
                     instruction.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
-                    add(form,instruction);gap(form,12);
-                    focus.setOnClickListener(v->sheetMenu("Research focus",ResearchFile.TITLES,n->{
-                        focus.setText(getString(R.string.research_sort,ResearchFile.TITLES[n]));
+                    add(form,instruction);
+                    add(form,link("Choose a focus",()->sheetMenu("Research focus",ResearchFile.TITLES,n->{
                         instruction.setText(ResearchFile.GOALS[n]);
-                    }));
-                    java.util.function.Supplier<String> rules=()->ResearchStandard.instructions(standard,instruction.getText().toString().trim())
-                        +"\n\n"+ResearchStandard.contract();
+                        if(n>=2)levels.getChildAt(ResearchLevel.DEEP.ordinal()).performClick();
+                        else if(level[0]==ResearchLevel.QUICK)levels.getChildAt(ResearchLevel.STANDARD.ordinal()).performClick();
+                    })));
+                    java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim());
                     LinearLayout inspect=horizontal();
                     weight(inspect,link("Full instructions",()->previewStandard(rules.get(),false)));
                     add(form,inspect);
@@ -946,14 +959,15 @@ public class MainActivity extends Activity {
                         preview.setVisibility(open?View.VISIBLE:View.GONE);
                     });
                     add(form,preview);divider(form);gap(form,14);
-                    java.util.function.Supplier<String> prompt=()->rules.get()+"\n\n"+table;
-                    add(form,text("ChatGPT",Design.SECTION,ink,true));gap(form,6);
+                    java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),table);
+
                     add(form,text("Copy the prompt into ChatGPT, then bring the table back to Paste research results.",Design.BODY,muted,false));
                     add(form,link("Share prompt",()->{
                         Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,prompt.get());
                         startActivity(Intent.createChooser(share,"Share research prompt"));recordBatch(table,"Share opened",0);
                     }));
                     divider(form);gap(form,14);add(form,text("Google Sheets",Design.SECTION,ink,true));
+                    add(form,text("Sheets always uses the full table.",Design.LABEL,muted,false));
                     LinearLayout sheets=horizontal();
                     weight(sheets,link("Send to Sheets",()->sheetConnection(table)));
                     weight(sheets,link("Copy rows",()->{copyBatch(table);recordBatch(table,"Rows copied",0);}));add(form,sheets);
