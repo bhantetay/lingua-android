@@ -9,3 +9,6 @@
 7. If controls look wrong, capture the specific screen and font/display scale. Do not treat a successful Gradle build as visual approval.
 
 Known limits: legacy confirmation dialogs remain, native system file and permission pickers remain, no new bundled fonts, no screenshot-based Android rendering in this environment. The update is a source implementation, not a verified finished commercial design.
+
+### Menu and motion checks
+Check short confirmations and long searchable sheets with large type. The search field stays above the scrolling results. Active filter values use a trailing check. In review navigation, Included describes batch membership and the check indicates the current word. Verify the short book zoom, lookup entrance, save confirmation and research copy feedback with animations enabled and disabled. Opening review leaves proposals unapplied.
