@@ -19,7 +19,7 @@ public class ResearchBatchTest {
         String blind=ResearchLevel.withoutTranslations(table);
         for(ResearchLevel level:ResearchLevel.values()){
             String prompt=level.prompt("rules",blind);
-            assert !prompt.contains("\tread\t")&&!prompt.contains("study")&&prompt.contains("อ่าน");
+            assert !prompt.contains("\tread\t")&&!prompt.contains("\tstudy\t")&&prompt.contains("อ่าน");
         }
         assert NoteSections.split("First sentence. Second sentence; example\nNext").size()==4;
         assert ResearchBatch.table(Collections.singletonList(word),true).contains("BOOK");
@@ -75,10 +75,15 @@ public class ResearchBatchTest {
         String compact=ResearchLevel.STANDARD.project(ready.replace("\t-\tàan","\tordinary usage\tàan"));
         assert ResearchBatch.isTable(ResearchLevel.STANDARD.project(lines[0])+"\n"+compact);
         reject(compact.replace(cells[12],"-"),entries);
+        reject(compact.replace("\tread\t","\tof\t").replace("of\thttps","our home\thttps"),entries);
+        reject(compact.replace("Ready","Remove"),entries);
+        String deleteSecond=compact.replace(cells[0].substring(1),lines[2].split("\t")[0].substring(1)).replace("Ready","Remove");
+        assert ResearchBatch.review(compact+"\n"+deleteSecond,entries).changes.get(0).after.getString("meaning").equals("read");
+        assert ResearchBatch.review(compact.replace("Ready","Replace"),entries).changes.size()==1;
         JSONObject base=ResearchBatch.review(compact,entries).changes.get(0).after;
         String[] expanded=cells.clone();
         expanded[0]=ResearchBatch.key(base,ResearchFile.revision(base),0);
-        expanded[4]="interpret";expanded[5]="Noun";expanded[6]="replacement";expanded[8]="new";
+        expanded[25]="read";expanded[29]="read";expanded[4]="read";expanded[5]="Noun";expanded[6]="replacement";expanded[8]="new";
         expanded[9]="replacement";expanded[35]="replacement";
         String deep=ResearchLevel.DEEP.project(String.join("\t",expanded));
         JSONObject filled=ResearchBatch.review(deep,new JSONArray().put(base)).changes.get(0).after;

@@ -159,3 +159,5 @@ Quick and Standard replies use 10 and 16 columns. Deep uses 36. Keep the supplie
 
 ChatGPT prompts omit saved equivalents and sense qualifiers by default. Enable Include saved translations per batch to provide those hints. Book excerpts remain independently optional. Local previews and Sheets keep their original values. Indistinguishable senses should return Pending. Usage, family and research notes are segmented for display without rewriting stored content.
 All three levels can supply a brief, evidence-backed sense qualifier. Lingua supplies the brackets. Nine-column Quick replies remain readable.
+
+ChatGPT owns the editorial decision. Ready supplies a verified translation, Replace corrects a sense and Remove retires an erroneous extra sense alongside a valid result for the same entry. Lingua checks exact English headword presence in Standard and Deep examples. A lexical match cannot verify semantic correspondence. Apply commits the reviewed batch with undo support.

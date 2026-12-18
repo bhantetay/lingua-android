@@ -252,10 +252,16 @@ final class ResearchFile {
             details.put(sense,new JSONObject(detail(old,sense).toString()));
             roles.put(sense,role(old,sense));
         }
+        Set<Integer> removed=new HashSet<>();
         for(Map.Entry<Integer,JSONObject> pair:group.entrySet()){
             JSONObject row=pair.getValue();int slot=pair.getKey()-1;
             if(slot>meanings.size()||!rev.equals(row.getString("revision")))throw new IOException("Entry changed. Export again.");
             for(String k:new String[]{"word","source","target"})if(!row.getString(k).equals(old.optString(k)))throw new IOException("Headword mismatch.");
+            if(row.optBoolean("removeSense")){
+                if(slot>=meanings.size())throw new IOException("Unknown sense.");
+                removed.add(slot);
+                continue;
+            }
             for(String k:WORD){
                 String value=row.getString(k).trim();
                 if(value.isEmpty())continue;
@@ -286,6 +292,13 @@ final class ResearchFile {
             if(!add){meanings.set(slot,translation);details.remove(prior);}else meanings.add(translation);
             details.put(translation,sense);
         }
+        Set<Integer> completed=new HashSet<>();
+        if(!removed.isEmpty()&&removed.size()==group.size())throw new IOException("Removal needs a verified remaining meaning.");
+        for(int i=0,n=0;i<meanings.size();i++)if(!removed.contains(i)){
+            n++;
+            if(group.containsKey(i+1))completed.add(n);
+        }
+        for(int i=meanings.size()-1;i>=0;i--)if(removed.contains(i))details.remove(meanings.remove(i));
         for(String meaning:meanings){
             String role=roles.get(meaning);
             JSONObject detail=details.getJSONObject(meaning);
@@ -294,7 +307,7 @@ final class ResearchFile {
         }
         next.put("senseDetails",details).put("meaning",String.join("\n",meanings)).put("preferredMeaning",meanings.get(0));
         if(revision(next).equals(rev))return null;
-        ResearchProgress.complete(old,next,group.keySet());
+        ResearchProgress.complete(old,next,completed);
         return new Proposal(index,old,next);
     }
     static String overlaps(JSONArray entries){

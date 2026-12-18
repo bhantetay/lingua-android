@@ -22,13 +22,19 @@ enum ResearchLevel {
         return result.toString();
     }
     String instructions(String standard,String extra){
+        return instructionsForLevel(standard,extra)+"\n"+"""
+            Final audit overrides earlier instructions. Saved translations are unverified hypotheses. Ignore them if wrong. For a proven correction use Status Replace and give the corrected bare Meaning and complete evidence for that sense. For an erroneous or duplicate sense with no valid replacement use Status Remove, preserve the key and language fields, and explain the evidence in Definition. You have final editorial authority. Return decisions, not suggestions. Never remove solely because of uncertainty. Use Remove only for a demonstrably wrong extra sense alongside a complete surviving result for the same word. Correct a sole wrong translation with Replace. Use Ready for independently verified results. Never invent evidence.
+            For EVERY example requested, check both sides. The authentic original must actually use the target word in this sense. Its natural English translation must explicitly use the exact Meaning as a whole word or phrase at the corresponding point, without the qualifier. For “of”, “our home” fails, and “office” fails. An unrelated “of” elsewhere also fails. Choose a different attested sentence if necessary. Never distort a translation or invent a quotation. Keep searching for a qualifying example. If evidence is exhausted, report the gap separately outside the table instead of fabricating a row.
+            """;
+    }
+    private String instructionsForLevel(String standard,String extra){
         if(this==DEEP)return ResearchStandard.instructions(standard,ResearchFile.GOALS[5]+" "+extra)
-            +"\nEnrich each existing sense. Preserve established meanings exactly. Research unverified suggestions normally. If an established meaning conflicts with evidence, return Pending instead of enriching a different sense. Seek evidence for missing fields. Leave unsupported fields blank using dashes.\n"+ResearchStandard.contract();
+            +"\nEnrich each existing sense. Verify all suggestions independently before enriching a sense. Seek evidence for missing fields. Leave unsupported fields blank using dashes.\n"+ResearchStandard.contract();
         String custom=standard.equals(ResearchStandard.withQualifiers(ResearchStandard.OFFLINE))?"":standard;
         return ResearchStandard.instructions(custom,extra)+"\n"+label+" research. "+summary+
-            " This scope overrides broader requests. Open independent sources in the original language and compare authentic uses across speakers and settings. Never rely on snippets or language-learning material. Never use dictionaries, Wikipedia, lookup sites or AI summaries. Never invent evidence. Give one precise conversational English equivalent per sense, no synonym lists. Include tone and vowel length in readings. Keep readings consistent across senses. Leave uncertain, duplicate or fragmented senses Pending. "+
+            " This scope overrides broader requests. Open independent sources in the original language and compare authentic uses across speakers and settings. Never rely on snippets or language-learning material. Never use dictionaries, Wikipedia, lookup sites or AI summaries. Never invent evidence. Give one precise conversational English equivalent per sense, no synonym lists. Include tone and vowel length in readings. Keep readings consistent across senses. "+
             (this==STANDARD?"Contrast near synonyms in context. Include one short authentic example with full transcription, translation and direct URL. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Consider the optional sense qualifier. Skip examples and usage notes.")+
-            "\nReturn only one tab-separated code block with this exact header and "+columns.length+" fields per row. Copy Key, Word, From and To exactly. One line per input key, no embedded newlines or tabs. Use - for missing values. Meaning is bare, part of speech spelled out, definition concise. Use a direct https URL for Source if requested. Status is Ready only if all requested fields except an optional qualifier are verified, otherwise Pending. Use the following output header, never the input header.\n"+project(ResearchBatch.HEADER);
+            "\nReturn only one tab-separated code block with this exact header and "+columns.length+" fields per row. Copy Key, Word, From and To exactly. One line per input key, no embedded newlines or tabs. Use - for missing values. Meaning is bare, part of speech spelled out, definition concise. Use a direct https URL for Source if requested. Status is Ready only if all requested fields except an optional qualifier are verified, otherwise continue researching. Use the following output header, never the input header.\n"+project(ResearchBatch.HEADER);
     }
     static String withoutTranslations(String table){
         StringJoiner clean=new StringJoiner("\n");
@@ -73,7 +79,7 @@ enum ResearchLevel {
     }
     static void protect(JSONObject old,String sense,JSONObject row)throws JSONException{
         JSONObject detail=ResearchFile.detail(old,sense);
-        if(!sense.isEmpty()&&(ResearchProgress.done(old,sense)||detail.length()>0)){
+        if(!sense.isEmpty()&&sense.equals(row.optString("translation"))){
             row.put("translation",sense);
             if(!ResearchFile.role(old,sense).isEmpty())row.put("classification","");
         }

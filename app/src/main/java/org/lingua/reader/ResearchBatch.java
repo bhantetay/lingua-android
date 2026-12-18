@@ -184,7 +184,8 @@ final class ResearchBatch {
             if(group.problem!=null)continue;
             try{
                 if(!validWidth(v.length))throw new IOException("Incomplete row. Copy all columns.");
-                if(!"Ready".equalsIgnoreCase(v[15].trim()))throw new IOException("Check whether the result is ready or still pending.");
+                if(!"Remove".equalsIgnoreCase(v[15].trim())&&!"Replace".equalsIgnoreCase(v[15].trim())&&!"Ready".equalsIgnoreCase(v[15].trim()))
+                    throw new IOException("Use Ready, Replace or Remove.");
                 if(match.slot>100)throw new IOException("Too many meanings for this word.");
                 if(group.rows.containsKey(match.slot))throw new IOException("Repeated row. Keep one result per key.");
                 group.rows.put(match.slot,decode(v,entries.getJSONObject(match.index),match));
@@ -210,6 +211,10 @@ final class ResearchBatch {
         int column=1;
         for(String k:new String[]{"word","source","target"})
             if(!safe(row.getString(k)).equals(v[column++]))throw new IOException("Word or language changed.");
+        if("Remove".equalsIgnoreCase(v[15].trim())){
+            if(v[6].trim().isEmpty()||v[6].trim().equals("-"))throw new IOException("Missing reason for removal.");
+            return row.put("removeSense",true);
+        }
         for(String k:FIELDS){
             String value=v[column++].trim();
             if(!"-".equals(value))row.put(v.length>=35&&k.equals("references")?"exampleSource":k,value);
@@ -243,10 +248,17 @@ final class ResearchBatch {
         if(row.getString("translation").isEmpty())throw new IOException("A ready row needs a meaning.");
         ResearchFile.validateRow(row);
         List<String> senses=ResearchFile.senses(entry);
-        if(!v[0].startsWith("L")&&!senses.isEmpty()){
+        if(!v[0].startsWith("L")&&!senses.isEmpty()&&!"Replace".equalsIgnoreCase(v[15].trim())){
             String sense=senses.get(match.slot-1);
-            if(v[0].startsWith("D")||ResearchProgress.done(entry,sense))
+            if(sense.equals(row.getString("translation"))&&(v[0].startsWith("D")||ResearchProgress.done(entry,sense)))
                 ResearchLevel.protect(entry,sense,row);
+        }
+        if(v[0].startsWith("S")||v[0].startsWith("D")){
+            for(String[] keys:ReviewFields.EXAMPLES){
+                String translated=row.optString(keys[2]);
+                if(!translated.isEmpty()&&EntryText.ranges(translated,row.getString("translation"),"").isEmpty())
+                    throw new IOException("Example translation must use the headword “"+row.getString("translation")+"”. Request another example.");
+            }
         }
         return row;
     }

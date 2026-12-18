@@ -966,7 +966,7 @@ public class MainActivity extends Activity {
                     add(form,hints);
                     add(form,text("Off keeps English meanings and qualifiers out of the ChatGPT prompt. Sheets is unchanged.",Design.LABEL,muted,false));
                     java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim())
-                        +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. If multiple keys could match the same sense and the context or grammar cannot distinguish them, mark them Pending. Never guess their order.");
+                        +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. Use distinct attested senses, matching grammar and context. Never infer a duplicate from hidden translations.");
 
                     LinearLayout inspect=horizontal();
                     weight(inspect,link("Full instructions",()->previewStandard(rules.get(),false)));
@@ -1060,7 +1060,7 @@ public class MainActivity extends Activity {
             LinearLayout before=vertical(),after=vertical();
             before.setPadding(0,0,d(12),0);
             researchNote(before,"Saved",issue.saved);
-            researchNote(after,"Proposed",issue.proposed);
+            researchNote(after,"Researched",issue.proposed);
             weight(compare,before);weight(compare,after);add(form,compare);
     }
     private void researchReport(ResearchBatch.Result result,List<Integer> created,List<Integer> revised,int skipped){
@@ -1409,7 +1409,7 @@ public class MainActivity extends Activity {
         final LinearLayout form=studioForm();
         final ScrollView scroll=studioScroll(form);
         final TextView position=link("",this::jump);
-        final TextView proposed=link("Proposed",()->render(true)),saved=link("Saved",()->render(false));
+        final TextView proposed=link("Researched",()->render(true)),saved=link("Saved",()->render(false));
         final CheckBox include=studyCheck("Include word",false);
         final TextView apply;
         final TextView listTab=link("List",()->mode(true)),detailTab=link("One by one",()->mode(false));
