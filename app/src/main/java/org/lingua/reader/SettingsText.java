@@ -4,6 +4,13 @@ package org.lingua.reader;
 final class SettingsText {
     static String thai(String s){
         switch(s){
+            case "Motion preview":return "ตัวอย่างภาพเคลื่อนไหว";
+            case "Off in Android":return "ปิดใน Android";
+            case "Save a word":return "บันทึกคำ";
+            case "Copy research prompt":return "คัดลอกคำสั่งค้นคว้า";
+            case "Review results":return "ตรวจสอบผลลัพธ์";
+            case "Tap a confirmation to replay it. Your words and clipboard stay unchanged.":return "แตะเพื่อดูภาพเคลื่อนไหวอีกครั้ง คำศัพท์และคลิปบอร์ดจะไม่เปลี่ยนแปลง";
+            case "Android animations are off. Lingua shows the final check immediately.":return "Android ปิดภาพเคลื่อนไหวอยู่ Lingua จะแสดงเครื่องหมายถูกทันที";
             case "Library":return "คลังหนังสือ";
             case "Read":return "อ่าน";
             case "Dictionary":return "พจนานุกรม";
