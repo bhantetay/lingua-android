@@ -4,7 +4,7 @@ import java.util.*;
 import org.json.*;
 
 enum ResearchLevel {
-    QUICK("Quick","Headword, pronunciation, part of speech and definition.","Q",0,1,2,3,4,5,6,8,15),
+    QUICK("Quick","Headword, pronunciation, part of speech and definition.","Q",0,1,2,3,4,5,6,8,35,15),
     STANDARD("Standard","Adds usage, synonym distinctions and one sourced example.","S",0,1,2,3,4,5,6,7,8,9,10,11,12,18,35,15),
     DEEP("Deep","Adds origins, family, regional usage, grammar and more examples. Keeps existing research.","D");
 
@@ -27,7 +27,7 @@ enum ResearchLevel {
         String custom=standard.equals(ResearchStandard.withQualifiers(ResearchStandard.OFFLINE))?"":standard;
         return ResearchStandard.instructions(custom,extra)+"\n"+label+" research. "+summary+
             " This scope overrides broader requests. Open independent sources in the original language and compare authentic uses across speakers and settings. Never rely on snippets or language-learning material. Never use dictionaries, Wikipedia, lookup sites or AI summaries. Never invent evidence. Give one precise conversational English equivalent per sense, no synonym lists. Include tone and vowel length in readings. Keep readings consistent across senses. Leave uncertain, duplicate or fragmented senses Pending. "+
-            (this==STANDARD?"Contrast near synonyms in context. Include one short authentic example with full transcription, translation and direct URL. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Do not research examples or supplementary fields.")+
+            (this==STANDARD?"Contrast near synonyms in context. Include one short authentic example with full transcription, translation and direct URL. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Consider the optional sense qualifier. Skip examples and usage notes.")+
             "\nReturn only one tab-separated code block with this exact header and "+columns.length+" fields per row. Copy Key, Word, From and To exactly. One line per input key, no embedded newlines or tabs. Use - for missing values. Meaning is bare, part of speech spelled out, definition concise. Use a direct https URL for Source if requested. Status is Ready only if all requested fields except an optional qualifier are verified, otherwise Pending. Use the following output header, never the input header.\n"+project(ResearchBatch.HEADER);
     }
     static String withoutTranslations(String table){
@@ -59,6 +59,11 @@ enum ResearchLevel {
     }
     static String[] expand(String[] row){
         for(ResearchLevel level:values())if(level!=DEEP&&row[0].startsWith(level.prefix)){
+            // Older Quick replies ended with Status immediately after Reading.
+            if(level==QUICK&&row.length==9){
+                row=Arrays.copyOf(row,10);
+                row[9]=row[8];row[8]="-";
+            }
             if(row.length!=level.columns.length)return new String[]{row[0],row.length>1?row[1]:""};
             String[] full=new String[ResearchBatch.WIDTH];Arrays.fill(full,"-");
             for(int i=0;i<row.length;i++)full[level.columns[i]]=row[i];

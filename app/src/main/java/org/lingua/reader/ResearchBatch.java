@@ -60,6 +60,8 @@ final class ResearchBatch {
         return out.toString();
     }
     static boolean isTable(String input){
+        String oldQuick=ResearchLevel.QUICK.project(HEADER).replace("\tSense qualifier","");
+        if(input.startsWith(oldQuick+"\n")||input.startsWith(oldQuick+"\r\n"))return true;
         for(ResearchLevel level:ResearchLevel.values()){
             String header=level.project(HEADER);
             if(input.startsWith(header+"\n")||input.startsWith(header+"\r\n"))return true;

@@ -64,7 +64,13 @@ public class ResearchBatchTest {
         cells[35]="written material";
         String ready=String.join("\t",cells);
         String quick=ResearchLevel.QUICK.project(ready);
-        assert ResearchBatch.review(quick,entries).changes.size()==1;
+        for(ResearchLevel level:ResearchLevel.values()){
+            assert level.instructions(ResearchStandard.OFFLINE,"").contains("without brackets");
+            assert level.project(ResearchBatch.HEADER).contains("Sense qualifier");
+        }
+        JSONObject fast=ResearchBatch.review(quick,entries).changes.get(0).after;
+        assert ResearchFile.detail(fast,cells[4]).getString("qualifier").equals(cells[35]);
+        assert ResearchBatch.review(quick.replace("written material\t",""),entries).changes.size()==1;
         reject(quick+"\textra",entries);
         String compact=ResearchLevel.STANDARD.project(ready.replace("\t-\tàan","\tordinary usage\tàan"));
         assert ResearchBatch.isTable(ResearchLevel.STANDARD.project(lines[0])+"\n"+compact);
