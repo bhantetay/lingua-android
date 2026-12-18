@@ -16,6 +16,12 @@ public class ResearchBatchTest {
         JSONArray entries=new JSONArray().put(word);
         String table=ResearchBatch.table(Collections.singletonList(word),false);
         assert !table.contains("PRIVATE")&&!table.contains("BOOK");
+        String blind=ResearchLevel.withoutTranslations(table);
+        for(ResearchLevel level:ResearchLevel.values()){
+            String prompt=level.prompt("rules",blind);
+            assert !prompt.contains("\tread\t")&&!prompt.contains("study")&&prompt.contains("อ่าน");
+        }
+        assert NoteSections.split("First sentence. Second sentence; example\nNext").size()==4;
         assert ResearchBatch.table(Collections.singletonList(word),true).contains("BOOK");
         String[] lines=ResearchBatch.lines(table);
         assert lines.length==3;

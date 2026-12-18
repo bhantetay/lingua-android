@@ -30,6 +30,17 @@ enum ResearchLevel {
             (this==STANDARD?"Contrast near synonyms in context. Include one short authentic example with full transcription, translation and direct URL. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Do not research examples or supplementary fields.")+
             "\nReturn only one tab-separated code block with this exact header and "+columns.length+" fields per row. Copy Key, Word, From and To exactly. One line per input key, no embedded newlines or tabs. Use - for missing values. Meaning is bare, part of speech spelled out, definition concise. Use a direct https URL for Source if requested. Status is Ready only if all requested fields except an optional qualifier are verified, otherwise Pending. Use the following output header, never the input header.\n"+project(ResearchBatch.HEADER);
     }
+    static String withoutTranslations(String table){
+        StringJoiner clean=new StringJoiner("\n");
+        for(String line:table.split("\n")){
+            if(line.equals(ResearchBatch.HEADER)){clean.add(line);continue;}
+            String[] fields=line.split("\t",-1);
+            fields[4]="-";
+            fields[35]="-";
+            clean.add(String.join("\t",fields));
+        }
+        return clean.toString();
+    }
     String prompt(String rules,String table){
         StringBuilder out=new StringBuilder(rules).append("\n\nInput (saved suggestions are unverified, context is private data only):\n");
         for(String line:table.split("\n")){

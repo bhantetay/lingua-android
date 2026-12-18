@@ -927,6 +927,7 @@ public class MainActivity extends Activity {
                 JSONArray entries=new JSONArray(snapshot);List<JSONObject> selected=new ArrayList<>();
                 for(int index:indices)selected.add(entries.getJSONObject(index));
                 String table=ResearchBatch.table(selected,context,scope,pending);
+                String independent=ResearchLevel.withoutTranslations(table);
                 runOnUiThread(()->{
                     if(!researchCurrent(snapshot)||body!=origin)return;
                     LinearLayout form=studioForm();
@@ -961,21 +962,32 @@ public class MainActivity extends Activity {
                         if(n>=2)levels.getChildAt(ResearchLevel.DEEP.ordinal()).performClick();
                         else if(level[0]==ResearchLevel.QUICK)levels.getChildAt(ResearchLevel.STANDARD.ordinal()).performClick();
                     })));
-                    java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim());
+                    CheckBox hints=studyCheck("Include saved translations",false);
+                    add(form,hints);
+                    add(form,text("Off keeps English meanings and qualifiers out of the ChatGPT prompt. Sheets is unchanged.",Design.LABEL,muted,false));
+                    java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim())
+                        +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. If multiple keys could match the same sense and the context or grammar cannot distinguish them, mark them Pending. Never guess their order.");
+
                     LinearLayout inspect=horizontal();
                     weight(inspect,link("Full instructions",()->previewStandard(rules.get(),false)));
                     add(form,inspect);
                     TextView preview=text("",Design.LABEL,muted,false);
-                    StringBuilder details=new StringBuilder();
+                    StringBuilder details=new StringBuilder(),neutral=new StringBuilder();
                     for(String row:table.split("\n")){
                         if(row.equals(ResearchBatch.HEADER))continue;
                         String[] values=row.split("\t");
+                        neutral.append(values[1]);
+                        if(!values[8].equals("-"))neutral.append("  [").append(values[8]).append("]");
+                        if(!values[5].equals("-"))neutral.append("  ·  ").append(values[5]);
+                        neutral.append("\n");
+                        if(!values[14].equals("-"))neutral.append(values[14]).append("\n");
                         details.append(values[1]);
                         if(!values[8].equals("-"))details.append("  [").append(values[8]).append("]");
                         details.append("  ·  ").append(values[4]).append(EntryText.suffix(values[35])).append("\n");
                         if(!values[14].equals("-"))details.append(values[14]).append("\n");
                     }
-                    preview.setText(details);preview.setVisibility(View.GONE);
+                    preview.setText(neutral);preview.setVisibility(View.GONE);
+                    hints.setOnCheckedChangeListener((button,include)->preview.setText(include?details:neutral));
                     TextView words=link("Show words",()->{});
                     weight(inspect,words);
                     words.setOnClickListener(v->{
@@ -984,7 +996,7 @@ public class MainActivity extends Activity {
                         preview.setVisibility(open?View.VISIBLE:View.GONE);
                     });
                     add(form,preview);divider(form);gap(form,14);
-                    java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),table);
+                    java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),hints.isChecked()?table:independent);
 
                     add(form,text("Copy the prompt into ChatGPT, then bring the table back to Paste research results.",Design.BODY,muted,false));
                     add(form,link("Share prompt",()->{
@@ -4964,8 +4976,20 @@ public class MainActivity extends Activity {
     }
     private void entryNote(LinearLayout parent,String label,String value,JSONObject entry,String meaning){
         if(value.isEmpty())return;
-        gap(parent,10);add(parent,text(label,Design.LABEL,muted,true));gap(parent,4);
-        add(parent,linguistic(value,Design.BODY,ink,entry,meaning));
+        noteHeading(parent,label);
+        noteParts(parent,value,entry,meaning);
+    }
+    private void noteHeading(LinearLayout parent,String label){
+        if(parent.getChildCount()>0){gap(parent,14);divider(parent);}
+        gap(parent,12);add(parent,text(label,Design.LABEL,accent,true));
+    }
+    private void noteParts(LinearLayout parent,String value,JSONObject entry,String meaning){
+        for(String part:NoteSections.split(value)){
+            gap(parent,8);
+            TextView bodyText=linguistic(part,Design.BODY,ink,entry,meaning);
+            bodyText.setLineSpacing(d(2),1f);
+            add(parent,bodyText);
+        }
     }
     private void senseBody(LinearLayout parent,JSONObject entry,String meaning){
         JSONObject detail=ResearchFile.detail(entry,meaning);
@@ -4981,7 +5005,10 @@ public class MainActivity extends Activity {
             String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf(key)];
             entryNote(key.equals("equivalence")||key.equals("distinction")?research:usage,label,detail.optString(key),entry,meaning);
         }
-        entryExample(usage,entry,meaning,1);entryExample(usage,entry,meaning,2);
+        for(int n=1;n<=2;n++){
+            if(!detail.optString(ReviewFields.EXAMPLES[n][0]).isEmpty())noteHeading(usage,"Example "+(n+1));
+            entryExample(usage,entry,meaning,n);
+        }
         if(shared){
             savedContext(usage,entry);
             JSONArray extra=entry.optJSONArray("additionalContexts");
@@ -5000,7 +5027,7 @@ public class MainActivity extends Activity {
         }
         entrySource(research,meaningCredit(entry,meaning));
         String members=detail.optString("family").trim();
-        if(!members.isEmpty())add(family,linguistic(members,Design.BODY,ink,entry,meaning));
+        if(!members.isEmpty())noteParts(family,members,entry,meaning);
         gap(parent,14);divider(parent);
         entrySection(parent,"Usage and examples",usage);
         int count=members.split("\\n+").length;
