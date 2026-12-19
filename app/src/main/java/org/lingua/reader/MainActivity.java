@@ -1457,6 +1457,7 @@ public class MainActivity extends Activity {
             if(on)mainHandler.postDelayed(autoPilot,1500);
         });
         add(form,text("Checks on reopening and after edits. Review changes to words and meanings before applying them.",Design.LABEL,muted,false));
+        if(prefs.getBoolean("fullSync",false))add(form,text("New Thai–English words are added to this spreadsheet automatically when sync is on.",Design.LABEL,muted,false));
         CheckBox incoming=studyCheck("Receive edits from Sheets",state.getBoolean("notes",false));
         add(form,incoming);
         incoming.setOnCheckedChangeListener((b,on)->state.edit().putBoolean("notes",on).apply());
@@ -1465,7 +1466,7 @@ public class MainActivity extends Activity {
             if(pilotBusy){toast("Wait for sync to finish");return;}
             try{
                 JSONArray ids=new JSONArray(state.getString("ids","[]"));
-                if(!DictionarySync.rows(vocab,ids).toString().equals(state.getString("undoBase","")))throw new Exception();
+                if(!DictionarySync.aligned(new JSONArray(state.getString("base","[]")),DictionarySync.rows(vocab,ids),ids.length()).toString().equals(state.getString("undoBase","")))throw new Exception();
                 JSONArray copy=new JSONArray(vocab.toString());
                 DictionarySync.applyNotes(copy,ids,new JSONArray(state.getString("undoNotes","[]")),true);
                 DictionarySync.rows(copy,ids);
@@ -1502,6 +1503,8 @@ public class MainActivity extends Activity {
         SharedPreferences state=pilotPrefs();
         boolean create=expand||state.getString("id","").isEmpty();
         if(automatic&&create)return;
+        boolean growing=!create&&prefs.getBoolean("fullSync",false);
+        if(growing&&!ensureResearchIds())return;
         pilotDirty=false;pilotBusy=true;pilotManual=!automatic;pilotOrigin=body;
         String snapshot=prefs.getString("vocab","[]");
         LinearLayout origin=body;
@@ -1511,7 +1514,9 @@ public class MainActivity extends Activity {
                 String prior=getSharedPreferences("dictionarySync",MODE_PRIVATE).getString("ids","");
                 JSONArray ids=(expand||(create&&prefs.getBoolean("fullSync",false)))?DictionarySync.all(entries):create?(prior.isEmpty()?DictionarySync.choose(entries):new JSONArray(prior)):new JSONArray(state.getString("ids","[]"));
                 if(create&&!expand&&!prefs.getBoolean("fullSync",false)&&ids.length()!=5)throw new Exception();
-                JSONArray rows=DictionarySync.rows(entries,ids);
+                JSONArray selection=growing?DictionarySync.extend(ids,entries):ids;
+                JSONArray rows=DictionarySync.aligned(create?new JSONArray():new JSONArray(state.getString("base","[]")),
+                    DictionarySync.rows(entries,selection),ids.length());
                 boolean unchanged=rows.toString().equals(state.getString("base",""));
                 runOnUiThread(()->{
                     pilotBusy=false;
@@ -1521,7 +1526,7 @@ public class MainActivity extends Activity {
                         if(!automatic)toast("Dictionary changed · Try again");
                         mainHandler.postDelayed(autoPilot,3500);return;
                     }
-                    if(!create){authorizePilot(ids,rows,!automatic);return;}
+                    if(!create){authorizePilot(selection,rows,!automatic);return;}
                     LinearLayout form=studioForm();
                     add(form,sectionTitle(ids.length()+" Thai words · "+(rows.length()-1)+" meanings"));
                     gap(form,8);
@@ -1598,16 +1603,33 @@ public class MainActivity extends Activity {
                     state.edit().putString("id",id).putString("ids",ids.toString()).putString("base",rows.toString())
                         .putString("status","Waiting for verification").putBoolean("notes",true).putBoolean("auto",true).commit();
                 }
-                JSONArray base=new JSONArray(state.getString("base","[]"));
-                JSONArray remote=ResearchSheets.pilot(token,id,null).optJSONArray("values");
+                JSONArray previous,read;
+                // A configuration change may leave the previous activity verifying an append.
+                synchronized(DictionarySync.class){
+                    previous=new JSONArray(state.getString("base","[]"));
+                    read=ResearchSheets.pilot(token,id,null).optJSONArray("values");
+                    if(ids.length()>new JSONArray(state.getString("ids","[]")).length()){
+                        JSONArray extended=DictionarySync.expandedBase(previous,rows,read);
+                        if(read.length()<rows.length()){
+                            if(!manual&&!state.getBoolean("auto",false))throw new IOException();
+                            ResearchSheets.appendDictionary(token,id,rows,read.length());
+                            read=ResearchSheets.pilot(token,id,null).optJSONArray("values");
+                            if(read==null||read.length()!=rows.length())throw new IOException();
+                            DictionarySync.expandedBase(previous,rows,read);
+                        }
+                        state.edit().putString("ids",ids.toString()).putString("base",extended.toString()).apply();
+                        previous=extended;
+                    }
+                }
+                JSONArray base=previous,remote=read;
                 if(state.getBoolean("notes",false)){
                     JSONArray edits=DictionarySync.notes(base,rows,remote);
                     if(edits.length()>0){
                         String original=prefs.getString("vocab","[]");
                         JSONArray copy=new JSONArray(original);
-                        if(!DictionarySync.rows(copy,ids).toString().equals(rows.toString()))throw new DictionarySync.Conflict();
+                        if(!DictionarySync.aligned(base,DictionarySync.rows(copy,ids),ids.length()).toString().equals(rows.toString()))throw new DictionarySync.Conflict();
                         DictionarySync.applyNotes(copy,ids,edits,false);
-                        String merged=DictionarySync.rows(copy,ids).toString();
+                        String merged=DictionarySync.aligned(base,DictionarySync.rows(copy,ids),ids.length()).toString();
                         StringBuilder review=new StringBuilder();
                         for(int k=0;k<edits.length();k++){
                             JSONArray change=edits.getJSONArray(k);

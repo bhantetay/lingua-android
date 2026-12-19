@@ -31,6 +31,21 @@ final class ResearchSheets {
             "/values/Dictionary%21A1%3AAI1501?valueRenderOption=FORMULA":"/values:batchUpdate");
         return send("https://sheets.googleapis.com/v4/spreadsheets"+path,token,payload);
     }
+    static void appendDictionary(String token,String id,JSONArray rows,int start)throws Exception{
+        if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
+        String root="https://sheets.googleapis.com/v4/spreadsheets/"+id;
+        JSONArray tabs=send(root+"?fields=sheets(properties(sheetId,title))",token,null).getJSONArray("sheets");
+        for(int i=0;i<tabs.length();i++){
+            JSONObject tab=tabs.getJSONObject(i).getJSONObject("properties");
+            if(!"Dictionary".equals(tab.optString("title")))continue;
+            JSONObject append=new JSONObject().put("sheetId",tab.getInt("sheetId"))
+                .put("rows",DictionarySync.formatted(rows,start)).put("fields","userEnteredValue,userEnteredFormat");
+            send(root+":batchUpdate",token,new JSONObject().put("requests",new JSONArray()
+                .put(new JSONObject().put("appendCells",append))));
+            return;
+        }
+        throw new DictionarySync.Conflict();
+    }
     private static JSONObject send(String url,String token,JSONObject payload)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         try{

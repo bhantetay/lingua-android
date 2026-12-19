@@ -64,6 +64,20 @@ public class ResearchSyncTest {
         DictionarySync.applyNotes(copy,full,DictionarySync.notes(original,original,changed),false);
         assert DictionarySync.rows(copy,full).toString().equals(changed.toString());
         assert DictionarySync.changes(original,changed,original).toString().contains("AC2");
+        JSONArray added=new JSONArray(entries.toString());
+        added.put(entry("ฝน","rain\nshower")).put(entry("book","book").put("source","English"));
+        JSONArray more=DictionarySync.extend(full,added);
+        assert more.length()==full.length()+1;
+        assert DictionarySync.extend(more,added).toString().equals(more.toString());
+        JSONArray expanded=DictionarySync.aligned(original,DictionarySync.rows(added,more),full.length());
+        assert expanded.length()==original.length()+2;
+        assert DictionarySync.formatted(expanded,original.length()).length()==2;
+        JSONArray sorted=new JSONArray(original.toString()).put(1,original.getJSONArray(2)).put(2,original.getJSONArray(1));
+        assert DictionarySync.expandedBase(original,expanded,sorted).toString().equals(expanded.toString());
+        assert DictionarySync.expandedBase(original,expanded,expanded).toString().equals(expanded.toString());
+        assert DictionarySync.changes(expanded,expanded,expanded).getJSONArray("data").length()==0;
+        sorted.put(original.getJSONArray(1));
+        try{DictionarySync.expandedBase(original,expanded,sorted);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
         entries.put(parent);
         try{DictionarySync.rows(entries,ids);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
         System.out.println("Five-word dictionary sync tests passed");

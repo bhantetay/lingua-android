@@ -111,10 +111,62 @@ final class DictionarySync {
         }
         return out;
     }
-    static JSONObject create(JSONArray rows)throws Exception{
-        JSONArray columns=new JSONArray(),data=new JSONArray();
-        for(int i=0;i<HEADER.length;i++)columns.put(new JSONObject().put("pixelSize",i<2?155:i==2?210:305)
-            .put("hiddenByUser",i>=HEADER.length-2));
+    // Slot numbers identify words in this workbook. Never renumber them when
+    // the user changes sort order or a new word joins an existing family.
+    static JSONArray extend(JSONArray saved,JSONArray entries)throws Exception{
+        JSONArray ids=new JSONArray(saved.toString());
+        Set<String> known=new HashSet<>();
+        for(int i=0;i<ids.length();i++)known.add(ids.getString(i));
+        JSONArray current=all(entries);
+        for(int i=0;i<current.length();i++)if(known.add(current.getString(i)))ids.put(current.getString(i));
+        return ids;
+    }
+    static JSONArray aligned(JSONArray base,JSONArray local,int oldCount)throws Exception{
+        if(base.length()==0)return local;
+        int last=HEADER.length-1;
+        Map<String,JSONArray> existing=new HashMap<>();
+        JSONArray ordered=new JSONArray().put(local.getJSONArray(0)),extra=new JSONArray();
+        for(int i=1;i<local.length();i++){
+            JSONArray r=local.getJSONArray(i);
+            String key=r.getString(last);
+            int slot=Integer.parseInt(key.substring(1,key.indexOf('-')));
+            if(slot>=oldCount)extra.put(r);
+            else if(existing.put(key,r)!=null)throw new Conflict();
+        }
+        for(int i=1;i<base.length();i++){
+            JSONArray before=base.getJSONArray(i),r=existing.remove(before.getString(last));
+            if(r==null)throw new Conflict();
+            ordered.put(r.put(last-1,before.getString(last-1)));
+        }
+        if(!existing.isEmpty())throw new Conflict();
+        for(int i=0;i<extra.length();i++)ordered.put(extra.getJSONArray(i));
+        return ordered;
+    }
+    // Verify a prior write after a lost response. Never accept unrelated rows.
+    static JSONArray expandedBase(JSONArray base,JSONArray rows,JSONArray remote)throws Exception{
+        if(remote==null||remote.length()<base.length())throw new Conflict();
+        int last=HEADER.length-1;
+        Map<String,JSONArray> seen=new HashMap<>();
+        for(int i=1;i<remote.length();i++){
+            JSONArray r=remote.getJSONArray(i);
+            if(seen.put(r.optString(last),r)!=null)throw new Conflict();
+        }
+        if(!remote.getJSONArray(0).toString().equals(base.getJSONArray(0).toString()))throw new Conflict();
+        JSONArray result=new JSONArray(base.toString());
+        for(int i=1;i<base.length();i++)if(seen.remove(base.getJSONArray(i).getString(last))==null)throw new Conflict();
+        for(int i=base.length();i<rows.length();i++){
+            JSONArray next=rows.getJSONArray(i);
+            if(i<remote.length()){
+                JSONArray actual=seen.remove(next.getString(last));
+                if(actual==null||!actual.toString().equals(next.toString()))throw new Conflict();
+            }
+            result.put(next);
+        }
+        if(!seen.isEmpty())throw new Conflict();
+        return result;
+    }
+    static JSONArray formatted(JSONArray rows,int start)throws Exception{
+        JSONArray data=new JSONArray();
         JSONObject heading=new JSONObject("{\"backgroundColor\":{\"red\":0.12,\"green\":0.22,\"blue\":0.33},\"textFormat\":{\"bold\":true,\"foregroundColor\":{\"red\":1,\"green\":1,\"blue\":1}}}");
         JSONObject body=new JSONObject().put("wrapStrategy","WRAP").put("verticalAlignment","TOP");
         JSONObject grey=new JSONObject(body.toString()).put("backgroundColor",new JSONObject()
@@ -123,12 +175,20 @@ final class DictionarySync {
         for(int r=0;r<rows.length();r++){
             int family=HEADER.length-2;
             if(r>0&&!rows.getJSONArray(r).getString(family).equals(rows.getJSONArray(r-1).getString(family)))shaded=!shaded;
+            if(r<start)continue;
             JSONArray cells=new JSONArray();
             for(int c=0;c<HEADER.length;c++)cells.put(new JSONObject()
                 .put("userEnteredValue",new JSONObject().put("stringValue",rows.getJSONArray(r).getString(c)))
                 .put("userEnteredFormat",r==0?heading:shaded?grey:body));
             data.put(new JSONObject().put("values",cells));
         }
+        return data;
+    }
+    static JSONObject create(JSONArray rows)throws Exception{
+        JSONArray columns=new JSONArray();
+        for(int i=0;i<HEADER.length;i++)columns.put(new JSONObject().put("pixelSize",i<2?155:i==2?210:305)
+            .put("hiddenByUser",i>=HEADER.length-2));
+        JSONArray data=formatted(rows,0);
         JSONObject grid=new JSONObject().put("columnCount",HEADER.length).put("rowCount",1501).put("frozenRowCount",1).put("frozenColumnCount",1);
         JSONObject sheet=new JSONObject().put("properties",new JSONObject().put("title","Dictionary").put("gridProperties",grid))
             .put("data",new JSONArray().put(new JSONObject().put("columnMetadata",columns).put("rowData",data)));
