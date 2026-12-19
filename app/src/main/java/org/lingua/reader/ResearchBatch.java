@@ -60,6 +60,8 @@ final class ResearchBatch {
         return out.toString();
     }
     static boolean isTable(String input){
+        String oldStandard=ResearchLevel.STANDARD.project(HEADER).split("\tWord family")[0];
+        if(input.startsWith(oldStandard+"\n")||input.startsWith(oldStandard+"\r\n"))return true;
         String oldQuick=ResearchLevel.QUICK.project(HEADER).replace("\tSense qualifier","");
         if(input.startsWith(oldQuick+"\n")||input.startsWith(oldQuick+"\r\n"))return true;
         for(ResearchLevel level:ResearchLevel.values()){
@@ -165,7 +167,8 @@ final class ResearchBatch {
         Result result=new Result();
         Map<Integer,Group> groups=new LinkedHashMap<>();
         for(String line:lines){
-            String[] v=ResearchLevel.expand(line.split("\t",WIDTH+1));
+            String[] raw=line.split("\t",WIDTH+1);
+            String[] v=ResearchLevel.expand(raw);
             Match match=matching.get("L"+v[0].substring(1));
             if(match==null){
                 result.skipped++;
@@ -183,6 +186,9 @@ final class ResearchBatch {
             if(v.length>4&&v[4].length()<=180)group.meanings.add(v[4].trim());
             if(group.problem!=null)continue;
             try{
+                if(raw.length==19&&v[0].startsWith("S")&&!"Remove".equalsIgnoreCase(v[15]))
+                    for(String field:new String[]{"family","distinction","antonyms"})
+                        WordRelations.parse(field,v[field.equals("family")?13:field.equals("distinction")?18:19].trim());
                 if(!validWidth(v.length))throw new IOException("Incomplete row. Copy all columns.");
                 if(!"Remove".equalsIgnoreCase(v[15].trim())&&!"Replace".equalsIgnoreCase(v[15].trim())&&!"Ready".equalsIgnoreCase(v[15].trim()))
                     throw new IOException("Use Ready, Replace or Remove.");
@@ -230,8 +236,8 @@ final class ResearchBatch {
             if(!v[0].startsWith("Q"))
                 for(String required:new String[]{"example","exampleReading","exampleTranslation","exampleSource"})
                     if(row.getString(required).isEmpty())throw new IOException("Include a complete sourced example.");
-            if(v[0].startsWith("S")&&(row.getString("usage").isEmpty()||row.getString("distinction").isEmpty()))
-                throw new IOException("Include usage and synonym distinctions.");
+            if(v[0].startsWith("S")&&row.getString("usage").isEmpty())
+                throw new IOException("Include usage.");
             for(String suffix:new String[]{"2","3"}){
                 int present=0;
                 for(String prefix:new String[]{"example","reading","translation","source"})
@@ -247,6 +253,8 @@ final class ResearchBatch {
         }
         if(row.getString("translation").isEmpty())throw new IOException("A ready row needs a meaning.");
         ResearchFile.validateRow(row);
+        for(String field:new String[]{"family","distinction","antonyms"})
+            if(row.optString(field).contains("~"))WordRelations.parse(field,row.optString(field));
         List<String> senses=ResearchFile.senses(entry);
         if(!v[0].startsWith("L")&&!senses.isEmpty()&&!"Replace".equalsIgnoreCase(v[15].trim())){
             String sense=senses.get(match.slot-1);

@@ -73,6 +73,9 @@ public class ResearchBatchTest {
         for(int i=16;i<cells.length;i++)cells[i]="test "+i;
         cells[26]="https://example.org/second";cells[30]="https://example.org/third";cells[31]="https://example.org/origin";
         cells[35]="written material";
+        cells[13]="Action noun ~ การอ่าน ~ gaan-àan ~ reading ~ the activity ~ https://example.org/form";
+        cells[18]="Synonym ~ ศึกษา ~ sùek-sǎa ~ study ~ deliberate learning ~ https://example.org/syn";
+        cells[19]="Opposite ~ เขียน ~ khǐan ~ write ~ producing text ~ https://example.org/opposite";
         String ready=String.join("\t",cells);
         String quick=ResearchLevel.QUICK.project(ready);
         for(ResearchLevel level:ResearchLevel.values()){
@@ -85,6 +88,19 @@ public class ResearchBatchTest {
         reject(quick+"\textra",entries);
         String compact=ResearchLevel.STANDARD.project(ready.replace("\t-\tàan","\tordinary usage\tàan"));
         assert ResearchBatch.isTable(ResearchLevel.STANDARD.project(lines[0])+"\n"+compact);
+        assert compact.split("\t").length==19;
+        assert ResearchLevel.STANDARD.instructions(ResearchStandard.OFFLINE,"").contains("Negative or Opposite");
+        assert !ResearchLevel.QUICK.instructions(ResearchStandard.OFFLINE,"").contains("Negative or Opposite");
+        String negative="Negative ~ ไม่อ่าน ~ mâi àan ~ not read ~ negative ~ https://example.org/neg";
+        String both=WordRelations.enrich("antonyms",cells[19],cells[19]+" || "+negative);
+        assert WordRelations.parse("antonyms",both).size()==2;
+        assert WordRelations.enrich("antonyms",both,negative).equals(both);
+        reject(compact.replace(cells[19],both+" || "+negative),entries);
+        reject(compact.replace("Synonym ~","Noun ~"),entries);
+        String legacy=String.join("\t",Arrays.copyOf(compact.split("\t"),16));
+        assert ResearchBatch.review(legacy,entries).changes.size()==1;
+        reject(compact.replace("https://example.org/form","-"),entries);
+        reject(compact.replace("https://example.org/form","file:///bad"),entries);
         reject(compact.replace(cells[12],"-"),entries);
         reject(compact.replace("\tread\t","\tof\t").replace("of\thttps","our home\thttps"),entries);
         reject(compact.replace("Ready","Remove"),entries);

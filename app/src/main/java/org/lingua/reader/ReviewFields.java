@@ -7,7 +7,8 @@ final class ReviewFields {
     private ReviewFields() {}
     static final String[][] SENSE_GROUPS={
         {"Usage & grammar","usage","grammar","equivalence","breakdown","literalMeaning"},
-        {"Word family & contrasts","family","distinction","antonyms"}
+        {"Word forms and family","family"},
+        {"Synonyms and antonyms","distinction","antonyms"}
     };
     static final String[][] EXAMPLES={
         {"example","exampleReading","exampleTranslation","exampleSource"},
