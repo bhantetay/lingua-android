@@ -14,6 +14,11 @@ final class ReviewFields {
         {"example2","reading2","translation2","source2"},
         {"example3","reading3","translation3","source3"}
     };
+    // The saved entry and both sides of research review use the same display fields.
+    static String exampleText(org.json.JSONObject sense,String[] keys,int column){
+        String value=sense.optString(keys[column]);
+        return column==1?LearnerReading.display(sense.optString(keys[0]),value):value;
+    }
     static final String[][] WORD_GROUPS={
         {"Origin & regional usage","etymology","region","regionalUsage","centralThai"},
         {"Sources","references","originSource"}

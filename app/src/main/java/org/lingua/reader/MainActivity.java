@@ -697,7 +697,7 @@ public class MainActivity extends Activity {
     private String boundaryKey(Book b,String p){try{return "boundary:"+b.id+":"+android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(p.getBytes(StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);}catch(Exception e){throw new IllegalStateException(e);}}
     private List<int[]> lexicalRanges(Book b,String p){BreakIterator it=BreakIterator.getWordInstance(locale(b.source));it.setText(p);ArrayList<Integer> bounds=new ArrayList<>();for(int n=it.first();n!=BreakIterator.DONE;n=it.next())bounds.add(n);if(!isThai(b.source))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());String correction=prefs.getString(boundaryKey(b,p),"");if(!correction.isEmpty()){List<int[]> r=ThaiSegmentation.correction(p,correction);if(r!=null)return r;}if(!prefs.getBoolean("thai:compounds",true))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());Set<String> known=new HashSet<>(Arrays.asList("ภาษาไทย","คำศัพท์","ความหมาย","เข้าใจ","หน้าต่าง","เรื่องสั้น","มั่นใจ","ความสุข","ความสงบ","จิตใจ","สติ","สมาธิ","ปัญญา","พระพุทธเจ้า","หนังสือ","เรียนรู้","พระธรรม","พระสงฆ์","นิพพาน","อริยสัจ","ไตรลักษณ์","อานาปานสติ"));for(int n=0;n<vocab.length();n++){JSONObject entry=vocab.optJSONObject(n);if(entry==null||!isThai(entry.optString("source")))continue;String w=entry.optString("word");if(w.length()<=24&&ThaiSegmentation.thaiWord(w)&&entry.optString("thaiReadingWord").equals(w))known.add(w);}return ThaiSegmentation.segment(p,bounds,segmentationLexicon,known);}
     private void boundaryEditor(Book b,int i){if(!isThai(b.source)){toast("Available for Thai passages");return;}String p=b.paragraphs.get(i);if(p.contains("|")||p.length()>6000){toast("This passage is not supported by the boundary editor");return;}LinearLayout form=studioForm();add(form,text("Move, add or remove | marks only. The original text is never edited.",13,muted,false));EditText field=studioField(form,"Word boundaries",ThaiSegmentation.annotated(p,lexicalRanges(b,p)),true);add(form,link("Restore automatic boundaries",()->{prefs.edit().remove(boundaryKey(b,p)).apply();field.setText(ThaiSegmentation.annotated(p,lexicalRanges(b,p)));segmentationRevision++;refreshLiveReader();}));formSheet("Word boundaries",form,dlg->{String marked=field.getText().toString();if(ThaiSegmentation.correction(p,marked)==null){toast("Keep every original character; change only the | marks");return;}prefs.edit().putString(boundaryKey(b,p),marked).apply();segmentationRevision++;dlg.dismiss();refreshLiveReader();});}
-    private String pronunciationLine(Book b,int i){String p=b.paragraphs.get(i);StringJoiner out=new StringJoiner("  ");for(int[] range:lexicalRanges(b,p)){String w=p.substring(range[0],range[1]);if(!ThaiSegmentation.thaiWord(w))continue;out.add(thaiDisplay(w,findEntry(b,w)));}return out.toString();}
+    private String pronunciationLine(Book b,int i){String p=b.paragraphs.get(i);StringJoiner out=new StringJoiner("  ");for(int[] range:lexicalRanges(b,p)){String w=p.substring(range[0],range[1]);if(!ThaiSegmentation.thaiWord(w))continue;out.add(LearnerReading.display(w,thaiDisplay(w,findEntry(b,w))));}return out.toString();}
     private void thaiSettings(){
         ToolMenu menu=new ToolMenu("Thai reading assistance");
         menu.group("Word boundaries");
@@ -1211,7 +1211,7 @@ public class MainActivity extends Activity {
         });
     }
     private void issueDetails(LinearLayout form,ResearchBatch.Issue issue){
-            add(form,text(issue.word+(issue.reading.isEmpty()?"":"  ["+issue.reading+"]"),Design.WORD,ink,true));
+            add(form,text(issue.word+(issue.reading.isEmpty()?"":"  ["+LearnerReading.display(issue.word,issue.reading)+"]"),Design.WORD,ink,true));
             gap(form,6);add(form,text(issue.reason,Design.BODY,muted,false));
             LinearLayout compare=horizontal();
             compare.setGravity(Gravity.TOP);
@@ -1790,7 +1790,7 @@ public class MainActivity extends Activity {
             for(String[] keys:ReviewFields.EXAMPLES){
                 LinearLayout example=vertical();
                 for(int i=0;i<keys.length;i++){
-                    String value=sense.optString(keys[i]);
+                    String value=ReviewFields.exampleText(sense,keys,i);
                     if(value.isEmpty())continue;
                     if(i==3)source(example,"Source",value);
                     else{
@@ -3864,7 +3864,7 @@ public class MainActivity extends Activity {
     }
     private void previewWord(Book b,int index,String word,List<WordSenses.Sense> senses,View save){
         LinearLayout form=studioForm();
-        String sound=readingFor(word,b.source,null);
+        String sound=LearnerReading.display(word,readingFor(word,b.source,null));
         if(!sound.isEmpty())add(form,text(sound,Design.LABEL,muted,false));
         for(WordSenses.Sense sense:senses){
             gap(form,12);add(form,equivalent(sense.meaning,sense.pos,Design.SECTION));
@@ -3929,7 +3929,7 @@ public class MainActivity extends Activity {
         TextView reading=text("",Design.LABEL,muted,false);reading.setGravity(Gravity.START);
         reading.setIncludeFontPadding(true);add(identity,reading);
         Runnable refresh=()->{
-            String hint=readingFor(word,language,entry);
+            String hint=LearnerReading.display(word,readingFor(word,language,entry));
             reading.setText(hint);reading.setVisibility(hint.isEmpty()?View.GONE:View.VISIBLE);
         };
         refresh.run();
@@ -5158,7 +5158,7 @@ public class MainActivity extends Activity {
         JSONObject detail=ResearchFile.detail(entry,meaning);
         String[] keys=ReviewFields.EXAMPLES[n];
         for(int k=0;k<3;k++){
-            String value=detail.optString(keys[k]);if(value.isEmpty())continue;
+            String value=ReviewFields.exampleText(detail,keys,k);if(value.isEmpty())continue;
             gap(parent,k==0?14:4);
             add(parent,linguistic(value,k==0?Design.SECTION:k==1?Design.LABEL:Design.BODY,k==1?muted:ink,entry,meaning));
         }
@@ -5509,7 +5509,7 @@ public class MainActivity extends Activity {
         if((thaiDictionaryBusy||english==null)&&readingBindings.size()<100)
             readingBindings.add(()->{if(caption.isAttachedToWindow())render.run();});
     }
-    private CharSequence thaiHeading(String word,String reading){String text=word+"  ("+reading+")";SpannableString span=new SpannableString(text);span.setSpan(new android.text.style.RelativeSizeSpan(.84f),word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);span.setSpan(new android.text.style.MetricAffectingSpan(){public void updateDrawState(TextPaint p){p.setTypeface(type().face("latin_sans",400));}public void updateMeasureState(TextPaint p){p.setTypeface(type().face("latin_sans",400));}},word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);span.setSpan(new android.text.style.ForegroundColorSpan(muted),word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);return span;}
+    private CharSequence thaiHeading(String word,String reading){String text=word+"  ("+LearnerReading.display(word,reading)+")";SpannableString span=new SpannableString(text);span.setSpan(new android.text.style.RelativeSizeSpan(.84f),word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);span.setSpan(new android.text.style.MetricAffectingSpan(){public void updateDrawState(TextPaint p){p.setTypeface(type().face("latin_sans",400));}public void updateMeasureState(TextPaint p){p.setTypeface(type().face("latin_sans",400));}},word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);span.setSpan(new android.text.style.ForegroundColorSpan(muted),word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);return span;}
     private String thaiSearch(JSONObject j){if(!isThai(j.optString("source")))return "";String w=j.optString("word");StringBuilder b=new StringBuilder(thaiDisplay(w,j));String readable=learnerSound(j);if(readable.isEmpty())readable=LearnerReading.display(w,b.toString());b.append(' ').append(readable).append(' ').append(LearnerReading.search(readable));for(ThaiReading.Reading r:thaiAlternatives(w))b.append(' ').append(r.roman).append(' ').append(r.manual).append(' ').append(r.tones);ThaiReading.Reading ref=thaiReference(w);if(ref!=null)b.append(' ').append(ref.manual);return b.toString();}
     private void addThaiDetail(LinearLayout col,String word,JSONObject j){ThaiReading.Reading user=userThaiReading(word,j);List<ThaiReading.Reading> alt=thaiAlternatives(word);ThaiReading.Reading ref=user!=null?user:thaiReference(word);if(ref!=null){String origin=user!=null?"User-entered":alt.size()==1?"Wiktionary":"Starter · unverified";add(col,text((screen==1?ref.roman+"  ·  ":"")+ref.tones+"  ·  "+origin,Design.CAPTION,muted,false));if(screen==1&&!ref.ipa.isEmpty())add(col,text("IPA: /"+ref.ipa+"/",Design.CAPTION,muted,false));}else if(alt.size()>1){int n=0;for(ThaiReading.Reading r:alt){if(n++>=4)break;add(col,text(r.roman+"  ·  "+r.tones,Design.LABEL,muted,false));}if(alt.size()>4)add(col,text("More readings in dictionary source",Design.CAPTION,muted,false));add(col,text("Ambiguous · choose a checked reading in the entry editor",Design.CAPTION,muted,false));}else{add(col,text("Approximate spelling · listen or add your own reading",Design.CAPTION,muted,false));}if(j!=null&&!j.optString("pronunciation").isEmpty()&&screen!=2)add(col,text("Pronunciation note (unverified): "+j.optString("pronunciation"),Design.CAPTION,muted,false));}
     private String thaiDictionaryLabel(){return thaiDictionaryBusy?"Loading…":thaiLexicon.isEmpty()?"Not downloaded":thaiLexicon.size()+" entries";}

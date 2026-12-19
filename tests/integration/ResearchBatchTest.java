@@ -40,6 +40,17 @@ public class ResearchBatchTest {
         assert ReviewFields.sourceHost("https://example.org@other.org/").isEmpty();
         assert ReviewFields.sourceHost("Source https://example.org/").isEmpty();
         assert ReviewFields.sourceHost("file:///data").isEmpty();
+        for(String[] keys:ReviewFields.EXAMPLES){
+            String raw="/rɯ̌ː pʰûːt ŋâːj ŋâːj kʰɯː dɔ̀ːk bîa tʰîː kɤ̀ːt tɕàːk dɔ̀ːk bîa/";
+            JSONObject sentence=new JSONObject().put(keys[0],"หรือพูดง่ายๆ คือ ดอกเบี้ยที่เกิดจากดอกเบี้ย")
+                .put(keys[1],raw).put(keys[2],"Or, to put it simply, interest earned on interest.")
+                .put(keys[3],"https://example.org/");
+            assert ReviewFields.exampleText(sentence,keys,1).equals("rǔue phûut ngâai ngâai khuue dàawk bîa thîi kòoet jàak dàawk bîa");
+            for(int col:new int[]{0,2,3})assert ReviewFields.exampleText(sentence,keys,col).equals(sentence.getString(keys[col]));
+            assert sentence.getString(keys[1]).equals(raw);
+            sentence.put(keys[0],"English");
+            assert ReviewFields.exampleText(sentence,keys,1).equals(raw);
+        }
         assert ResearchBatch.review(table,entries).skipped==2;
         String[] cells=lines[1].split("\t");
         assert cells.length==36;
