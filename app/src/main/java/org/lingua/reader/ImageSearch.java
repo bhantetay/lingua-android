@@ -20,6 +20,17 @@ final class ImageSearch {
                 &&uri.getUserInfo()==null&&("/search".equals(uri.getPath())||"/imgres".equals(uri.getPath()));
         }catch(IllegalArgumentException invalid){return false;}
     }
+    static boolean navigation(String value){
+        if(page(value))return true;
+        try{
+            java.net.URI uri=java.net.URI.create(value);
+            if(!"https".equals(uri.getScheme())||uri.getUserInfo()!=null||uri.getPort()!=-1)return false;
+            String host=uri.getHost(),path=uri.getPath();
+            return ("www.google.com".equals(host)&&(path.startsWith("/httpservice/")||path.startsWith("/sorry/")||
+                path.equals("/httpservice")||path.equals("/webhp")))||
+                "consent.google.com".equals(host)||"sorry.google.com".equals(host);
+        }catch(IllegalArgumentException invalid){return false;}
+    }
     static boolean image(String value){
         if(value.startsWith("data:image/"))return value.length()<=3000000&&value.substring(0,Math.min(40,value.length())).matches("data:image/(png|jpeg|webp|gif|avif);base64,.+");
         if(value.length()>8192)return false;

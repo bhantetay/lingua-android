@@ -5452,6 +5452,7 @@ public class MainActivity extends Activity {
         }catch(RuntimeException unavailable){googlePictures(entry,sense,null);return;}
         bar.addView(iconButton("back","Back",()->{if(web.canGoBack())web.goBack();else dialog.dismiss();}));
         weight(bar,text("Google Images",Design.SECTION,ink,true));
+        bar.addView(iconButton("rotate-ccw","Retry search",()->web.start(address)));
         bar.addView(link("Browser",()->{dialog.dismiss();googlePictures(entry,sense,null);}));
         bar.addView(iconButton("close","Close",dialog::dismiss));
         add(shell,bar);add(shell,status);divider(shell);
@@ -5463,7 +5464,7 @@ public class MainActivity extends Activity {
             return true;
         });
         dialog.setOnDismissListener(dlg->web.closePicker());
-        showSheet(dialog,-1);web.loadUrl(address);
+        showSheet(dialog,-1);web.start(address);
     }
     private Dialog googleSheet;
     private String googleSense="";

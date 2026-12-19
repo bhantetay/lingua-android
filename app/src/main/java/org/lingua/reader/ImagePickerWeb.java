@@ -16,7 +16,25 @@ final class ImagePickerWeb extends WebView {
     private final int slop;
     private float startX,startY;
     private boolean moved,closed;
-    private int sequence;
+    private int sequence,load;
+    private boolean retried;
+    private String initial;
+    private static final String READY="Boolean(document.body && (document.body.innerText.trim() || document.querySelector('input, img, canvas, iframe')))";
+    void start(String address){
+        initial=address;retried=false;sequence++;
+        hint.accept("Loading pictures…");loadUrl(address);
+    }
+    private void checkPage(int request){
+        if(closed||request!=load||!ImageSearch.page(getUrl()))return;
+        evaluateJavascript(READY,visible->{
+            if(closed||request!=load)return;
+            if("true".equals(visible)){
+                if(fetch==null)hint.accept("Tap a picture to preview it");
+            }else if(!retried){
+                retried=true;hint.accept("Trying again…");loadUrl(initial);
+            }else hint.accept("No pictures loaded. Tap retry or use Browser.");
+        });
+    }
     private Future<?> fetch;
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -27,10 +45,23 @@ final class ImagePickerWeb extends WebView {
         WebSettings settings=getSettings();
         settings.setAllowContentAccess(false);settings.setAllowFileAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);settings.setJavaScriptEnabled(true);
         setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
-                return req.isForMainFrame()&&!ImageSearch.page(req.getUrl().toString());
+                if(!req.isForMainFrame()||ImageSearch.navigation(req.getUrl().toString()))return false;
+                hint.accept("Use Browser to open other sites.");
+                return true;
+            }
+            @Override public void onPageStarted(WebView view,String url,Bitmap icon){
+                load++;
+                if(!ImageSearch.page(url))hint.accept("Google Images");
+            }
+            @Override public void onPageFinished(WebView view,String url){
+                int request=load;
+                postDelayed(()->checkPage(request),950);
+            }
+            @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response){
+                if(request.isForMainFrame()&&!closed)hint.accept("Google is unavailable. Try Browser.");
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){
                 if(request.isForMainFrame()&&!closed)hint.accept("Couldn’t load pictures. Try the browser.");
