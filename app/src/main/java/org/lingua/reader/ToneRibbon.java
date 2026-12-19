@@ -18,7 +18,7 @@ final class ToneRibbon extends View {
     private ToneFlow flow;
     private float[] edges;
     private String[] words,readings;
-    private float cursor,offset,downX,downY;
+    private float cursor,target,offset,downX,downY;
     private int active,press;
     private long last;
     private boolean animate;
@@ -50,7 +50,11 @@ final class ToneRibbon extends View {
     }
     void move(float position,boolean motion){
         if(flow==null||flow.words.isEmpty())return;
-        animate=motion;cursor=position;
+        target=position;
+        if(!motion||!animate||position<cursor-1||position-cursor>3){
+            cursor=position;last=0;
+        }
+        animate=motion;
         int index=(int)position;
         if(index!=active){
             active=index;
@@ -59,20 +63,36 @@ final class ToneRibbon extends View {
         }
         invalidate();
     }
-    private float y(int tone,float t){return dp*(55-42*ToneFlow.height(tone,t));}
+    private float y(int before,int tone,int after,float t){
+        return dp*(55-42*ToneFlow.contour(before,tone,after,t));
+    }
     @Override protected void onDraw(Canvas canvas){
         if(flow==null||active<0)return;
         long now=android.os.SystemClock.uptimeMillis();
-        float goal=Math.max(0,Math.min(edges[edges.length-1]-getWidth(),
-            (edges[active]+edges[active+1])/2-getWidth()*.5f));
-        if(edges[edges.length-1]<getWidth())goal=(edges[edges.length-1]-getWidth())/2;
-        float mix=!animate||last==0?1:1-(float)Math.exp(-(now-last)/64f);
-        last=now;offset+=(goal-offset)*mix;
+        boolean snap=last==0||!animate;
+        long elapsed=snap?16:now-last;
+        last=now;
+        if(animate){
+            cursor=ToneFlow.follow(cursor,target,elapsed);
+            if(target-cursor>.001f)postInvalidateOnAnimation();
+        }
+        int focus=(int)cursor;
+        float fraction=cursor-focus;
+        int count=flow.words.get(focus).tones.length;
+        if(!animate)fraction=((int)(fraction*count)+.5f)/count;
+        float total=edges[words.length];
+        float inset=Math.min(12*dp,getWidth()*.1f);
+        float px=edges[focus]+fraction*(edges[focus+1]-edges[focus]);
+        float goal=total+2*inset<=getWidth()?(total-getWidth())*.5f:
+                Math.max(-inset,Math.min(total-getWidth()+inset,px-getWidth()*.5f));
+        if(snap)offset=goal;
+        else offset+=(goal-offset)*(1-(float)Math.exp(-elapsed/86f));
         if(Math.abs(goal-offset)>.5f)postInvalidateOnAnimation();
+
         ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(dp);
-        ink.setColor(muted);ink.setAlpha(38);
+        ink.setColor(muted);ink.setAlpha(30);
         canvas.drawLine(0,34*dp,getWidth(),34*dp,ink);
-        float previous=-1;
+        float dotY=34*dp;
         for(int i=0;i<words.length;i++){
             float left=edges[i]-offset,right=edges[i+1]-offset;
             if(right<0)continue;
@@ -81,41 +101,39 @@ final class ToneRibbon extends View {
             float width=(right-left)/tones.length;
             for(int s=0;s<tones.length;s++){
                 int tone=tones[s];
-                float x=left+s*width,a=x+width*.13f,b=x+width*.87f;
-                boolean current=i==active&&s==(int)((cursor-active)*tones.length);
-                ink.setStyle(Paint.Style.STROKE);ink.setColor(muted);ink.setAlpha(64);ink.setStrokeWidth(dp);
-                if(tone<0){
-                    previous=-1;
-                    for(float dash=a;dash<b;dash+=7*dp)canvas.drawLine(dash,34*dp,dash+2*dp,34*dp,ink);
-                }else{
-                    if(previous>=0){
-                        curve.rewind();curve.moveTo(x,previous);
-                        curve.cubicTo(a,previous,x,y(tone,0),a,y(tone,0));canvas.drawPath(curve,ink);
-                    }
-                    previous=y(tone,1);
-                    curve.rewind();curve.moveTo(a,y(tone,0));
-                    curve.quadTo((a+b)/2,2*y(tone,.5f)-(previous+y(tone,0))/2,b,previous);
-                    ink.setColor(i==active?accent:muted);ink.setAlpha(i==active?255:150);
-                    ink.setStrokeWidth((i==active?2.6f:1.7f)*dp);canvas.drawPath(curve,ink);
-                    if(s+1<tones.length||i+1<words.length){
-                        int next=s+1<tones.length?tones[s+1]:flow.words.get(i+1).tones[0];
-                        if(next>=0){ink.setColor(muted);ink.setAlpha(64);ink.setStrokeWidth(dp);
-                            canvas.drawLine(b,previous,x+width,previous,ink);}
-                    }
+                int before=-2,after=-2;
+                if(s>0)before=tones[s-1];
+                else if(i>0){
+                    int[] prior=flow.words.get(i-1).tones;
+                    before=prior[prior.length-1];
                 }
-                if(current){
-                    float t=animate?(cursor-active)*tones.length-s:.5f;
-                    float px=a+t*(b-a),py=y(tone,t);
-                    ink.setStyle(Paint.Style.FILL);ink.setColor(accent);ink.setAlpha(45);canvas.drawCircle(px,py,9*dp,ink);
-                    ink.setAlpha(255);canvas.drawCircle(px,py,4*dp,ink);
+                if(s+1<tones.length)after=tones[s+1];
+                else if(i+1<words.length)after=flow.words.get(i+1).tones[0];
+                float x=left+s*width;
+                if(i==focus&&s==(int)(fraction*tones.length))
+                    dotY=y(before,tone,after,fraction*tones.length-s);
+                ink.setColor(i==focus?accent:muted);
+                ink.setAlpha(tone<0?110:i==focus?255:168);
+                ink.setStrokeWidth((i==focus?2.3f:1.6f)*dp);
+                curve.rewind();
+                curve.moveTo(x,y(before,tone,after,0));
+                for(int j=1;j<=40;j++){
+                    float t=j/40f;
+                    if(tone<0&&((int)(width*t/(4*dp))%2)==1)
+                        curve.moveTo(x+t*width,y(before,tone,after,t));
+                    else curve.lineTo(x+t*width,y(before,tone,after,t));
                 }
+                canvas.drawPath(curve,ink);
             }
             float center=(left+right)/2;
-            label.setColor(i==active?accent:primary);label.setTextSize(17*sp);
+            label.setColor(i==focus?accent:primary);label.setTextSize(17*sp);
             canvas.drawText(words[i],center,63*dp+18*sp,label);
-            label.setColor(i==active?primary:muted);label.setTextSize(12*sp);
+            label.setColor(i==focus?primary:muted);label.setTextSize(12*sp);
             canvas.drawText(readings[i],center,63*dp+40*sp,label);
         }
+        ink.setStyle(Paint.Style.FILL);ink.setColor(accent);ink.setAlpha(46);
+        canvas.drawCircle(px-offset,dotY,9*dp,ink);
+        ink.setAlpha(255);canvas.drawCircle(px-offset,dotY,4*dp,ink);
     }
     @Override public boolean onTouchEvent(MotionEvent event){
         if(active<0)return false;

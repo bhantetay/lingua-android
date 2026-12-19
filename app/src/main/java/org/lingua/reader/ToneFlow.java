@@ -76,6 +76,25 @@ final class ToneFlow {
         }
         return limit-.001f;
     }
+    // Smooth the gaps between word callbacks without delaying the reader's text highlight.
+    static float follow(float from,float to,long millis){
+        if(to<=from)return from;
+        float interval=Math.min(34,Math.max(0,millis));
+        return from+(to-from)*(1-(float)Math.exp(-interval/42f));
+    }
+    // Use the same continuous curve for the line and marker, including across unequal widths.
+    static float contour(int before,int tone,int after,float t){
+        final float margin=.17f;
+        if(t<margin&&before!=-2)return join(before,tone,.5f+.5f*t/margin);
+        if(t>1-margin&&after!=-2)return join(tone,after,.5f+.5f*(t-1)/margin);
+        float start=before==-2?0:margin,end=after==-2?1:1-margin;
+        float u=(t-start)/(end-start);
+        return height(tone,u*u*(3-2*u));
+    }
+    private static float join(int left,int right,float t){
+        float a=height(left,1),b=height(right,0);
+        return a+(b-a)*t*t*(3-2*t);
+    }
     static float height(int tone,float t){
         switch(tone){
             case 1:return .41f-.31f*t;

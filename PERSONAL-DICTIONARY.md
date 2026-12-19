@@ -119,6 +119,8 @@ Dictionary → Research uses the same search and filters as Saved. Choose marked
 
 ### Review research
 
+Tap **Paste** beside ChatGPT reply to fill the results field from the clipboard. Lingua checks before replacing different text. Tap **Review** to inspect the results before applying any changes.
+
 Paste results accepts the full ChatGPT message with introductory text, a timing label, code fences and trailing commentary. Lingua reads keyed rows with tabs, including the wide spaces some chat editors substitute for tabs. It never guesses columns from ordinary spaces. New replies use 36 columns. Older 35- and 16-column replies still work. A short saved reply with a fenced 35-column table can also be opened through Files → Review returned file to preview the text.
 
 If ready rows repeat a sense, propose duplicate meanings within a word, disagree about word details or fail validation, tap Needs attention to compare saved and proposed meanings. That entire word stays unchanged. Select all includes only valid proposals. Paste corrected rows after applying the rest. Older keys for updated words will be skipped. Different words can legitimately share an English translation. The separate shared translations check is still available in Files. CSV and JSON file imports remain strict.

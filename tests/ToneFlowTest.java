@@ -46,6 +46,25 @@ public class ToneFlowTest {
         }
         assert ToneFlow.height(2,0)>ToneFlow.height(2,1);
         assert ToneFlow.height(4,.3f)<ToneFlow.height(4,0);
+        for(int left=-1;left<5;left++)for(int right=-1;right<5;right++){
+            float end=ToneFlow.contour(-2,left,right,1);
+            float next=ToneFlow.contour(left,right,-2,0);
+            assert Math.abs(end-next)<.0001f;
+            for(int j=0;j<=100;j++){
+                float y=ToneFlow.contour(left,right,left,j/100f);
+                assert y>=0&&y<=1;
+            }
+        }
+        float dot=.6f;
+        for(int i=0;i<20;i++){
+            float next=ToneFlow.follow(dot,1.2f,16);
+            assert next>=dot&&next<1.2f&&next-dot<.2f;
+            dot=next;
+        }
+        assert dot>1.19f&&ToneFlow.follow(dot,1,16)==dot;
+        f.begin(0,.25f,0);
+        assert f.position(500)==.5f;
+        assert f.position(1000)==1f;
         System.out.println("Tone flow offsets, contours, range timing, fallback and resume passed");
     }
 }

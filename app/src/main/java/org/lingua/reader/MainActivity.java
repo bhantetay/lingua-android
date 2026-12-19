@@ -895,14 +895,7 @@ public class MainActivity extends Activity {
         row.addView(iconButton("skip-back","Previous sentence",()->advanceSpeech(-1)));
         audioPlay=iconButton("play","Play",this::resumeAudio);row.addView(audioPlay);
         row.addView(iconButton("skip-forward","Next sentence",()->advanceSpeech(1)));flexible(row);
-        rateButton=link("",()->{
-            String[] speeds={"0.5×","0.65×","0.75×","0.85×","1×","1.25×","1.5×","2×"};
-            sheetMenu("Playback speed",speeds,i->{
-                boolean playing=audioPlaying;if(playing)pauseAudio();
-                audioSpeed=Float.parseFloat(speeds[i].replace("×",""));
-                prefs.edit().putFloat("audio:speed",audioSpeed).apply();updateAudio();if(playing)resumeAudio();
-            });
-        });
+        rateButton=link("",this::playbackSpeedMenu);
         rateButton.setMinWidth(d(48));rateButton.setPadding(0,0,0,0);row.addView(rateButton);
         LinearLayout info=horizontal();info.setPadding(d(10),0,0,0);
         audioLabel=text("",Design.LABEL,muted,false);weight(info,audioLabel);
@@ -911,6 +904,38 @@ public class MainActivity extends Activity {
         add(inner,row);add(inner,info);
         int pos=root.indexOfChild(readerFooter);root.addView(audioBar,Math.max(1,pos),new LinearLayout.LayoutParams(-1,-2));
         updateAudio();enter(audioBar,8,false,165);
+    }
+    private static final int MIN_SPEED_PERCENT=25;
+    private void playbackSpeedMenu(){
+        ToolMenu menu=new ToolMenu("Playback speed");
+        int[] rates={25,30,40,50,65,75,85,100,110,125,150,200};
+        int columns=getResources().getConfiguration().fontScale>1.3f?3:4;
+        LinearLayout row=null;
+        for(int i=0;i<rates.length;i++){
+            if(i%columns==0){
+                if(i>0)divider(menu.rows);
+                row=horizontal();add(menu.rows,row);
+            }
+            float speed=rates[i]/100f;
+            boolean current=Math.round(audioSpeed*100)==rates[i];
+            TextView option=action(speedLabel(speed),false,()->{
+                menu.dialog.dismiss();
+                if(speed==audioSpeed)return;
+                boolean playing=audioPlaying;
+                if(playing)pauseAudio();
+                audioSpeed=speed;
+                prefs.edit().putFloat("audio:speed",speed).apply();
+                updateAudio();if(playing)resumeAudio();
+            });
+            option.setPadding(0,d(6),0,d(6));
+            styleTab(option,current);
+            if(current)option.setTextColor(accent);
+            weight(row,option);
+        }
+        menu.show();
+    }
+    private String speedLabel(float speed){
+        return Float.toString(speed).replaceAll("[.]0$","")+"×";
     }
     private void updateAudio(){
         if(audioBar==null||audioBook==null)return;
@@ -924,7 +949,7 @@ public class MainActivity extends Activity {
             int t=flow.words.get(0).tones[0];
             toneStatus.setText(t<0?"Uncertain":ToneFlow.NAMES[t]);
         }
-        rateButton.setText(Float.toString(audioSpeed).replaceAll("[.]0$","")+"×");
+        rateButton.setText(speedLabel(audioSpeed));
         rateButton.setContentDescription("Playback speed "+audioSpeed);
         repeatButton.setAlpha(audioRepeat?1f:.55f);repeatButton.setSelected(audioRepeat);
         repeatButton.setContentDescription(audioRepeat?"Turn repeat off":"Turn repeat on");
@@ -970,7 +995,7 @@ public class MainActivity extends Activity {
                         sp.setSpan(new SpeechHighlight(roleColor("Highlighting")),displayStart(view,p.start+w.start),displayEnd(view,p.start+w.end),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                 }}if(old!=sp)view.setText(sp,TextView.BufferType.SPANNABLE);}}highlightedParagraph=highlight?audioParagraph:-1;}
-    private void audioSettings(){LinearLayout form=studioForm();Spinner mode=new Spinner(this);mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Original","Translation","Bilingual"}){public View getView(int pos,View v,ViewGroup parent){TextView t=(TextView)super.getView(pos,v,parent);t.setTextColor(ink);return t;}public View getDropDownView(int pos,View v,ViewGroup parent){TextView t=(TextView)super.getDropDownView(pos,v,parent);t.setTextColor(ink);t.setBackgroundColor(paper);return t;}});mode.setSelection(Math.max(0,Arrays.asList("Original","Translation","Bilingual").indexOf(audioMode)));add(form,text("Playback sequence",Design.LABEL,muted,true));add(form,mode);gap(form,8);EditText speed=studioField(form,"Speed (0.5–2.0)",""+audioSpeed,false),delay=studioField(form,"Pause between sentences (milliseconds)",""+audioPause,false);speed.setInputType(8194);delay.setInputType(2);CheckBox repeat=new CheckBox(this);repeat.setText(repeatLabel());repeat.setTextColor(ink);repeat.setChecked(audioRepeat);add(form,repeat);formSheet("Audio settings",form,dlg->{try{float s=Float.parseFloat(speed.getText().toString());int p=Integer.parseInt(delay.getText().toString());if(!Float.isFinite(s)||s<.5f||s>2f||p<0||p>5000)throw new IllegalArgumentException();boolean was=audioPlaying;pauseAudio();audioMode=mode.getSelectedItem().toString();audioSpeed=s;audioPause=p;audioRepeat=repeat.isChecked();prefs.edit().putString("audio:mode",audioMode).putFloat("audio:speed",s).putInt("audio:pause",p).putBoolean("audio:repeat",audioRepeat).apply();if(audioBook!=null){audioPart=0;buildSpeech();if(was)resumeAudio();}updateAudio();dlg.dismiss();if(screen==3)showSettings();}catch(Exception e){toast("Enter valid speed and pause values");}});}
+    private void audioSettings(){LinearLayout form=studioForm();Spinner mode=new Spinner(this);mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Original","Translation","Bilingual"}){public View getView(int pos,View v,ViewGroup parent){TextView t=(TextView)super.getView(pos,v,parent);t.setTextColor(ink);return t;}public View getDropDownView(int pos,View v,ViewGroup parent){TextView t=(TextView)super.getDropDownView(pos,v,parent);t.setTextColor(ink);t.setBackgroundColor(paper);return t;}});mode.setSelection(Math.max(0,Arrays.asList("Original","Translation","Bilingual").indexOf(audioMode)));add(form,text("Playback sequence",Design.LABEL,muted,true));add(form,mode);gap(form,8);EditText speed=studioField(form,"Speed (0.25–2.0)",""+audioSpeed,false),delay=studioField(form,"Pause between sentences (milliseconds)",""+audioPause,false);speed.setInputType(8194);delay.setInputType(2);CheckBox repeat=new CheckBox(this);repeat.setText(repeatLabel());repeat.setTextColor(ink);repeat.setChecked(audioRepeat);add(form,repeat);formSheet("Audio settings",form,dlg->{try{float s=Float.parseFloat(speed.getText().toString());int p=Integer.parseInt(delay.getText().toString());if(!Float.isFinite(s)||s<MIN_SPEED_PERCENT/100f||s>2f||p<0||p>5000)throw new IllegalArgumentException();boolean was=audioPlaying;pauseAudio();audioMode=mode.getSelectedItem().toString();audioSpeed=s;audioPause=p;audioRepeat=repeat.isChecked();prefs.edit().putString("audio:mode",audioMode).putFloat("audio:speed",s).putInt("audio:pause",p).putBoolean("audio:repeat",audioRepeat).apply();if(audioBook!=null){audioPart=0;buildSpeech();if(was)resumeAudio();}updateAudio();dlg.dismiss();if(screen==3)showSettings();}catch(Exception e){toast("Enter valid speed and pause values");}});}
     private void audioMenu(Book b,int i){
         int saved=Math.max(0,Math.min(b.paragraphs.size()-1,prefs.getInt("audio:position:"+b.id,i)));
         ToolMenu menu=new ToolMenu("Listen");
@@ -1441,14 +1466,49 @@ public class MainActivity extends Activity {
     private void pasteResearch(){pasteResearch("");}
     private void pasteResearch(String reply){
         LinearLayout form=studioForm();
-        EditText input=studioField(form,"Paste the whole ChatGPT reply",reply,true);
-        input.setMinLines(6);input.setSaveEnabled(false);
-        add(form,text("Lingua finds the table and sets aside words with conflicts. You choose which updates to apply.",Design.LABEL,muted,false));
+        EditText input=field("Copy the whole reply from ChatGPT",reply);
+        input.setSingleLine(false);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                |android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setGravity(Gravity.TOP|Gravity.START);
+        input.setMinLines(6);input.setMaxLines(9);input.setSaveEnabled(false);
+        LinearLayout heading=horizontal();
+        weight(heading,text("ChatGPT reply",Design.BODY,ink,true));
+        LinearLayout paste=horizontal();
+        paste.setMinimumHeight(d(Design.TOUCH));paste.setPadding(d(12),0,d(4),0);
+        paste.addView(new Glyph("clipboard-paste",accent),d(18),d(18));space(paste,8);
+        paste.addView(text("Paste",Design.BODY,accent,true));
+        paste.setContentDescription("Paste ChatGPT reply from clipboard");
+        touch(paste,Color.TRANSPARENT,Design.RADIUS,()->pasteReply(input));
+        heading.addView(paste);add(form,heading);
+        add(form,input);gap(form,Design.X3);
+        add(form,text("Review the results before saving. Words with conflicts are shown separately.",Design.LABEL,muted,false));
         formSheet("Paste research results",form,"Review",d->{
             String raw=input.getText().toString();
             if(raw.trim().isEmpty()){input.setError("Paste research results first");return;}
             d.dismiss();reviewBatch(raw,true);
         });
+    }
+    private void pasteReply(EditText input){
+        ClipData data;
+        try{
+            data=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+        }catch(RuntimeException unavailable){
+            toast("Clipboard unavailable. Try pasting into the text field.");return;
+        }
+        // Only accept direct text. Never resolve a clipboard URI or copy rich spans into the editor.
+        CharSequence text=data==null||data.getItemCount()==0?null:data.getItemAt(0).getText();
+        if(text==null||text.toString().trim().isEmpty()){toast("Copy the ChatGPT reply first.");return;}
+        if(text.length()>ResearchFile.LIMIT){toast("This reply is too long. Try a smaller batch.");return;}
+        String reply=text.toString();
+        if(reply.contentEquals(input.getText())){toast("This reply is already pasted.");return;}
+        Runnable insert=()->{
+            if(!input.isAttachedToWindow())return;
+            input.setError(null);input.setText(reply);input.setSelection(0);input.scrollTo(0,0);
+            input.announceForAccessibility("Reply pasted");
+        };
+        if(input.getText().toString().trim().isEmpty())insert.run();
+        else confirmSheet("Replace this reply?","This will replace the text in the box. Your dictionary stays unchanged.","Replace",insert);
     }
     private void reviewBatch(String raw){reviewBatch(raw,false);}
     private void reviewBatch(String raw,boolean pasted){
@@ -3398,16 +3458,16 @@ public class MainActivity extends Activity {
     private void speechSlider(LinearLayout col,boolean speed){
         LinearLayout row=horizontal();String label=ui(speed?"Pronunciation speed":"Volume");
         weight(row,text(label,15,ink,false));TextView value=text("",14,accent,true);row.addView(value);add(col,row);
-        SeekBar slider=new SeekBar(this);slider.setContentDescription(label);slider.setMax(speed?150:100);
+        SeekBar slider=new SeekBar(this);slider.setContentDescription(label);slider.setMax(speed?200-MIN_SPEED_PERCENT:100);
         slider.setThumbTintList(ColorStateList.valueOf(accent));slider.setProgressTintList(ColorStateList.valueOf(accent));
-        slider.setProgress(speed?Math.round(audioSpeed*100)-50:prefs.getInt("settings:volume",100));
+        slider.setProgress(speed?Math.round(audioSpeed*100)-MIN_SPEED_PERCENT:prefs.getInt("settings:volume",100));
         SeekBar.OnSeekBarChangeListener changes=new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar v){}
             public void onStopTrackingTouch(SeekBar v){}
             public void onProgressChanged(SeekBar v,int p,boolean user){
-                value.setText(speed?String.format(Locale.ROOT,"%.2f×",(p+50)/100f):p+"%");
+                value.setText(speed?String.format(Locale.ROOT,"%.2f×",(p+MIN_SPEED_PERCENT)/100f):p+"%");
                 if(!user)return;
-                if(speed){audioSpeed=(p+50)/100f;prefs.edit().putFloat("audio:speed",audioSpeed).apply();}
+                if(speed){audioSpeed=(p+MIN_SPEED_PERCENT)/100f;prefs.edit().putFloat("audio:speed",audioSpeed).apply();}
                 else prefs.edit().putInt("settings:volume",p).apply();
             }
         };
