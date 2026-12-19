@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.util.*;
 import org.json.*;
 
-/** Five fixed entries. The phone owns the data and never imports from this sheet. */
+/** Five fixed entries. Only usage notes can return from the sheet. */
 final class DictionarySync {
     static final String[] HEADER={"Thai","Romanization","English","Usage notes","Definition","Grammar",
         "Example","Example reading","Example translation","Example source","Word family","Literal meaning",
@@ -116,6 +116,56 @@ final class DictionarySync {
             .put("data",new JSONArray().put(new JSONObject().put("columnMetadata",columns).put("rowData",data)));
         return new JSONObject().put("properties",new JSONObject().put("title","Lingua · Dictionary sync test"))
             .put("sheets",new JSONArray().put(sheet));
+    }
+    // Work on a copy. Validate every row before the caller applies any notes.
+    static JSONArray notes(JSONArray base,JSONArray local,JSONArray remote)throws Exception{
+        if(remote==null||remote.length()!=base.length()||local.length()!=base.length())throw new Conflict();
+        JSONArray merged=new JSONArray(local.toString()),updates=new JSONArray();
+        Map<String,JSONArray> byKey=new HashMap<>();
+        int last=HEADER.length-1;
+        for(int i=1;i<remote.length();i++){
+            JSONArray r=remote.getJSONArray(i);
+            if(byKey.put(r.optString(last),r)!=null)throw new Conflict();
+        }
+        for(int i=1;i<base.length();i++){
+            JSONArray before=base.getJSONArray(i),phone=merged.getJSONArray(i);
+            String key=before.getString(last);
+            JSONArray sheet=byKey.get(key);
+            if(sheet==null)throw new Conflict();
+            String value=sheet.optString(3),old=before.getString(3);
+            if(old.equals(value)||phone.getString(3).equals(value))continue;
+            if(!old.equals(phone.getString(3))||value.trim().isEmpty()||value.trim().startsWith("=")
+                ||value.length()>4000||!(sheet.get(3) instanceof String))throw new Conflict();
+            for(int c:new int[]{0,2,last})if(!before.getString(c).equals(phone.getString(c)))throw new Conflict();
+            phone.put(3,value);
+            updates.put(new JSONArray().put(key).put(old).put(value));
+        }
+        if(updates.length()>0&&changes(base,merged,remote).getJSONArray("data").length()!=0)throw new Conflict();
+        return updates;
+    }
+    static void applyNotes(JSONArray entries,JSONArray ids,JSONArray updates,boolean undo)throws Exception{
+        List<JSONObject> targets=new ArrayList<>();
+        for(int i=0;i<updates.length();i++){
+            JSONArray edit=updates.getJSONArray(i);
+            String[] key=edit.getString(0).substring(1).split("-");
+            String id=ids.getString(Integer.parseInt(key[0]));
+            JSONObject entry=null;
+            for(int k=0;k<entries.length();k++){
+                JSONObject e=entries.optJSONObject(k);
+                if(e!=null&&id.equals(e.optString("researchId"))){
+                    if(entry!=null)throw new Conflict();
+                    entry=e;
+                }
+            }
+            if(entry==null)throw new Conflict();
+            String sense=PersonalLexicon.meanings(entry.getString("meaning")).get(Integer.parseInt(key[1])-1);
+            JSONObject d=ResearchFile.detail(entry,sense);
+            if(!d.optString("usage").equals(edit.getString(undo?2:1)))throw new Conflict();
+            if(entry.optJSONObject("senseDetails")==null)entry.put("senseDetails",new JSONObject());
+            entry.getJSONObject("senseDetails").put(sense,d);
+            targets.add(d);
+        }
+        for(int i=0;i<targets.size();i++)targets.get(i).put("usage",updates.getJSONArray(i).getString(undo?1:2));
     }
     static JSONObject changes(JSONArray base,JSONArray local,JSONArray remote)throws Exception{
         if(remote==null||remote.length()!=base.length()||local.length()!=base.length()

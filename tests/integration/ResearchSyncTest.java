@@ -42,6 +42,16 @@ public class ResearchSyncTest {
         assert DictionarySync.changes(base,local,local).getJSONArray("data").length()==0;
         remote.put(1,new JSONArray(base.getJSONArray(3).toString()).put(3,"a sheet edit"));
         reject(base,local,remote);
+        JSONArray notes=DictionarySync.notes(base,base,remote);
+        assert notes.length()==1;
+        detail.put("usage","=1+1");
+        DictionarySync.applyNotes(entries,ids,notes,false);
+        assert detail.getString("usage").equals("a sheet edit");
+        DictionarySync.applyNotes(entries,ids,notes,true);
+        assert detail.getString("usage").equals("=1+1");
+        try{DictionarySync.notes(base,local,remote);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
+        remote.getJSONArray(1).put(3,"=IMPORTDATA()");
+        try{DictionarySync.notes(base,base,remote);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
         remote.put(1,remote.getJSONArray(2));
         reject(base,local,remote);
         remote.remove(1);reject(base,local,remote);

@@ -1456,8 +1456,21 @@ public class MainActivity extends Activity {
             mainHandler.removeCallbacks(autoPilot);
             if(on)mainHandler.postDelayed(autoPilot,1500);
         });
-        add(form,text("Only the five selected words update while Lingua is open. Changes in Sheets stay there.",Design.LABEL,muted,false));
+        add(form,text("Lingua checks these five words on reopening and after edits. Only Usage notes can come back from Sheets.",Design.LABEL,muted,false));
+        CheckBox incoming=studyCheck("Accept usage notes from Sheets",state.getBoolean("notes",false));
+        add(form,incoming);
+        incoming.setOnCheckedChangeListener((b,on)->state.edit().putBoolean("notes",on).apply());
         Dialog sheet=formSheet("Dictionary sync",form,"Sync now",d->{d.dismiss();preparePilot(false);});
+        if(state.contains("undoNotes"))add(form,link("Undo last note import",()->{
+            if(pilotBusy){toast("Wait for sync to finish");return;}
+            try{
+                JSONArray ids=new JSONArray(state.getString("ids","[]"));
+                if(!DictionarySync.rows(vocab,ids).toString().equals(state.getString("undoBase","")))throw new Exception();
+                DictionarySync.applyNotes(vocab,ids,new JSONArray(state.getString("undoNotes","[]")),true);
+                state.edit().remove("undoNotes").remove("undoBase").apply();
+                saveReviews();sheet.dismiss();toast("Previous notes restored");
+            }catch(Exception ex){toast("Entries changed since the import");}
+        }));
         add(form,link("Disconnect test sheet",()->{
             if(pilotBusy){toast("Wait for this check to finish");return;}
             state.edit().clear().apply();sheet.dismiss();toast("Disconnected · Spreadsheet kept in Drive");
@@ -1480,7 +1493,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     pilotBusy=false;
                     if(!foreground||isDestroyed()||isFinishing()||(!automatic&&origin!=body))return;
-                    if(automatic&&(!state.getBoolean("auto",false)||unchanged))return;
+                    if(automatic&&(!state.getBoolean("auto",false)||(unchanged&&!state.getBoolean("notes",false))))return;
                     if(!snapshot.equals(prefs.getString("vocab","[]"))){
                         if(!automatic)toast("Dictionary changed · Try again");
                         mainHandler.postDelayed(autoPilot,3500);return;
@@ -1561,6 +1574,25 @@ public class MainActivity extends Activity {
                 }
                 JSONArray base=new JSONArray(state.getString("base","[]"));
                 JSONArray remote=ResearchSheets.pilot(token,id,null).optJSONArray("values");
+                if(state.getBoolean("notes",false)){
+                    JSONArray edits=DictionarySync.notes(base,rows,remote);
+                    if(edits.length()>0){
+                        runOnUiThread(()->{
+                            try{
+                                if(isDestroyed()||isFinishing()||!foreground||!state.getBoolean("notes",false)
+                                    ||(!manual&&!state.getBoolean("auto",false))||!ids.toString().equals(state.getString("ids",""))
+                                    ||!DictionarySync.rows(vocab,ids).toString().equals(rows.toString()))throw new Exception();
+                                DictionarySync.applyNotes(vocab,ids,edits,false);
+                                String merged=DictionarySync.rows(vocab,ids).toString();
+                                saveReviews();
+                                state.edit().putString("base",merged).putString("undoBase",merged)
+                                    .putString("undoNotes",edits.toString()).putLong("verified",System.currentTimeMillis()).apply();
+                                pilotEnd("Usage notes received · "+edits.length(),true);
+                            }catch(Exception e){pilotEnd("Notes changed · Check again",false);}
+                        });
+                        return;
+                    }
+                }
                 JSONObject changes=DictionarySync.changes(base,rows,remote);
                 if(changes.getJSONArray("data").length()>0){
                     if(!manual&&!state.getBoolean("auto",false))throw new IOException();
