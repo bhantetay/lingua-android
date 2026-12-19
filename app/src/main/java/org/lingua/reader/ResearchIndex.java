@@ -1,0 +1,43 @@
+package org.lingua.reader;
+
+import java.util.*;
+import java.util.function.Function;
+import org.json.*;
+
+/** One read-only snapshot shared by Saved, Research and the batch picker. */
+final class ResearchIndex {
+    final String snapshot,events;
+    final Set<String> pending,active=new HashSet<>();
+    final List<Map<Integer,List<String>>> byScope=new ArrayList<>();
+    final Map<Integer,List<ResearchProgress.Word>> groups=new HashMap<>();
+    final int total;
+
+    boolean matches(String vocabulary,String history){
+        return snapshot.equals(vocabulary)&&events.equals(history);
+    }
+
+    ResearchIndex(String snapshot,String events,Function<JSONObject,String> identity)throws Exception{
+        this.snapshot=snapshot;this.events=events;
+        JSONArray entries=new JSONArray(snapshot);
+        pending=ResearchProgress.pending(new JSONArray(events));
+        Map<String,ResearchProgress.Word> words=new LinkedHashMap<>();
+        for(int k=0;k<4;k++)byScope.add(new LinkedHashMap<>());
+        for(int i=0;i<entries.length();i++){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+            JSONObject entry=entries.optJSONObject(i);if(entry==null)continue;
+            List<String> senses=ResearchFile.senses(entry);if(senses.isEmpty())senses.add("");
+            ResearchProgress.Word word=words.computeIfAbsent(identity.apply(entry),unused->new ResearchProgress.Word());
+            String rev=entry.has("researchId")&&!pending.isEmpty()?ResearchFile.revision(entry):null;
+            for(int n=0;n<senses.size();n++){
+                String meaning=senses.get(n),key=rev==null?"":ResearchBatch.key(entry,rev,n);
+                boolean waiting=pending.contains(key),done=ResearchProgress.done(entry,meaning);
+                word.add(i,done,waiting);if(waiting)active.add(key);
+                for(int k=0;k<4;k++)if(ResearchProgress.eligible(k,done,waiting)){
+                    byScope.get(k).computeIfAbsent(i,x->new ArrayList<>()).add(meaning);
+                }
+            }
+        }
+        total=words.size();
+        for(ResearchProgress.Word word:words.values())groups.computeIfAbsent(word.status(),k->new ArrayList<>()).add(word);
+    }
+}

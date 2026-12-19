@@ -32,7 +32,7 @@ final class CompletionMark extends View {
         if(!ValueAnimator.areAnimatorsEnabled())return;
         progress=0;
         animation=ValueAnimator.ofFloat(0,1);
-        animation.setDuration(kind==Kind.CHECK?470:840);
+        animation.setDuration(kind==Kind.CHECK?320:550);
         animation.setInterpolator(new LinearInterpolator());
         animation.addUpdateListener(a->{progress=a.getAnimatedFraction();invalidate();});
         animation.start();

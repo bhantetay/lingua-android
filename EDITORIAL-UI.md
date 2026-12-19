@@ -18,3 +18,7 @@ Settings → Interface → Motion preview replays the same marks used for vocabu
 ### Finding and organising items
 
 Library, Read, Saved and long option menus offer a clear control while searching. Library folders use the same sheet pattern as other forms. Started books show progress on both shelves. Saved keeps the pronunciation with its headword and places research status below the meanings. The count row offers direct sorting. Research shows the completed word count against all words, while Flashcards distinguishes an empty set from a completed review queue. Settings includes short descriptions in English and Thai. Shared menu rows stack long values or accommodate narrow screens and enlarged text.
+
+### Dictionary responsiveness
+
+Switching dictionary tabs retains the app navigation and replaces only the content area. Saved, Research and the batch picker share one background calculation for the current vocabulary and batch history. Updating either input invalidates the result. A short loading indicator appears only on slow first loads. Tab, book, word panel and confirmation transitions use shorter movement and respect Android’s animation setting. Dictionary entries use the sheet transition alone to avoid a second slide inside the opening sheet.
