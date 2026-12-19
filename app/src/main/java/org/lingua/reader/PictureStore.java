@@ -74,18 +74,27 @@ final class PictureStore {
         return decode(read(new FileInputStream(file(c,name)),6000000),1200);
     }
     private static byte[] fetch(String address,String host,int limit)throws IOException{
+        return fetch(address,host,limit,true);
+    }
+    private static byte[] fetch(String address,String host,int limit,boolean retry)throws IOException{
         URL url=new URL(address);
         if(!"https".equals(url.getProtocol())||!host.equals(url.getHost())||url.getUserInfo()!=null||url.getPort()!=-1)throw new IOException();
         HttpURLConnection h=(HttpURLConnection)url.openConnection();
         h.setRequestProperty("User-Agent","LinguaReader/0.1 (https://github.com/bhantetay/lingua-android)");
         h.setInstanceFollowRedirects(false);h.setConnectTimeout(9000);h.setReadTimeout(12000);
         try{
-            if(h.getResponseCode()!=200)throw new IOException();
+            int status=h.getResponseCode();
+            if(retry&&(status==502||status==503||status==504)&&h.getHeaderField("Retry-After")==null){
+                h.disconnect();
+                try{Thread.sleep(1200);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new InterruptedIOException();}
+                return fetch(address,host,limit,false);
+            }
+            if(status!=200)throw new IOException();
             return read(h.getInputStream(),limit);
         }finally{h.disconnect();}
     }
     static Bitmap thumbnail(Photo p)throws IOException{
-        return decode(fetch(p.thumbnail,"upload.wikimedia.org",3000000),1024);
+        return decode(fetch(p.thumbnail,p.thumbnail.startsWith("https://thumb.wikimedia.org/")?"thumb.wikimedia.org":"upload.wikimedia.org",3000000),1024);
     }
     private static JSONObject query(String path)throws Exception{
         return new JSONObject(new String(fetch("https://commons.wikimedia.org"+path,"commons.wikimedia.org",1500000),StandardCharsets.UTF_8));
@@ -95,7 +104,7 @@ final class PictureStore {
         return field==null?"":org.jsoup.Jsoup.parse(field.optString("value")).text();
     }
     static List<Photo> search(String words)throws Exception{
-        JSONArray pages=query("/w/rest.php/v1/search/page?q="+Uri.encode("File:"+words)+"&limit=18").getJSONArray("pages");
+        JSONArray pages=query("/w/rest.php/v1/search/page?q="+Uri.encode("File:"+words)+"&limit=36").getJSONArray("pages");
         StringJoiner ids=new StringJoiner("|");
         for(int i=0;i<pages.length();i++){
             JSONObject page=pages.getJSONObject(i);
@@ -112,7 +121,7 @@ final class PictureStore {
             JSONObject fields=info.getJSONObject("extmetadata");
             String license=meta(fields,"LicenseShortName"),artist=meta(fields,"Artist");
             String thumb=info.optString("thumburl"),source=info.optString("descriptionurl");
-            if(!thumb.startsWith("https://upload.wikimedia.org/")||!source.startsWith("https://commons.wikimedia.org/")||license.isEmpty())continue;
+            if(!(thumb.startsWith("https://upload.wikimedia.org/")||thumb.startsWith("https://thumb.wikimedia.org/"))||!source.startsWith("https://commons.wikimedia.org/")||license.isEmpty())continue;
             hits.add(new Photo(page.optString("title").replaceFirst("^File:",""),source,
                 (artist.isEmpty()?"":artist+" · ")+license,thumb));
             if(hits.size()==12)break;

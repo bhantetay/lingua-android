@@ -5402,7 +5402,7 @@ public class MainActivity extends Activity {
         String key=pictureKey(entry,sense);
         ToolMenu menu=new ToolMenu("Visual reference");
         menu.group(sense);
-        menu.item("search","Find on Wikimedia Commons",true,()->findPicture(key,sense));
+        menu.item("search","Find on Wikimedia Commons",true,()->findPicture(key,entry.optString("word"),entry.optString("source")));
         menu.item("image","Choose from device",true,()->pickPicture(key,false));
         menu.item("camera","Take a photo",true,()->pickPicture(key,true));
         menu.item("clipboard-paste","Paste picture",false,()->{
@@ -5411,15 +5411,11 @@ public class MainActivity extends Activity {
         });
         if(pictures().contains(key)){
             boolean expand=prefs.getBoolean("expandPictures",false);
-            menu.group("Saved picture");
+            menu.group("Saved pictures");
+            menu.item("book-open","View pictures",true,()->{newPicture=key;openSaved(entry);});
             menu.item("image",expand?"Collapse pictures by default":"Show pictures by default",false,()->{
                 prefs.edit().putBoolean("expandPictures",!expand).apply();openSaved(entry);
             });
-            menu.item("trash-2","Remove picture",false,()->confirmSheet("Remove picture?","This keeps the word and its meanings.","Remove",()->{
-                String old=pictures().getString(key,"");
-                pictures().edit().remove(key).remove(key+"source").remove(key+"credit").apply();
-                discardPicture(old);openSaved(entry);
-            }));
         }
         menu.show();
     }
@@ -5464,9 +5460,10 @@ public class MainActivity extends Activity {
         });
     }
     private boolean alivePicture(Dialog dialog){return !isFinishing()&&!isDestroyed()&&dialog.isShowing();}
-    private void findPicture(String key,String sense){
+    private void findPicture(String key,String word,String source){
         LinearLayout form=studioForm(),results=vertical();
-        EditText query=studioField(form,"Search Wikimedia Commons",sense,false);
+        EditText query=studioField(form,"Search Wikimedia Commons",word,false);
+        query.setTextLocale(locale(source));
         add(form,text("Only the search words are sent when you tap Search.",Design.LABEL,muted,false));gap(form,12);add(form,results);
         int[] search={0};
         formSheet("Find a picture",form,"Search",dialog->{
@@ -5482,6 +5479,10 @@ public class MainActivity extends Activity {
                         if(!alivePicture(dialog)||ticket!=search[0])return;
                         results.removeAllViews();
                         if(hits.isEmpty())add(results,text("No photographs found. Try different words.",Design.BODY,muted,false));
+                        else{
+                            add(results,text(hits.size()==1?"One picture found. Try another search for more.":"Choose a picture  ·  "+hits.size(),Design.LABEL,muted,true));
+                            gap(results,8);
+                        }
                         LinearLayout row=null;
                         for(int i=0;i<hits.size();i++){
                             if(i%2==0){row=horizontal();add(results,row);gap(results,6);}else space(row,6);
@@ -5528,10 +5529,21 @@ public class MainActivity extends Activity {
                             for(int i=0;i<vocab.length();i++){
                                 JSONObject j=vocab.optJSONObject(i);if(j==null)continue;
                                 for(String meaning:ResearchFile.senses(j))if(key.equals(pictureKey(j,meaning))){
-                                    String old=pictures().getString(key,"");
-                                    pictures().edit().putString(key,name).putString(key+"source",source)
-                                        .putString(key+"credit",credit+(cropped&&!credit.isEmpty()?" · Cropped":"")).apply();
-                                    discardPicture(old);dialog.dismiss();for(Dialog parent:origin)parent.dismiss();
+                                    List<String> album=album(key).names;
+                                    SharedPreferences.Editor edit=pictures().edit();
+                                    if(!album.isEmpty()&&!pictures().contains(key+"album")){
+                                        String old=album.get(0);
+                                        edit.putString(old+"credit",pictures().getString(key+"credit",""))
+                                            .putString(old+"source",pictures().getString(key+"source",""))
+                                            .remove(key+"credit").remove(key+"source");
+                                    }
+                                    album.add(name);
+                                    edit.putString(key+"album",String.join(",",album))
+                                        .putString(name+"source",source)
+                                        .putString(name+"credit",credit+(cropped&&!credit.isEmpty()?" · Cropped":""));
+                                    if(album.size()==1)edit.putString(key,name);
+                                    edit.apply();previewName=name;
+                                    dialog.dismiss();for(Dialog parent:origin)parent.dismiss();
                                     newPicture=key;openSaved(j);return;
                                 }
                             }
@@ -5545,6 +5557,9 @@ public class MainActivity extends Activity {
     }
     private void showPicture(LinearLayout parent,String key,int height){
         String name=pictures().getString(key,"");if(name.isEmpty())return;
+        displayPicture(parent,name,height);
+    }
+    private void displayPicture(LinearLayout parent,String name,int height){
         ImageView image=new ImageView(this);image.setContentDescription("Visual reference");
         parent.addView(image,-1,d(height));gap(parent,8);
         image.post(()->{
@@ -5557,16 +5572,57 @@ public class MainActivity extends Activity {
             });
         });
     }
+    private String previewName="";
+    private PictureAlbum album(String key){
+        return new PictureAlbum(pictures().getString(key,""),pictures().getString(key+"album",""),previewName);
+    }
     private void pictureSection(LinearLayout parent,JSONObject entry,String sense,Dialog[] dialog){
         String key=pictureKey(entry,sense);
         if(!pictures().contains(key))return;
         gap(parent,14);divider(parent);
-        LinearLayout details=vertical();showPicture(details,key,180);
-        String credit=pictures().getString(key+"credit","");
-        if(!credit.isEmpty()){add(details,text(credit,Design.LABEL,muted,false));entrySource(details,pictures().getString(key+"source",""));}
-        add(details,link("Manage picture",()->{dialog[0].dismiss();pictureMenu(entry,sense);}));
-        entrySection(parent,"Visual reference",details,key.equals(newPicture)||prefs.getBoolean("expandPictures",false));
-        if(key.equals(newPicture))newPicture="";
+        PictureAlbum album=album(key);
+        List<String> names=album.names;
+        LinearLayout details=vertical(),nav=horizontal(),photo=vertical();
+        TextView position=text("",Design.LABEL,muted,false);position.setGravity(Gravity.CENTER);
+        Runnable render=()->{
+            String name=album.current();
+            photo.removeAllViews();
+            position.setText((album.index+1)+" of "+names.size()+(name.equals(pictures().getString(key,""))?" · Main":""));
+            displayPicture(photo,name,180);
+            String meta=pictures().contains(key+"album")?name:key;
+            String credit=pictures().getString(meta+"credit","");
+            if(!credit.isEmpty()){
+                add(photo,text(credit,Design.LABEL,muted,false));
+                entrySource(photo,pictures().getString(meta+"source",""));
+            }
+            if(!name.equals(pictures().getString(key,"")))add(photo,link("Use for entry and flashcards",()->{
+                pictures().edit().putString(key,name).apply();previewName=name;newPicture=key;
+                dialog[0].dismiss();openSaved(entry);
+            }));
+        };
+        if(names.size()>1){
+            nav.addView(iconButton("back","Previous picture",()->{album.turn(-1);render.run();}));
+            weight(nav,position);
+            nav.addView(iconButton("next","Next picture",()->{album.turn(1);render.run();}));
+            add(details,nav);
+        }
+        add(details,photo);render.run();
+        LinearLayout tools=horizontal();
+        weight(tools,link("Add picture",()->{dialog[0].dismiss();pictureMenu(entry,sense);}));
+        tools.addView(iconButton("trash-2","Remove this picture",()->confirmSheet("Remove this picture?","Your word and any other pictures will stay saved.","Remove",()->{
+            String name=names.remove(album.index);
+            SharedPreferences.Editor edit=pictures().edit().remove(name+"credit").remove(name+"source");
+            if(names.isEmpty())edit.remove(key).remove(key+"album").remove(key+"source").remove(key+"credit");
+            else{
+                edit.putString(key+"album",String.join(",",names));
+                edit.putString(key,album.remainingMain());
+                newPicture=key;
+            }
+            edit.apply();discardPicture(name);dialog[0].dismiss();openSaved(entry);
+        })));
+        add(details,tools);
+        entrySection(parent,"Visual reference"+(names.size()>1?"  ·  "+names.size():""),details,key.equals(newPicture)||prefs.getBoolean("expandPictures",false));
+        if(key.equals(newPicture)){newPicture="";previewName="";}
     }
     private void fullEntry(List<Integer> records){
         LinearLayout form=studioForm();Dialog[] dialog=new Dialog[1];
