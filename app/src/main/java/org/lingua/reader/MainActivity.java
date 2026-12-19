@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
             collectionFilter=b.getString("collectionFilter","");researchFilter=b.getString("researchFilter","");
             savedPart=b.getString("savedPart","");dateFrom=b.getString("dateFrom","");dateTo=b.getString("dateTo","");
             savedBook=b.getString("savedBook","");savedLanguage=b.getString("savedLanguage","");alphabetical=b.getBoolean("alphabetical");
-            wordQuery=b.getString("lingua:query","");wordFilter=b.getString("lingua:filter","All");showWords();}else if(restore==3)settingsPage(b.getInt("settingsPage",0));else showLibrary();loadReadings();reloadSegmentationLexicon();if(b!=null)restoreImageSearch(b);}
+            wordQuery=b.getString("lingua:query","");wordFilter=b.getString("lingua:filter","All");showWords();}else if(restore==3)settingsPage(b.getInt("settingsPage",0));else showLibrary();loadReadings();reloadSegmentationLexicon();if(b!=null)restoreImageSearch(b);receivePicture(getIntent());}
     @Override protected void onSaveInstanceState(Bundle state){state.putString("pictureTarget",pictureTarget);state.putString("cameraName",cameraName);state.putInt("settingsPage",section);state.putInt("lingua:screen",screen);state.putString("lingua:readQuery",readQuery);state.putString("lingua:query",wordQuery);state.putString("lingua:filter",wordFilter);state.putInt("dictionaryTab",dictionaryTab);state.putString("lookupQuery",lookupQuery);
         state.putString("collectionFilter",collectionFilter);state.putString("researchFilter",researchFilter);
         state.putString("savedPart",savedPart);state.putString("dateFrom",dateFrom);state.putString("dateTo",dateTo);
@@ -5421,6 +5421,20 @@ public class MainActivity extends Activity {
         }
         menu.show();
     }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        receivePicture(intent);
+    }
+    private void receivePicture(Intent intent){
+        if(!Intent.ACTION_SEND.equals(intent.getAction()))return;
+        if(intent==getIntent())setIntent(new Intent(this,MainActivity.class));
+        if(googleSheet==null||!alivePicture(googleSheet)||screen!=2){
+            toast("Open Google Images from a saved word first");return;
+        }
+        android.net.Uri uri=intent.getData();
+        if(!PictureShareActivity.allowed(this,uri)){toast("Share the image itself or choose a downloaded picture");return;}
+        loadPicture(googleSense,uri,null,googleSheet);
+    }
     private Dialog googleSheet;
     private String googleSense="";
     private EditText googleTerms;
@@ -5442,9 +5456,9 @@ public class MainActivity extends Activity {
         add(form,text(sense,Design.BODY,muted,false));gap(form,16);divider(form);gap(form,14);
         EditText terms=studioField(form,"Search words",restored==null?word:restored,false);
         terms.setTextLocale(locale(entry.optString("source")));
-        add(form,text("Hold a picture and choose Copy image. Close the browser tab, then tap Paste picture here.",Design.BODY,muted,false));
+        add(form,text("Hold a picture, tap Share image and choose Lingua. You can preview it before saving.",Design.BODY,muted,false));
         gap(form,12);
-        add(form,action("Open Google Images",false,()->{
+        Runnable browseImages=()->{
             try{
                 Intent browse=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(ImageSearch.google(terms.getText().toString())));
                 // A null session requests a Custom Tab without binding a browser service.
@@ -5455,10 +5469,11 @@ public class MainActivity extends Activity {
                 startActivity(browse);
             }catch(IllegalArgumentException e){terms.setError("Enter up to 180 characters");}
             catch(ActivityNotFoundException e){toast("No browser available");}
-        }));
+        };
         add(form,link("Choose a downloaded picture",()->{googleSheet.dismiss();pickPicture(key,false);}));
         googleTerms=terms;googleSense=key;
-        googleSheet=formSheet("Google Images",form,"Paste picture",dialog->pastePicture(key,dialog));
+        add(form,link("Paste copied picture",()->pastePicture(key,googleSheet)));
+        googleSheet=formSheet("Google Images",form,"Open Google Images",dialog->browseImages.run());
         googleSheet.setOnDismissListener(dialog->{
             if(googleSheet==dialog){googleSheet=null;googleTerms=null;googleSense="";}
         });
@@ -5503,9 +5518,11 @@ public class MainActivity extends Activity {
         Dialog loading=formSheet("Visual reference",form,"Cancel",Dialog::dismiss);
         pictureIo.execute(()->{
             try{
-                Bitmap bitmap=PictureStore.decode(PictureStore.read(camera==null?getContentResolver().openInputStream(uri):new FileInputStream(camera),16000000),1200);
+                Bitmap bitmap=camera!=null?PictureStore.decode(PictureStore.read(new FileInputStream(camera),16000000),1200)
+                    :PictureStore.fromUri(this,uri);
                 runOnUiThread(()->{if(alivePicture(loading)){loading.dismiss();previewPicture(key,bitmap,"","",origin);}});
-            }catch(Exception e){runOnUiThread(()->{if(alivePicture(loading)){loading.dismiss();toast("Choose a readable image under 16 MB");}});}
+            }catch(Exception e){runOnUiThread(()->{if(alivePicture(loading)){loading.dismiss();toast(e instanceof FileNotFoundException?"Picture expired. Try Share image or choose a download.":
+                    e instanceof SecurityException?"No access to the image. Choose a downloaded picture.":"Couldn’t open image. Try another under 16 MB.");}});}
             finally{if(camera!=null)camera.delete();}
         });
     }

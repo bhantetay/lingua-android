@@ -51,6 +51,20 @@ final class PictureStore {
             return out.toByteArray();
         }
     }
+    static Bitmap fromUri(Context context,Uri uri)throws IOException{
+        byte[] data=read(context.getContentResolver().openInputStream(uri),16000000);
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            try{
+                return ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(data)),(decoder,info,source)->{
+                    int side=Math.max(info.getSize().getWidth(),info.getSize().getHeight());
+                    if(side<=0||side>24000)throw new IllegalArgumentException();
+                    decoder.setTargetSampleSize((side+1199)/1200);
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+            }catch(IOException|IllegalArgumentException unsupported){/* Try the legacy decoder below. */}
+        }
+        return decode(data,1200);
+    }
     static Bitmap decode(byte[] bytes,int max)throws IOException{
         BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;
         BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt);
