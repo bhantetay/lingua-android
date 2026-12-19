@@ -5406,7 +5406,7 @@ public class MainActivity extends Activity {
         String key=pictureKey(entry,sense);
         ToolMenu menu=new ToolMenu("Visual reference");
         menu.group(sense);
-        menu.item("search","Find on Google Images",true,()->googlePictures(entry,sense,null));
+        menu.item("search","Find on Google Images",true,()->pickGoogleImage(entry,sense));
         menu.item("search","Find on Wikimedia Commons",true,()->findPicture(key,entry.optString("word"),entry.optString("source")));
         menu.item("image","Choose from device",true,()->pickPicture(key,false));
         menu.item("camera","Take a photo",true,()->pickPicture(key,true));
@@ -5434,6 +5434,36 @@ public class MainActivity extends Activity {
         android.net.Uri uri=intent.getData();
         if(!PictureShareActivity.allowed(this,uri)){toast("Share the image itself or choose a downloaded picture");return;}
         loadPicture(googleSense,uri,null,googleSheet);
+    }
+    private void pickGoogleImage(JSONObject entry,String sense){
+        String word=entry.optString("word"),key=pictureKey(entry,sense);
+        String address;
+        try{address=ImageSearch.google(word);}catch(IllegalArgumentException e){googlePictures(entry,sense,null);return;}
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout shell=vertical(),bar=horizontal();shell.setBackgroundColor(paper);
+        bar.setPadding(d(8),0,d(8),0);
+        TextView status=text("Tap a picture to preview it",Design.LABEL,muted,false);
+        status.setPadding(d(20),0,d(20),d(10));status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        ImagePickerWeb web;
+        try{
+            web=new ImagePickerWeb(this,pictureIo,status::setText,(bitmap,url)->{
+                if(alivePicture(dialog))previewPicture(key,bitmap,url,url.isEmpty()?"":"Google Images",dialog);
+            });
+        }catch(RuntimeException unavailable){googlePictures(entry,sense,null);return;}
+        bar.addView(iconButton("back","Back",()->{if(web.canGoBack())web.goBack();else dialog.dismiss();}));
+        weight(bar,text("Google Images",Design.SECTION,ink,true));
+        bar.addView(link("Browser",()->{dialog.dismiss();googlePictures(entry,sense,null);}));
+        bar.addView(iconButton("close","Close",dialog::dismiss));
+        add(shell,bar);add(shell,status);divider(shell);
+        shell.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+        dialog.setContentView(shell);
+        dialog.setOnKeyListener((dlg,code,event)->{
+            if(code!=KeyEvent.KEYCODE_BACK||!web.canGoBack())return false;
+            if(event.getAction()==KeyEvent.ACTION_UP)web.goBack();
+            return true;
+        });
+        dialog.setOnDismissListener(dlg->web.closePicker());
+        showSheet(dialog,-1);web.loadUrl(address);
     }
     private Dialog googleSheet;
     private String googleSense="";
@@ -5581,7 +5611,15 @@ public class MainActivity extends Activity {
         CheckBox crop=new CheckBox(this);crop.setText("Crop to a square");crop.setTextColor(ink);crop.setMinHeight(d(48));add(form,crop);
         int w=image.getWidth(),h=image.getHeight(),s=Math.min(w,h);
         Bitmap square=Bitmap.createBitmap(image,(w-s)/2,(h-s)/2,s,s);
-        crop.setOnCheckedChangeListener((button,on)->view.setImageBitmap(on?square:image));
+        TextView size=text("",Design.LABEL,muted,false);
+        add(form,size);gap(form,8);
+        java.util.function.Consumer<Bitmap> display=selected->{
+            view.setImageBitmap(selected);
+            int width=selected.getWidth(),height=selected.getHeight();
+            size.setText(width+" × "+height+" px"+(Math.max(width,height)<480?"  ·  Small image":""));
+        };
+        display.accept(image);
+        crop.setOnCheckedChangeListener((button,on)->display.accept(on?square:image));
         if(!credit.isEmpty()){add(form,text(credit,Design.LABEL,muted,false));entrySource(form,source);}
         add(form,text("Saved on this device only. Pictures are excluded from exports and backups.",Design.LABEL,muted,false));
         boolean[] saving={false};

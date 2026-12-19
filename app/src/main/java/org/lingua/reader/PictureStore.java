@@ -107,6 +107,16 @@ final class PictureStore {
             return read(h.getInputStream(),limit);
         }finally{h.disconnect();}
     }
+    static Bitmap web(String address)throws IOException{
+        if(!ImageSearch.image(address))throw new IOException();
+        if(address.startsWith("data:"))return decode(android.util.Base64.decode(address.substring(address.indexOf(',')+1),android.util.Base64.DEFAULT),1200);
+        URL url=new URL(address);
+        for(InetAddress ip:InetAddress.getAllByName(url.getHost())){
+            if(ip.isLoopbackAddress()||ip.isAnyLocalAddress()||ip.isSiteLocalAddress()||ip.isLinkLocalAddress()||
+                ip.isMulticastAddress()||(ip instanceof Inet6Address&&(ip.getAddress()[0]&254)==252))throw new IOException();
+        }
+        return decode(fetch(address,url.getHost(),16000000,false),1200);
+    }
     static Bitmap thumbnail(Photo p)throws IOException{
         return decode(fetch(p.thumbnail,p.thumbnail.startsWith("https://thumb.wikimedia.org/")?"thumb.wikimedia.org":"upload.wikimedia.org",3000000),1024);
     }
