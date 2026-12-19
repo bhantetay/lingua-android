@@ -73,4 +73,14 @@ With Gemini on tap, Open Dictionary first defaults to on. Local results remain v
 
 Long-press the original text and drag Android’s selection handles within one paragraph. Choose **Translate with Gemini** in the selection toolbar or its overflow. Copy and Look up remain available. Only Look up has a 300-character limit. The translation uses the original selected range without display separators, inline glosses or surrounding prose. The result sheet offers listening, copying and retry. Selection results have a separate local cache and do not overwrite paragraph translations or vocabulary. Android handles cannot cross separate paragraph views.
 
-When the meaning panel is open, a short tap on the book text or its blank space closes the panel and clears the lookup highlight. The tap is consumed so it cannot also open another word. Paragraph controls, scrolling and native long-press selection retain their own gestures.
+When the meaning panel is open, tap another word to switch the lookup at the same panel height. Tap blank space to dismiss it. Paragraph controls, scrolling and native long-press selection retain their own gestures.
+
+### Focused playback and Tone flow
+
+* Select text within one original paragraph and choose **Read selection** to hear only that range. Android may put the action in the selection toolbar’s overflow. Display spacing and separators are excluded.
+* Choose **Read sentence** from the word menu or selection toolbar to hear the sentence containing the first selected character. Android identifies boundaries for the book language. An unpunctuated Thai paragraph can be a single sentence. Use **Read selection** for exact boundaries.
+* The margin speaker and **Read just this paragraph** stop at the end of the paragraph. The speaker is visible by default unless turned off in reading settings. Repeat stays inside the chosen range. These actions leave the continuous listening position intact. **Play from this paragraph** still uses the original, translated or bilingual playback preference.
+* Expand **Tone flow** for Thai. Each curve represents a syllable in the local reading, with manual corrections taking priority. Dashes mark uncertain readings. Tap a word to pause and hear that word again. A saved Thai entry with a known reading also has a collapsible chart.
+* The contours illustrate lexical tones. They do not measure the voice. The playhead uses speech-engine ranges where available and estimates timing between boundaries. “Estimated” indicates that no word timing has arrived. Playback restarts at the current word after a pause. Reduced motion keeps the active marker still within each syllable.
+
+Check a middle selection with Thai spacing enabled, a paragraph containing multiple sentences, an unpunctuated passage, and a missing voice. Verify the end boundary with repeat on and off. Check scrolling, switching words, blank taps and replay after rotation.

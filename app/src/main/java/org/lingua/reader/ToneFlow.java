@@ -1,0 +1,69 @@
+package org.lingua.reader;
+
+import java.util.*;
+
+/** Offsets belong to the exact utterance. Curves are teaching contours, never measured pitch. */
+final class ToneFlow {
+    static final String[] NAMES={"Mid","Low","Falling","High","Rising"};
+    static final class Word {
+        final int start,end;
+        final String text,reading;
+        final int[] tones;
+        Word(String text,int start,int end,ThaiReading.Reading ref){
+            this.text=text;this.start=start;this.end=end;
+            reading=ref==null?"":LearnerReading.display(text,ref.roman).replace(" · ","-");
+            String[] names=ref==null?new String[]{""}:ref.tones.split(" · ");
+            tones=new int[names.length];
+            for(int i=0;i<tones.length;i++)tones[i]=Arrays.asList(ThaiReading.TONES).indexOf(names[i]);
+        }
+    }
+    final List<Word> words=new ArrayList<>();
+    final int length;
+    ToneFlow(String text,List<int[]> ranges,java.util.function.Function<String,ThaiReading.Reading> lookup){
+        length=text.length();
+        for(int[] r:ranges){
+            String token=text.substring(r[0],r[1]);
+            if(token.codePoints().anyMatch(Character::isLetterOrDigit))
+                words.add(new Word(token,r[0],r[1],lookup.apply(token)));
+        }
+    }
+    // Estimated time is used only between speech-engine boundaries or without callbacks.
+    private long anchor;
+    private int first,limit;
+    private float speed;
+    boolean timed;
+    void begin(long now,float rate,int offset){
+        timed=false;anchor=now;first=0;limit=words.size();speed=rate;
+        while(first+1<limit&&words.get(first).end<=offset)first++;
+    }
+    void range(long now,int start,int end){
+        if(start<0||end<=start||end>length)return;
+        int a=first;
+        while(a<words.size()&&words.get(a).end<=start)a++;
+        if(a==words.size()||words.get(a).start>=end)return;
+        int b=a+1;
+        while(b<words.size()&&words.get(b).start<end)b++;
+        if(timed&&first==a&&limit==b)return;
+        first=a;limit=b;anchor=now;timed=true;
+    }
+    float position(long now){
+        if(limit==0)return 0;
+        float elapsed=Math.max(0,now-anchor)*speed;
+        for(int i=first;i<limit;i++){
+            Word w=words.get(i);
+            float duration=w.tones[0]<0?Math.min(660,165+36*w.text.length()):250*w.tones.length;
+            if(elapsed<duration)return i+elapsed/duration;
+            elapsed-=duration;
+        }
+        return limit-.001f;
+    }
+    static float height(int tone,float t){
+        switch(tone){
+            case 1:return .41f-.31f*t;
+            case 2:return .8f+.32f*t-1.04f*t*t;
+            case 3:return .56f+.37f*t*t;
+            case 4:return .12f+1.55f*(t-.31f)*(t-.31f);
+            default:return .5f;
+        }
+    }
+}

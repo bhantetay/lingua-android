@@ -1,0 +1,40 @@
+package org.lingua.reader;
+
+import java.util.*;
+
+public class ToneFlowTest {
+    public static void main(String[] args){
+        String text="มา หนังสือ! abc";
+        ToneFlow f=new ToneFlow(text,Arrays.asList(new int[]{0,2},new int[]{2,3},
+            new int[]{3,10},new int[]{10,11},new int[]{12,15}),
+            w->w.equals("มา")?ThaiReading.manual("maa:M"):w.equals("หนังสือ")?ThaiReading.manual("nang:R sue:R"):null);
+        assert f.words.size()==3;
+        assert f.words.get(0).tones[0]==0;
+        assert Arrays.equals(f.words.get(1).tones,new int[]{4,4});
+        assert f.words.get(2).tones[0]==-1;
+        f.begin(100,1,0);
+        assert !f.timed&&f.position(100)==0;
+        assert f.position(351)>1;
+        f.range(360,0,2);
+        assert f.timed&&f.position(900)<1;
+        f.range(910,3,10);
+        assert f.position(1160)==1.5f;
+        f.range(1200,0,2);
+        assert f.position(1210)>1.5f;
+        f.range(1230,12,15);
+        assert f.position(1230)==2;
+        f.begin(0,.5f,3);
+        assert !f.timed&&f.position(500)==1.5f;
+        f.range(510,-1,200);
+        assert !f.timed;
+        f.range(520,3,15);
+        assert f.position(3000)>2&&f.position(3000)<3;
+        for(int t=0;t<5;t++)for(int j=0;j<=100;j++){
+            float y=ToneFlow.height(t,j/100f);
+            assert y>=0&&y<=1;
+        }
+        assert ToneFlow.height(2,0)>ToneFlow.height(2,1);
+        assert ToneFlow.height(4,.3f)<ToneFlow.height(4,0);
+        System.out.println("Tone flow offsets, contours, range timing, fallback and resume passed");
+    }
+}
