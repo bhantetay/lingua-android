@@ -889,12 +889,35 @@ public class MainActivity extends Activity {
                     if(saved){showSaved();revealTab(slide);return;}
                     currentResearchKeys=active;
                     if(batchScope>=0){new BatchSheet(byScope,pending).open();return;}
-                    researchOverview(groups,words.size());revealTab(slide);
+                    researchOverview(groups,words.size(),events);revealTab(slide);
                 });
             }catch(Exception e){runOnUiThread(()->{if(body==origin){if(saved)showSaved();toast("Could not read research history");}});}
         });
     }
-    private void researchOverview(Map<Integer,List<ResearchProgress.Word>> groups,int total){
+    private void clearAwaiting(int count,String events){
+        String message="Stop waiting for "+count+(count==1?" word?":" words?")+
+            " Saved words, completed research and batch history will stay. You can still import replies later.";
+        alert().setTitle("Clear awaiting results?").setMessage(message).setNegativeButton("Cancel",null)
+            .setPositiveButton("Clear list",(dialog,which)->{
+                LinearLayout origin=body;
+                io.execute(()->{
+                    try{
+                        JSONArray history=new JSONArray(events);
+                        ResearchProgress.closeAll(history);
+                        String updated=history.toString();
+                        runOnUiThread(()->{
+                            if(body!=origin||isFinishing()||isDestroyed())return;
+                            if(!events.equals(prefs.getString("batchHistory","[]"))){
+                                showWords();toast("The list changed. Please check it again.");return;
+                            }
+                            prefs.edit().putString("batchHistory",updated).apply();
+                            showWords();toast("Awaiting results cleared");
+                        });
+                    }catch(JSONException ex){runOnUiThread(()->{if(body==origin)toast("Could not clear the list");});}
+                });
+            }).show();
+    }
+    private void researchOverview(Map<Integer,List<ResearchProgress.Word>> groups,int total,String events){
         LinearLayout col=scroll();gap(col,10);
         int complete=groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
         LinearLayout progress=horizontal();
@@ -915,7 +938,7 @@ public class MainActivity extends Activity {
             reportSection(col,label,list.size(),false,i->{
                 List<Integer> records=list.get(i).records;int index=records.get(0);
                 return vocabularyRow(index,vocab.optJSONObject(index),records);
-            },icon);
+            },icon,status==ResearchProgress.WAITING?()->clearAwaiting(list.size(),events):null);
         }
         gap(col,18);
         TextView create=action("Create research batch",true,()->{batchScope=0;showWords();});
@@ -1031,7 +1054,7 @@ public class MainActivity extends Activity {
             int end=Math.min(pool.size(),page+5);
             for(int k=page;k<end;k++){
                 int index=pool.get(k);JSONObject entry=vocab.optJSONObject(index);divider(list);
-                String sound=entry.optString("pronunciation");
+                String sound=learnerSound(entry);
                 String label=entry.optString("word")+(sound.isEmpty()?"":"   ["+sound+"]");
                 String meaning=String.join(" · ",byScope.get(batchScope).get(index));
                 if(byScope.get(ResearchProgress.WAITING).containsKey(index)&&batchScope==ResearchProgress.ALL)label+=" · Awaiting results";
@@ -1248,9 +1271,9 @@ public class MainActivity extends Activity {
     }
     private View reportRow(int index){return vocabularyRow(index,vocab.optJSONObject(index),Collections.singletonList(index));}
     private void reportSection(LinearLayout col,String name,int count,boolean open,java.util.function.IntFunction<View> build){
-        if(count>0)reportSection(col,name,count,open,build,null);
+        if(count>0)reportSection(col,name,count,open,build,null,null);
     }
-    private void reportSection(LinearLayout col,String name,int count,boolean open,java.util.function.IntFunction<View> build,String icon){
+    private void reportSection(LinearLayout col,String name,int count,boolean open,java.util.function.IntFunction<View> build,String icon,Runnable clear){
         LinearLayout head=horizontal(),rows=vertical();head.setMinimumHeight(d(48));
         if(icon!=null){head.addView(new Glyph(icon,count==0?muted:accent),d(18),d(18));space(head,12);}
         weight(head,text(name,14,count==0?muted:ink,icon==null));space(head,8);
@@ -1261,6 +1284,7 @@ public class MainActivity extends Activity {
             int start;
             public void run(){
                 rows.removeAllViews();int end=Math.min(count,start+10);
+                if(clear!=null)add(rows,link("Clear awaiting results",clear));
                 for(int i=start;i<end;i++)add(rows,build.apply(i));
                 if(count>10){
                     LinearLayout nav=horizontal();
@@ -1650,7 +1674,7 @@ public class MainActivity extends Activity {
             void bind(int i){
                 ResearchFile.Proposal change=changes.get(i);
                 JSONObject entry=showProposal?change.after:change.before;
-                String word=entry.optString("word"),sound=entry.optString("pronunciation");
+                String word=entry.optString("word"),sound=learnerSound(entry);
                 if(sound.isEmpty())sound=entry.optString("thaiReading");
                 head.setText(change.index>=vocab.length()?word+" · New":word);reading.setText(sound.isEmpty()?"":"["+sound+"]");
                 reading.setVisibility(sound.isEmpty()?GONE:VISIBLE);
@@ -1680,7 +1704,7 @@ public class MainActivity extends Activity {
             String[] words=new String[changes.size()];
             for(int i=0;i<words.length;i++){
                 ResearchFile.Proposal p=changes.get(i);
-                String reading=p.after.optString("pronunciation");
+                String reading=learnerSound(p.after);
                 words[i]=p.after.optString("word")+(reading.isEmpty()?"":"  ["+reading+"]")+
                     (selected.contains(p.index)?"  ·  Included":"");
             }
@@ -1709,7 +1733,7 @@ public class MainActivity extends Activity {
             JSONObject entry=preview?change.after:change.before;
             LinearLayout nav=horizontal(),title=vertical();
             title.setGravity(Gravity.CENTER_HORIZONTAL);
-            String word=entry.optString("word"),reading=entry.optString("pronunciation");
+            String word=entry.optString("word"),reading=learnerSound(entry);
             if(change.index>=vocab.length())word=preview?word+" · New":"Not yet saved";
             if(reading.isEmpty())reading=entry.optString("thaiReading");
             TextView head=text(word,Design.TITLE,ink,false);head.setGravity(Gravity.CENTER);head.setIncludeFontPadding(true);
@@ -4926,7 +4950,8 @@ public class MainActivity extends Activity {
         head.setIncludeFontPadding(true);add(card,head);
         TextView reading=text("",17,accent,false);reading.setIncludeFontPadding(true);reading.setGravity(Gravity.CENTER);add(card,reading);
         Runnable paint=()->{
-            String hint=readingFor(token,source,entry);
+            String hint=ThaiReading.thai(token)?learnerSound(entry):"";
+            if(hint.isEmpty())hint=LearnerReading.display(token,readingFor(token,source,entry));
             reading.setText(hint);reading.setVisibility(hint.isEmpty()?View.GONE:View.VISIBLE);
         };
         paint.run();readingBindings.add(()->{if(reading.isAttachedToWindow())paint.run();});
@@ -5099,10 +5124,15 @@ public class MainActivity extends Activity {
             add(parent,linguistic(meaning.substring(split+3),14,muted,entry,meaning));
         }
     }
+    private String learnerSound(JSONObject entry){
+        String word=entry.optString("word");
+        if(userThaiReading(word,entry)!=null)return thaiDisplay(word,entry);
+        return LearnerReading.display(word,entry.optString("pronunciation").trim());
+    }
     private void entryReading(LinearLayout parent,JSONObject entry){
-        String sound=entry.optString("pronunciation").trim();
-        if(sound.isEmpty()||!entry.optString("thaiReading").isEmpty())sound=readingFor(entry.optString("word"),entry.optString("source"),entry);
-        if(!sound.isEmpty())add(parent,text(sound,Design.LABEL,muted,false));
+        String sound=learnerSound(entry);
+        if(sound.isEmpty())sound=LearnerReading.display(entry.optString("word"),readingFor(entry.optString("word"),entry.optString("source"),entry));
+        if(!sound.isEmpty()){gap(parent,3);add(parent,text(sound,Design.BODY,muted,false));}
     }
     private void entrySection(LinearLayout parent,String label,LinearLayout details){
         if(details.getChildCount()==0)return;
@@ -5180,7 +5210,12 @@ public class MainActivity extends Activity {
                 if(k>=6)entrySource(research,value);
                 else entryNote(research,ResearchFile.NAMES[k],value,entry,meaning);
             }
-            if(isThai(entry.optString("source")))addThaiDetail(research,entry.optString("word"),entry);
+            if(isThai(entry.optString("source"))){
+                String original=entry.optString("pronunciation").trim();
+                if(!original.isEmpty()&&!original.equals(learnerSound(entry)))
+                    entryNote(research,"Original transcription",original,entry,meaning);
+                addThaiDetail(research,entry.optString("word"),entry);
+            }
             entryNote(research,"Entry information",entryMeta(entry),entry,meaning);
             entryNote(research,"Collections",String.join(" · ",memberships(entry)),entry,meaning);
             add(research,link("Entry history",()->showMeaningHistory(entry)));
@@ -5475,7 +5510,7 @@ public class MainActivity extends Activity {
             readingBindings.add(()->{if(caption.isAttachedToWindow())render.run();});
     }
     private CharSequence thaiHeading(String word,String reading){String text=word+"  ("+reading+")";SpannableString span=new SpannableString(text);span.setSpan(new android.text.style.RelativeSizeSpan(.84f),word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);span.setSpan(new android.text.style.MetricAffectingSpan(){public void updateDrawState(TextPaint p){p.setTypeface(type().face("latin_sans",400));}public void updateMeasureState(TextPaint p){p.setTypeface(type().face("latin_sans",400));}},word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);span.setSpan(new android.text.style.ForegroundColorSpan(muted),word.length(),text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);return span;}
-    private String thaiSearch(JSONObject j){if(!isThai(j.optString("source")))return "";String w=j.optString("word");StringBuilder b=new StringBuilder(thaiDisplay(w,j));for(ThaiReading.Reading r:thaiAlternatives(w))b.append(' ').append(r.roman).append(' ').append(r.manual).append(' ').append(r.tones);ThaiReading.Reading ref=thaiReference(w);if(ref!=null)b.append(' ').append(ref.manual);return b.toString();}
+    private String thaiSearch(JSONObject j){if(!isThai(j.optString("source")))return "";String w=j.optString("word");StringBuilder b=new StringBuilder(thaiDisplay(w,j));String readable=learnerSound(j);if(readable.isEmpty())readable=LearnerReading.display(w,b.toString());b.append(' ').append(readable).append(' ').append(LearnerReading.search(readable));for(ThaiReading.Reading r:thaiAlternatives(w))b.append(' ').append(r.roman).append(' ').append(r.manual).append(' ').append(r.tones);ThaiReading.Reading ref=thaiReference(w);if(ref!=null)b.append(' ').append(ref.manual);return b.toString();}
     private void addThaiDetail(LinearLayout col,String word,JSONObject j){ThaiReading.Reading user=userThaiReading(word,j);List<ThaiReading.Reading> alt=thaiAlternatives(word);ThaiReading.Reading ref=user!=null?user:thaiReference(word);if(ref!=null){String origin=user!=null?"User-entered":alt.size()==1?"Wiktionary":"Starter · unverified";add(col,text((screen==1?ref.roman+"  ·  ":"")+ref.tones+"  ·  "+origin,Design.CAPTION,muted,false));if(screen==1&&!ref.ipa.isEmpty())add(col,text("IPA: /"+ref.ipa+"/",Design.CAPTION,muted,false));}else if(alt.size()>1){int n=0;for(ThaiReading.Reading r:alt){if(n++>=4)break;add(col,text(r.roman+"  ·  "+r.tones,Design.LABEL,muted,false));}if(alt.size()>4)add(col,text("More readings in dictionary source",Design.CAPTION,muted,false));add(col,text("Ambiguous · choose a checked reading in the entry editor",Design.CAPTION,muted,false));}else{add(col,text("Approximate spelling · listen or add your own reading",Design.CAPTION,muted,false));}if(j!=null&&!j.optString("pronunciation").isEmpty()&&screen!=2)add(col,text("Pronunciation note (unverified): "+j.optString("pronunciation"),Design.CAPTION,muted,false));}
     private String thaiDictionaryLabel(){return thaiDictionaryBusy?"Loading…":thaiLexicon.isEmpty()?"Not downloaded":thaiLexicon.size()+" entries";}
     private File thaiDictionaryFile(){return new File(getFilesDir(),"thai-pronunciation-2022.tsv");}

@@ -160,7 +160,12 @@ public class ResearchBatchTest {
         JSONObject event=new JSONObject().put("keys",new JSONArray(ResearchProgress.keys(fresh)));
         JSONArray history=new JSONArray().put(event);
         assert ResearchBatch.table(part,false,0,ResearchProgress.pending(history)).equals(ResearchBatch.HEADER);
-        event.put("closed",true);
+        history.put(new JSONObject(event.toString())).put(new JSONObject().put("action","Imported"));
+        ResearchProgress.closeAll(history);
+        assert ResearchProgress.pending(history).isEmpty();
+        assert history.length()==3&&event.has("keys")&&!history.getJSONObject(2).has("closed");
+        JSONArray nextBatch=new JSONArray(history.toString()).put(new JSONObject().put("keys",event.getJSONArray("keys")));
+        assert ResearchProgress.pending(nextBatch).size()==1;
         assert ResearchBatch.table(part,false,0,ResearchProgress.pending(history)).equals(fresh);
         String noun=second.replace("\tread\tVerb\t","\tstudy\tNoun\t");
         JSONObject roles=ResearchBatch.review(ready+"\n"+noun,entries).changes.get(0).after;

@@ -161,3 +161,9 @@ ChatGPT prompts omit saved equivalents and sense qualifiers by default. Enable I
 All three levels can supply a brief, evidence-backed sense qualifier. Lingua supplies the brackets. Nine-column Quick replies remain readable.
 
 ChatGPT owns the editorial decision. Ready supplies a verified translation, Replace corrects a sense and Remove retires an erroneous extra sense alongside a valid result for the same entry. Lingua checks exact English headword presence in Standard and Deep examples. A lexical match cannot verify semantic correspondence. Apply commits the reviewed batch with undo support.
+
+### Thai headword readings and waiting batches
+
+Saved entries, flashcards and research review use learner spellings for recognised Thai transcriptions. For example /jâːk/ displays as yâak. Accents show tones (a mid, à low, â falling, á high, ǎ rising). Long vowels use doubled letters. These are reading aids and cannot correct an inaccurate source. Explicit manual readings take priority. Original pronunciation data remains in the editor and exports, with converted transcriptions also available under Research in the full entry. Saved search accepts the visible reading with or without accents.
+
+Expand Awaiting results in Research to clear the entire list after confirmation. This closes outstanding batches in local history, preserving dictionary content, previous research and batch records. A subsequent batch can include the same words again. Late replies still undergo the usual identity and revision checks.
