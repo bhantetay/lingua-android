@@ -1524,7 +1524,26 @@ public class MainActivity extends Activity {
                 else if(manual)startIntentSenderForResult(result.getPendingIntent().getIntentSender(),SYNC_AUTH,null,0,0,0);
                 else pilotEnd("Tap Sync now to reconnect Google Sheets.",false);
             }catch(Exception ex){pilotEnd("Check your Google connection.",false);}
-        }).addOnFailureListener(ex->pilotEnd("Could not connect to Google Sheets.",false));
+        }).addOnFailureListener(this::pilotAuthFailure);
+    }
+    private void pilotAuthFailure(Exception failure){
+        int code=failure instanceof com.google.android.gms.common.api.ApiException
+            ?((com.google.android.gms.common.api.ApiException)failure).getStatusCode():-1;
+        String message;
+        switch(code){
+            case 7:case 15:message="Check your internet connection and try again.";break;
+            case 10:message="Google could not verify Lingua. Check the app’s registration in Google Cloud.";break;
+            case 16:case 12501:message="Google sign-in did not finish. No data was sent.";break;
+            default:message="Google did not grant access. Check the account and Lingua’s Google Cloud setup.";
+        }
+        if(code>=0)message+=" (Google "+code+")";
+        boolean show=pilotManual&&foreground&&!isDestroyed()&&!isFinishing()&&pilotOrigin==body;
+        pilotEnd(message,false);
+        if(show){
+            LinearLayout form=studioForm();
+            add(form,text(message,Design.BODY,ink,false));
+            formSheet("Google Sheets connection",form,"Done",Dialog::dismiss);
+        }
     }
     private void pilotAccess(String token){
         if(!pilotBusy||pilotRows==null||isDestroyed())return;
@@ -3320,9 +3339,13 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==601||req==602){pictureResult(req==602,result,data);return;}
         if(req==SYNC_AUTH){
             if(!pilotBusy)return;
-            if(result!=RESULT_OK||data==null){pilotEnd("Connection cancelled",false);return;}
-            try{pilotAccess(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).getAccessToken());}
-            catch(Exception ex){pilotEnd("Check your Google connection.",false);}
+            // A failed Google resolution can carry an ApiException even with RESULT_CANCELED.
+            if(data==null){pilotAuthFailure(null);return;}
+            try{
+                String token=Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).getAccessToken();
+                if(result!=RESULT_OK||token==null||token.isEmpty()){pilotAuthFailure(null);return;}
+                pilotAccess(token);
+            }catch(Exception ex){pilotAuthFailure(ex);}
             return;
         }
         if(req==SHEETS_AUTH){
