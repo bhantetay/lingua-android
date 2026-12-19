@@ -32,5 +32,11 @@ final class WordSpacing {
         int i=source(display);
         return i>0&&display>=end(i)&&display<start(i)&&start(i)-end(i)>1?i-1:i;
     }
+    // Offsets already mapped to the original. Never send a broken UTF-16 pair.
+    static String selection(String source,int start,int end){
+        if(start<0||end<=start||end>source.length())return "";
+        if(Character.isLowSurrogate(source.charAt(start))||Character.isHighSurrogate(source.charAt(end-1)))return "";
+        return source.substring(start,end);
+    }
     int source(int i){return raw[Math.max(0,Math.min(i,raw.length-1))];}
 }

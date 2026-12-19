@@ -4,6 +4,13 @@ package org.lingua.reader;
 final class SettingsText {
     static String thai(String s){
         switch(s){
+            case "Theme, text size and motion":return "ธีม ขนาดตัวอักษร และภาพเคลื่อนไหว";
+            case "Page layout and reading tools":return "การจัดหน้าและเครื่องมืออ่าน";
+            case "Voice, speed and playback":return "เสียง ความเร็ว และการเล่นเสียง";
+            case "Languages and translation services":return "ภาษาและบริการแปล";
+            case "Word lookup and display":return "การค้นหาและแสดงคำศัพท์";
+            case "Explanations and custom actions":return "คำอธิบายและการทำงานที่กำหนดเอง";
+            case "Privacy, backups and updates":return "ความเป็นส่วนตัว การสำรองข้อมูล และการอัปเดต";
             case "Motion preview":return "ตัวอย่างภาพเคลื่อนไหว";
             case "Off in Android":return "ปิดใน Android";
             case "Save a word":return "บันทึกคำ";

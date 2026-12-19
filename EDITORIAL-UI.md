@@ -14,3 +14,7 @@ Known limits: legacy confirmation dialogs remain, native system file and permiss
 Check short confirmations and long searchable sheets with large type. The search field stays above the scrolling results. Active filter values use a trailing check. In review navigation, Included describes batch membership and the check indicates the current word. Verify the short book zoom, lookup entrance, save confirmation and research copy feedback with animations enabled and disabled. Opening review leaves proposals unapplied.
 
 Settings → Interface → Motion preview replays the same marks used for vocabulary saves, prompt copies and successful research review without modifying data. With Android animator duration disabled, expect an immediate filled check. Test rapid tab changes including Saved and Research after their data arrives. Book zoom must leave the paragraph anchor unchanged.
+
+### Finding and organising items
+
+Library, Read, Saved and long option menus offer a clear control while searching. Library folders use the same sheet pattern as other forms. Started books show progress on both shelves. Saved keeps the pronunciation with its headword and places research status below the meanings. The count row offers direct sorting. Research shows the completed word count against all words, while Flashcards distinguishes an empty set from a completed review queue. Settings includes short descriptions in English and Thai. Shared menu rows stack long values or accommodate narrow screens and enlarged text.
