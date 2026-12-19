@@ -1419,7 +1419,7 @@ public class MainActivity extends Activity {
     }
     private boolean pilotBusy,pilotManual,pilotDirty;
     private static final int SYNC_AUTH=6104;
-    private SharedPreferences pilotPrefs(){return getSharedPreferences("dictionarySync",MODE_PRIVATE);}
+    private SharedPreferences pilotPrefs(){return getSharedPreferences(prefs.getBoolean("fullSync",false)?"fullDictionary":"expandedPilot",MODE_PRIVATE);}
     private final Runnable autoPilot=()->{
         if(foreground&&pilotPrefs().getBoolean("auto",false)&&!pilotBusy)preparePilot(true);
     };
@@ -1442,13 +1442,13 @@ public class MainActivity extends Activity {
             return;
         }
         LinearLayout form=studioForm();
-        add(form,sectionTitle("Five-word test"));
+        add(form,sectionTitle(prefs.getBoolean("fullSync",false)?"Thai dictionary":"Five-word test"));
         gap(form,6);
         add(form,text(state.getString("status","Waiting for verification"),Design.BODY,muted,false));
         long time=state.getLong("verified",0);
         if(time>0)add(form,text("Last verified · "+java.text.DateFormat.getDateTimeInstance(3,3).format(new java.util.Date(time)),Design.LABEL,muted,false));
         gap(form,12);
-        groupRow(form,"Open test spreadsheet","",()->openUrl("https://docs.google.com/spreadsheets/d/"+id+"/edit"));
+        groupRow(form,"Open spreadsheet","",()->openUrl("https://docs.google.com/spreadsheets/d/"+id+"/edit"));
         CheckBox automatic=studyCheck("Sync changes automatically",state.getBoolean("auto",false));
         add(form,automatic);
         automatic.setOnCheckedChangeListener((b,on)->{
@@ -1456,30 +1456,51 @@ public class MainActivity extends Activity {
             mainHandler.removeCallbacks(autoPilot);
             if(on)mainHandler.postDelayed(autoPilot,1500);
         });
-        add(form,text("Lingua checks these five words on reopening and after edits. Only Usage notes can come back from Sheets.",Design.LABEL,muted,false));
-        CheckBox incoming=studyCheck("Accept usage notes from Sheets",state.getBoolean("notes",false));
+        add(form,text("Checks on reopening and after edits. Review changes to words and meanings before applying them.",Design.LABEL,muted,false));
+        CheckBox incoming=studyCheck("Receive edits from Sheets",state.getBoolean("notes",false));
         add(form,incoming);
         incoming.setOnCheckedChangeListener((b,on)->state.edit().putBoolean("notes",on).apply());
         Dialog sheet=formSheet("Dictionary sync",form,"Sync now",d->{d.dismiss();preparePilot(false);});
-        if(state.contains("undoNotes"))add(form,link("Undo last note import",()->{
+        if(state.contains("undoNotes"))add(form,link("Undo last spreadsheet edit",()->{
             if(pilotBusy){toast("Wait for sync to finish");return;}
             try{
                 JSONArray ids=new JSONArray(state.getString("ids","[]"));
                 if(!DictionarySync.rows(vocab,ids).toString().equals(state.getString("undoBase","")))throw new Exception();
-                DictionarySync.applyNotes(vocab,ids,new JSONArray(state.getString("undoNotes","[]")),true);
+                JSONArray copy=new JSONArray(vocab.toString());
+                DictionarySync.applyNotes(copy,ids,new JSONArray(state.getString("undoNotes","[]")),true);
+                DictionarySync.rows(copy,ids);
+                installSyncCopy(copy,"Undo spreadsheet edit");
                 state.edit().remove("undoNotes").remove("undoBase").apply();
-                saveReviews();sheet.dismiss();toast("Previous notes restored");
+                saveReviews();sheet.dismiss();toast("Previous fields restored");
             }catch(Exception ex){toast("Entries changed since the import");}
         }));
-        add(form,link("Disconnect test sheet",()->{
+        if(!prefs.getBoolean("fullSync",false)&&time>0)add(form,link("Sync whole Thai dictionary",()->{
+            if(pilotBusy)return;
+            sheet.dismiss();
+            if(ensureResearchIds())preparePilot(false,true);
+        }));
+        add(form,link("Disconnect spreadsheet",()->{
             if(pilotBusy){toast("Wait for this check to finish");return;}
-            state.edit().clear().apply();sheet.dismiss();toast("Disconnected · Spreadsheet kept in Drive");
+            state.edit().clear().apply();prefs.edit().remove("fullSync").apply();sheet.dismiss();toast("Disconnected · Spreadsheet kept in Drive");
         }));
     }
-    private void preparePilot(boolean automatic){
+    private void installSyncCopy(JSONArray copy,String reason)throws Exception{
+        for(int i=0;i<copy.length();i++){
+            JSONObject next=copy.getJSONObject(i),old=vocab.getJSONObject(i);
+            if(!next.optString("meaning").equals(old.optString("meaning"))){
+                String updated=next.getString("meaning");
+                next.put("meaning",old.getString("meaning"));
+                recordRevision(next,updated,reason);
+                next.put("meaning",updated);
+            }
+        }
+        vocab=copy;
+    }
+    private void preparePilot(boolean automatic){preparePilot(automatic,false);}
+    private void preparePilot(boolean automatic,boolean expand){
         if(pilotBusy)return;
         SharedPreferences state=pilotPrefs();
-        boolean create=state.getString("id","").isEmpty();
+        boolean create=expand||state.getString("id","").isEmpty();
         if(automatic&&create)return;
         pilotDirty=false;pilotBusy=true;pilotManual=!automatic;pilotOrigin=body;
         String snapshot=prefs.getString("vocab","[]");
@@ -1487,7 +1508,9 @@ public class MainActivity extends Activity {
         io.execute(()->{
             try{
                 JSONArray entries=new JSONArray(snapshot);
-                JSONArray ids=create?DictionarySync.choose(entries):new JSONArray(state.getString("ids","[]"));
+                String prior=getSharedPreferences("dictionarySync",MODE_PRIVATE).getString("ids","");
+                JSONArray ids=(expand||(create&&prefs.getBoolean("fullSync",false)))?DictionarySync.all(entries):create?(prior.isEmpty()?DictionarySync.choose(entries):new JSONArray(prior)):new JSONArray(state.getString("ids","[]"));
+                if(create&&!expand&&!prefs.getBoolean("fullSync",false)&&ids.length()!=5)throw new Exception();
                 JSONArray rows=DictionarySync.rows(entries,ids);
                 boolean unchanged=rows.toString().equals(state.getString("base",""));
                 runOnUiThread(()->{
@@ -1500,7 +1523,7 @@ public class MainActivity extends Activity {
                     }
                     if(!create){authorizePilot(ids,rows,!automatic);return;}
                     LinearLayout form=studioForm();
-                    add(form,sectionTitle("5 Thai words · "+(rows.length()-1)+" meanings"));
+                    add(form,sectionTitle(ids.length()+" Thai words · "+(rows.length()-1)+" meanings"));
                     gap(form,8);
                     add(form,text("Create a separate Google spreadsheet. Each meaning gets a row with its reading, English translation, examples and research. Private notes, book excerpts and pictures stay here.",Design.BODY,muted,false));
                     gap(form,12);
@@ -1514,10 +1537,13 @@ public class MainActivity extends Activity {
                         add(form,text(row.optString(2),Design.BODY,muted,false));
                     }
                     gap(form,12);
-                    add(form,text("Lingua will update these five words when you edit them in the app. You can pause sync at any time.",Design.LABEL,muted,false));
-                    formSheet("Dictionary sync",form,"Create test sheet",d->{
+                    add(form,text("Two-way sync includes research details. Word and meaning changes need approval. You can pause sync at any time.",Design.LABEL,muted,false));
+                    formSheet("Dictionary sync",form,expand?"Create dictionary sheet":"Create test sheet",d->{
                         d.dismiss();
-                        if(!state.contains("id")&&snapshot.equals(prefs.getString("vocab","[]")))authorizePilot(ids,rows,true);
+                        if(!pilotBusy&&(expand||!state.contains("id"))&&snapshot.equals(prefs.getString("vocab","[]"))){
+                            if(expand)prefs.edit().putBoolean("fullSync",true).apply();
+                            authorizePilot(ids,rows,true);
+                        }
                         else dictionarySync();
                     });
                 });
@@ -1570,25 +1596,52 @@ public class MainActivity extends Activity {
                     id=ResearchSheets.pilot(token,"",DictionarySync.create(rows)).getString("spreadsheetId");
                     if(!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
                     state.edit().putString("id",id).putString("ids",ids.toString()).putString("base",rows.toString())
-                        .putString("status","Waiting for verification").putBoolean("auto",true).commit();
+                        .putString("status","Waiting for verification").putBoolean("notes",true).putBoolean("auto",true).commit();
                 }
                 JSONArray base=new JSONArray(state.getString("base","[]"));
                 JSONArray remote=ResearchSheets.pilot(token,id,null).optJSONArray("values");
                 if(state.getBoolean("notes",false)){
                     JSONArray edits=DictionarySync.notes(base,rows,remote);
                     if(edits.length()>0){
-                        runOnUiThread(()->{
+                        String original=prefs.getString("vocab","[]");
+                        JSONArray copy=new JSONArray(original);
+                        if(!DictionarySync.rows(copy,ids).toString().equals(rows.toString()))throw new DictionarySync.Conflict();
+                        DictionarySync.applyNotes(copy,ids,edits,false);
+                        String merged=DictionarySync.rows(copy,ids).toString();
+                        StringBuilder review=new StringBuilder();
+                        for(int k=0;k<edits.length();k++){
+                            JSONArray change=edits.getJSONArray(k);
+                            int c=change.getInt(3);
+                            if(c==0||c==2||c==17||c==18)review.append(DictionarySync.HEADER[c]).append(" · ").append(change.getString(1)).append(" → ").append(change.getString(2)).append("\n");
+                        }
+                        JSONArray observed=new JSONArray(rows.toString());
+                        Map<String,JSONArray> keyed=new HashMap<>();
+                        for(int k=1;k<remote.length();k++){
+                            JSONArray r=remote.getJSONArray(k);
+                            keyed.put(r.getString(DictionarySync.HEADER.length-1),r);
+                        }
+                        for(int k=1;k<rows.length();k++)observed.put(k,keyed.get(rows.getJSONArray(k).getString(DictionarySync.HEADER.length-1)));
+                        DictionarySync.changes(observed,new JSONArray(merged),remote);
+                        Runnable accept=()->{
                             try{
                                 if(isDestroyed()||isFinishing()||!foreground||!state.getBoolean("notes",false)
                                     ||(!manual&&!state.getBoolean("auto",false))||!ids.toString().equals(state.getString("ids",""))
-                                    ||!DictionarySync.rows(vocab,ids).toString().equals(rows.toString()))throw new Exception();
-                                DictionarySync.applyNotes(vocab,ids,edits,false);
-                                String merged=DictionarySync.rows(vocab,ids).toString();
+                                    ||!original.equals(prefs.getString("vocab","[]"))||!state.getString("base","").equals(base.toString()))throw new Exception();
+                                installSyncCopy(copy,"Google Sheets");
+
                                 saveReviews();
-                                state.edit().putString("base",merged).putString("undoBase",merged)
+                                state.edit().putString("base",observed.toString()).putString("undoBase",merged)
                                     .putString("undoNotes",edits.toString()).putLong("verified",System.currentTimeMillis()).apply();
-                                pilotEnd("Usage notes received · "+edits.length(),true);
-                            }catch(Exception e){pilotEnd("Notes changed · Check again",false);}
+                                pilotEnd("Spreadsheet edits received · "+edits.length(),true);
+                            }catch(Exception e){pilotEnd("Entries changed · Check again",false);}
+                        };
+                        runOnUiThread(()->{
+                            if(review.length()==0){accept.run();return;}
+                            if(!manual||!foreground||isDestroyed()||pilotOrigin!=body){pilotEnd("Review changes with Sync now",false);return;}
+                            LinearLayout form=studioForm();
+                            add(form,text(review.toString(),Design.BODY,ink,false));
+                            Dialog confirm=formSheet("Review spreadsheet edits",form,"Apply changes",d->{d.setOnDismissListener(null);d.dismiss();accept.run();});
+                            confirm.setOnDismissListener(d->pilotEnd("Changes left in Sheets",false));
                         });
                         return;
                     }
@@ -1601,7 +1654,7 @@ public class MainActivity extends Activity {
                     DictionarySync.changes(rows,rows,check);
                 }
                 state.edit().putString("base",rows.toString()).putLong("verified",System.currentTimeMillis()).apply();
-                runOnUiThread(()->pilotEnd("Verified 5 words · "+(rows.length()-1)+" meanings",true));
+                runOnUiThread(()->pilotEnd("Verified "+ids.length()+" words · "+(rows.length()-1)+" meanings",true));
             }catch(DictionarySync.Conflict ex){
                 state.edit().putBoolean("auto",false).apply();
                 runOnUiThread(()->pilotEnd("Sync paused · The sheet or meaning list changed. Check both copies.",false));

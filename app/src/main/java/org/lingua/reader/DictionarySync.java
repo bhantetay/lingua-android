@@ -4,11 +4,27 @@ import java.io.IOException;
 import java.util.*;
 import org.json.*;
 
-/** Five fixed entries. Only usage notes can return from the sheet. */
+/** Bounded Thai-English sync. Private fields never leave the phone. */
 final class DictionarySync {
     static final String[] HEADER={"Thai","Romanization","English","Usage notes","Definition","Grammar",
         "Example","Example reading","Example translation","Example source","Word family","Literal meaning",
-        "Distinctions","Antonyms","Etymology","Region","Research","Family ID","Sense ID"};
+        "Distinctions","Antonyms","Etymology","Region","Research",
+        "Part of speech","Qualifier","Regional usage","Central Thai","References","Origin source",
+        "Example 2","Reading 2","Translation 2","Source 2","Example 3","Reading 3","Translation 3","Source 3",
+        "Equivalence","Breakdown","Family ID","Sense ID"};
+    static final String[] FIELDS={"word","pronunciation","meaning","usage","definition","grammar","example",
+        "exampleReading","exampleTranslation","exampleSource","family","literalMeaning","distinction","antonyms",
+        "etymology","region","research","role","qualifier","regionalUsage","centralThai","references","originSource",
+        "example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown"};
+    static boolean shared(int c){return c<2||c==14||c==15||(c>=19&&c<=22);}
+    static JSONArray all(JSONArray entries)throws Exception{
+        JSONArray ids=new JSONArray();
+        for(int i=0;i<entries.length();i++){
+            JSONObject e=entries.getJSONObject(i);
+            if(thaiEnglish(e))ids.put(e.getString("researchId"));
+        }
+        return ids;
+    }
     static final class Conflict extends IOException {}
     static JSONArray choose(JSONArray vocab)throws Exception{
         List<JSONObject> eligible=new ArrayList<>();
@@ -46,10 +62,10 @@ final class DictionarySync {
         return false;
     }
     static JSONArray rows(JSONArray vocab,JSONArray ids)throws Exception{
-        if(ids.length()!=5)throw new Conflict();
+        if(ids.length()<1||ids.length()>500)throw new Conflict();
         Map<String,JSONObject> selected=new LinkedHashMap<>();
-        for(int i=0;i<5;i++)selected.put(ids.getString(i),null);
-        if(selected.size()!=5)throw new Conflict();
+        for(int i=0;i<ids.length();i++)selected.put(ids.getString(i),null);
+        if(selected.size()!=ids.length())throw new Conflict();
         for(int i=0;i<vocab.length();i++){
             JSONObject e=vocab.optJSONObject(i);
             if(e==null)continue;
@@ -59,16 +75,16 @@ final class DictionarySync {
         JSONArray out=new JSONArray().put(new JSONArray(Arrays.asList(HEADER)));
         List<JSONObject> entries=new ArrayList<>(selected.values());
         if(entries.contains(null))throw new Conflict();
-        int[] group={0,1,2,3,4};
-        for(int i=0;i<5;i++)for(int j=i+1;j<5;j++){
+        int[] group=new int[ids.length()];for(int i=0;i<group.length;i++)group[i]=i;
+        for(int i=0;i<ids.length();i++)for(int j=i+1;j<ids.length();j++){
             JSONObject a=entries.get(i),b=entries.get(j);
-            if(mentions(a,b)||mentions(b,a)){
+            if(ids.length()<=100&&(mentions(a,b)||mentions(b,a))){
                 int from=group[j],to=group[i];
-                for(int k=0;k<5;k++)if(group[k]==from)group[k]=to;
+                for(int k=0;k<ids.length();k++)if(group[k]==from)group[k]=to;
             }
         }
         Set<String> words=new HashSet<>();
-        for(int g=0;g<5;g++)for(int n=0;n<5;n++){
+        for(int g=0;g<ids.length();g++)for(int n=0;n<ids.length();n++){
             if(group[n]!=g)continue;
             JSONObject e=entries.get(n);
             if(e==null||ResearchFile.senses(e).isEmpty())throw new Conflict();
@@ -79,15 +95,17 @@ final class DictionarySync {
             int slot=0;
             for(String m:PersonalLexicon.meanings(e.optString("meaning"))){
                 JSONObject d=ResearchFile.detail(e,m);
-                String gloss=(m+" "+EntryText.marker(ResearchFile.role(e,m))).trim()+EntryText.suffix(d.optString("qualifier"));
-                JSONArray row=new JSONArray().put(w).put(LearnerReading.display(w,sound)).put(gloss)
+
+                JSONArray row=new JSONArray().put(w).put(LearnerReading.display(w,sound)).put(m)
                     .put(d.optString("usage")).put(d.optString("definition")).put(d.optString("grammar"))
                     .put(d.optString("example")).put(LearnerReading.display(d.optString("example"),d.optString("exampleReading")))
                     .put(d.optString("exampleTranslation")).put(d.optString("exampleSource")).put(d.optString("family"))
                     .put(d.optString("literalMeaning")).put(d.optString("distinction")).put(d.optString("antonyms"))
-                    .put(e.optString("etymology")).put(e.optString("region")).put(ResearchProgress.done(e,m)?"Researched":"")
+                    .put(e.optString("etymology")).put(e.optString("region")).put(ResearchProgress.done(e,m)?"Researched":"Not researched");
+                for(int c=17;c<FIELDS.length;c++)row.put(c==17?ResearchFile.role(e,m):(shared(c)?e:d).optString(FIELDS[c]));
+                row
                     .put("F"+g).put("W"+n+"-"+(++slot));
-                if(out.length()>100||row.toString().length()>30000)throw new Conflict();
+                if(out.length()>1500||row.toString().length()>30000)throw new Conflict();
                 out.put(row);
             }
         }
@@ -111,10 +129,10 @@ final class DictionarySync {
                 .put("userEnteredFormat",r==0?heading:shaded?grey:body));
             data.put(new JSONObject().put("values",cells));
         }
-        JSONObject grid=new JSONObject().put("columnCount",26).put("rowCount",101).put("frozenRowCount",1).put("frozenColumnCount",1);
+        JSONObject grid=new JSONObject().put("columnCount",HEADER.length).put("rowCount",1501).put("frozenRowCount",1).put("frozenColumnCount",1);
         JSONObject sheet=new JSONObject().put("properties",new JSONObject().put("title","Dictionary").put("gridProperties",grid))
             .put("data",new JSONArray().put(new JSONObject().put("columnMetadata",columns).put("rowData",data)));
-        return new JSONObject().put("properties",new JSONObject().put("title","Lingua · Dictionary sync test"))
+        return new JSONObject().put("properties",new JSONObject().put("title","Lingua · Thai dictionary "+(rows.length()<=14?"preview":"sync")+""))
             .put("sheets",new JSONArray().put(sheet));
     }
     // Work on a copy. Validate every row before the caller applies any notes.
@@ -132,40 +150,65 @@ final class DictionarySync {
             String key=before.getString(last);
             JSONArray sheet=byKey.get(key);
             if(sheet==null)throw new Conflict();
-            String value=sheet.optString(3),old=before.getString(3);
-            if(old.equals(value)||phone.getString(3).equals(value))continue;
-            if(!old.equals(phone.getString(3))||value.trim().isEmpty()||value.trim().startsWith("=")
-                ||value.length()>4000||!(sheet.get(3) instanceof String))throw new Conflict();
-            for(int c:new int[]{0,2,last})if(!before.getString(c).equals(phone.getString(c)))throw new Conflict();
-            phone.put(3,value);
-            updates.put(new JSONArray().put(key).put(old).put(value));
+            if(sheet.length()!=HEADER.length)throw new Conflict();
+            for(int c=0;c<FIELDS.length;c++){
+                String value=sheet.optString(c),old=before.getString(c);
+                if(old.equals(value)||phone.getString(c).equals(value))continue;
+                if(!before.toString().equals(local.getJSONArray(i).toString())||value.trim().isEmpty()
+                    ||value.trim().startsWith("=")||value.length()>4000||!(sheet.get(c) instanceof String))throw new Conflict();
+                if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict();
+                if(c==0&&(!ThaiReading.thai(value)||value.length()>180))throw new Conflict();
+                if(c==16&&!value.matches("Researched|Not researched"))throw new Conflict();
+                if((FIELDS[c].toLowerCase(Locale.ROOT).contains("source"))&&!value.startsWith("https://"))throw new Conflict();
+                phone.put(c,value);
+                updates.put(new JSONArray().put(key).put(old).put(value).put(c));
+            }
         }
         if(updates.length()>0&&changes(base,merged,remote).getJSONArray("data").length()!=0)throw new Conflict();
         return updates;
     }
     static void applyNotes(JSONArray entries,JSONArray ids,JSONArray updates,boolean undo)throws Exception{
-        List<JSONObject> targets=new ArrayList<>();
+        Map<String,JSONObject> index=new HashMap<>();
+        for(int i=0;i<entries.length();i++){
+            JSONObject e=entries.getJSONObject(i);
+            if(index.put(e.getString("researchId"),e)!=null)throw new Conflict();
+        }
+        Map<String,String> sharedValues=new HashMap<>();
         for(int i=0;i<updates.length();i++){
             JSONArray edit=updates.getJSONArray(i);
             String[] key=edit.getString(0).substring(1).split("-");
             String id=ids.getString(Integer.parseInt(key[0]));
-            JSONObject entry=null;
-            for(int k=0;k<entries.length();k++){
-                JSONObject e=entries.optJSONObject(k);
-                if(e!=null&&id.equals(e.optString("researchId"))){
-                    if(entry!=null)throw new Conflict();
-                    entry=e;
-                }
+            JSONObject e=index.get(id);
+            int slot=Integer.parseInt(key[1])-1,c=edit.getInt(3);
+            String value=edit.getString(undo?1:2);
+            List<String> meanings=PersonalLexicon.meanings(e.getString("meaning"));
+            String sense=meanings.get(slot);
+            if(shared(c)){
+                String prior=sharedValues.put(id+":"+c,value);
+                if(prior!=null&&!prior.equals(value))throw new Conflict();
+                if(c==1&&e.optString("word").equals(e.optString("thaiReadingWord")))throw new Conflict();
+                e.put(FIELDS[c],value);continue;
             }
-            if(entry==null)throw new Conflict();
-            String sense=PersonalLexicon.meanings(entry.getString("meaning")).get(Integer.parseInt(key[1])-1);
-            JSONObject d=ResearchFile.detail(entry,sense);
-            if(!d.optString("usage").equals(edit.getString(undo?2:1)))throw new Conflict();
-            if(entry.optJSONObject("senseDetails")==null)entry.put("senseDetails",new JSONObject());
-            entry.getJSONObject("senseDetails").put(sense,d);
-            targets.add(d);
+            if(c==2||c==16){
+                Set<String> researched=new LinkedHashSet<>();
+                for(String m:meanings)if(ResearchProgress.done(e,m))researched.add(m);
+                if(c==2){
+                    if(meanings.contains(value)||!value.equals(PersonalLexicon.spelling(value)))throw new Conflict();
+                    JSONObject details=e.optJSONObject("senseDetails");
+                    if(details!=null&&details.has(value))throw new Conflict();
+                    if(details!=null&&details.has(sense))details.put(value,details.remove(sense));
+                    if(sense.equals(e.optString("preferredMeaning")))e.put("preferredMeaning",value);
+                    if(researched.remove(sense))researched.add(value);
+                    meanings.set(slot,value);
+                    e.put("meaning",String.join("\n",meanings));
+                }else if(value.equals("Researched"))researched.add(sense);else researched.remove(sense);
+                e.put("researchedSenses",new JSONArray(researched)).put("researchStatus",researched.isEmpty()?"Needs research":"Research received");
+                continue;
+            }
+            JSONObject d=ResearchFile.detail(e,sense);
+            if(e.optJSONObject("senseDetails")==null)e.put("senseDetails",new JSONObject());
+            e.getJSONObject("senseDetails").put(sense,d.put(FIELDS[c],value));
         }
-        for(int i=0;i<targets.size();i++)targets.get(i).put("usage",updates.getJSONArray(i).getString(undo?1:2));
     }
     static JSONObject changes(JSONArray base,JSONArray local,JSONArray remote)throws Exception{
         if(remote==null||remote.length()!=base.length()||local.length()!=base.length()
@@ -185,7 +228,7 @@ final class DictionarySync {
             if(actual.toString().equals(next.toString()))continue;
             if(!actual.toString().equals(old.toString()))throw new Conflict();
             for(int c=0;c<HEADER.length-1;c++)if(!next.getString(c).equals(old.getString(c)))
-                edits.put(new JSONObject().put("range","Dictionary!"+(char)('A'+c)+(index+1))
+                edits.put(new JSONObject().put("range","Dictionary!"+(c<26?"":"A")+(char)('A'+c%26)+(index+1))
                     .put("values",new JSONArray().put(new JSONArray().put(next.getString(c)))));
         }
         return new JSONObject().put("valueInputOption","RAW").put("data",edits);

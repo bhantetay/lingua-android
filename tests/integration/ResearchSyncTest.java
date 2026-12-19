@@ -20,7 +20,7 @@ public class ResearchSyncTest {
         JSONArray ids=DictionarySync.choose(entries),base=DictionarySync.rows(entries,ids);
         assert ids.length()==5&&base.length()==7;
         assert base.getJSONArray(0).getString(3).equals("Usage notes");
-        assert base.getJSONArray(3).getString(2).equals("let go (v.)");
+        assert base.getJSONArray(3).getString(2).equals("let go");
         assert base.getJSONArray(4).getString(0).equals("การปล่อยวาง");
         JSONObject payload=DictionarySync.create(base);
         assert !payload.toString().contains("private")&&!payload.toString().contains("local-");
@@ -57,6 +57,13 @@ public class ResearchSyncTest {
         remote.remove(1);reject(base,local,remote);
         entries.getJSONObject(1).put("meaning","water");
         reject(base,DictionarySync.rows(entries,ids),base);
+        JSONArray full=DictionarySync.all(entries);
+        JSONArray original=DictionarySync.rows(entries,full),changed=new JSONArray(original.toString());
+        changed.getJSONArray(1).put(4,"Changed definition").put(28,"Second reading").put(2,"new meaning");
+        JSONArray copy=new JSONArray(entries.toString());
+        DictionarySync.applyNotes(copy,full,DictionarySync.notes(original,original,changed),false);
+        assert DictionarySync.rows(copy,full).toString().equals(changed.toString());
+        assert DictionarySync.changes(original,changed,original).toString().contains("AC2");
         entries.put(parent);
         try{DictionarySync.rows(entries,ids);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
         System.out.println("Five-word dictionary sync tests passed");

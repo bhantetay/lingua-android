@@ -28,7 +28,7 @@ final class ResearchSheets {
     static JSONObject pilot(String token,String id,JSONObject payload)throws Exception{
         if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}|"))throw new IOException();
         String path=id.isEmpty()?"?fields=spreadsheetId":"/"+id+(payload==null?
-            "/values/Dictionary%21A1%3AZ101?valueRenderOption=FORMULA":"/values:batchUpdate");
+            "/values/Dictionary%21A1%3AAI1501?valueRenderOption=FORMULA":"/values:batchUpdate");
         return send("https://sheets.googleapis.com/v4/spreadsheets"+path,token,payload);
     }
     private static JSONObject send(String url,String token,JSONObject payload)throws Exception{
