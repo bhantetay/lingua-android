@@ -314,7 +314,8 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){if(showingReport){showWords();return;}if(screen==2&&dictionaryTab==3&&batchScope>=0){batchScope=-1;showWords();return;}if(screen==3&&section!=0){settingsPage(0);return;}if(dictionaryFrame!=null){closeDictionary();return;}if(appearanceFrame!=null){if(appearancePage.isEmpty())closeAppearance();else changeAppearance(appearanceParent());return;}if(screen==2&&dictionaryTab==0&&!lookupQuery.isEmpty()){lookupQuery="";showWords();return;}if(screen==7){backFromStats();return;}if(screen==6){showWords();return;}if(screen==1){showReadShelf();return;}if(screen==4){cancelDraft();}else if(screen!=0){auto=false;showLibrary();}else super.onBackPressed();}
     
-    private LinearLayout scroll(){ScrollView s=new ScrollView(this);s.setFillViewport(false);s.setClipToPadding(false);s.setVerticalScrollBarEnabled(false);LinearLayout col=vertical();col.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));col.setFocusableInTouchMode(true);col.requestFocus();s.addView(col,new ScrollView.LayoutParams(-1,-2));body.addView(s,new LinearLayout.LayoutParams(-1,0,1));return col;}
+    private LinearLayout scroll(){return scroll(new ScrollView(this));}
+    private LinearLayout scroll(ScrollView s){s.setFillViewport(false);s.setClipToPadding(false);s.setVerticalScrollBarEnabled(false);LinearLayout col=vertical();col.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));col.setFocusableInTouchMode(true);col.requestFocus();s.addView(col,new ScrollView.LayoutParams(-1,-2));body.addView(s,new LinearLayout.LayoutParams(-1,0,1));return col;}
     private void load(){books.add(new Book(SAMPLE,"A quiet morning","Thai","English",Arrays.asList(TH)));File dir=new File(getFilesDir(),"books");File[] files=dir.listFiles((f,n)->n.endsWith(".json"));if(files!=null){Arrays.sort(files);for(File f:files)try(FileInputStream in=new FileInputStream(f)){books.add(Book.read(new JSONObject(read(in,12_000_000))));}catch(Exception ignored){}}
         try{vocab=new JSONArray(prefs.getString("vocab","[]"));}catch(Exception ignored){}String id=prefs.getString("last",SAMPLE);for(Book b:books)if(b.id.equals(id))current=b;if(current==null)current=books.get(0);page=prefs.getInt("page:"+current.id,0);}
     private void saveBook(Book b)throws Exception{File dir=new File(getFilesDir(),"books");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Cannot create library");android.util.AtomicFile file=new android.util.AtomicFile(new File(dir,b.id+".json"));FileOutputStream out=file.startWrite();try{out.write(b.json().toString().getBytes(StandardCharsets.UTF_8));file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}}
@@ -362,7 +363,7 @@ public class MainActivity extends Activity {
         LinearLayout info=vertical();TextView name=text(book.title,Design.BODY,ink,false);name.setGravity(Gravity.CENTER);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);add(info,name);TextView lang=text(parallel?book.source+" · "+book.target:book.source,11,muted,false);lang.setGravity(Gravity.CENTER);add(info,lang);weight(top,info);space(top,8);
         top.addView(iconButton("more","Reading tools",()->readerTools(book)));TextView aa=link("Aa",this::appearance);aa.setContentDescription("Reading appearance");aa.setMinimumWidth(d(48));top.addView(aa);add(chrome,top);gap(chrome,0);
         autoStatus=text("",Design.CAPTION,muted,false);autoStatus.setPadding(d(8),0,d(8),d(4));autoStatus.setMaxLines(2);add(chrome,autoStatus);updateAutoStatus();add(body,chrome);divider(body);
-        LinearLayout col=scroll();readerColumn=col;setReaderInsets();readerScroll=(ScrollView)col.getParent();refreshReaderWallpaper();
+        LinearLayout col=scroll(new BookScroll());readerColumn=col;setReaderInsets();readerScroll=(ScrollView)col.getParent();refreshReaderWallpaper();
         boolean continuous=continuousReading();int start=ReaderWindow.initialStart(initial,PAGE,continuous);
         int end=ReaderWindow.initialEnd(start,book.paragraphs.size(),PAGE,continuous);
         // Keep only a bounded window of native paragraph views. Load adjacent sections on demand.
@@ -3157,6 +3158,42 @@ public class MainActivity extends Activity {
     private final String[] wallpapers={"None","Fine paper","Linen","Parchment","Custom image"};
     private Bitmap wallpaperBitmap(){String choice=prefs.getString(ap("wallpaper"),"None");if(choice.equals("None"))return null;if(choice.equals("Custom image")){try{return BitmapFactory.decodeFile(new File(getFilesDir(),prefs.getString(ap("image"),"missing")).getPath());}catch(Exception ignored){return null;}}int size=d(160);Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);int[] px=new int[size*size];Random r=new Random(913);int base=roleColor("Background");for(int y=0;y<size;y++)for(int x=0;x<size;x++){int noise=r.nextInt(13)-6;if(choice.equals("Linen"))noise+=(x%4==0||y%4==0)?-7:1;if(choice.equals("Parchment"))noise+=(int)(5*Math.sin(x*.06)*Math.cos(y*.05));px[y*size+x]=Color.rgb(Math.max(0,Math.min(255,Color.red(base)+noise)),Math.max(0,Math.min(255,Color.green(base)+noise)),Math.max(0,Math.min(255,Color.blue(base)+noise)));}b.setPixels(px,0,size,0,0,size,size);return b;}
     private void applyWallpaper(View v){Bitmap b=wallpaperBitmap();if(b==null){v.setBackgroundColor(roleColor("Background"));return;}BitmapDrawable drawable=new BitmapDrawable(getResources(),b);if(!prefs.getString(ap("wallpaper"),"None").equals("Custom image")){drawable.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);}else{drawable.setGravity(Gravity.FILL);}v.setBackground(drawable);}
+    private final class BookScroll extends ScrollView {
+        private final ReaderTap tap=new ReaderTap(ViewConfiguration.get(getContext()).getScaledTouchSlop(),
+            ViewConfiguration.getLongPressTimeout());
+        private final android.graphics.Rect bounds=new android.graphics.Rect();
+        BookScroll(){super(MainActivity.this);}
+
+        private boolean onParagraphControl(MotionEvent event){
+            for(LiveRow row:liveRows){
+                if(row.actions.isShown()&&row.actions.getGlobalVisibleRect(bounds)
+                    &&bounds.contains((int)event.getRawX(),(int)event.getRawY()))return true;
+            }
+            return false;
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent event){
+            int action=event.getActionMasked();
+            if(dictionaryFrame==null||readerScroll!=this||event.getPointerCount()!=1){
+                tap.cancel();
+            }else if(action==MotionEvent.ACTION_DOWN){
+                tap.cancel();
+                if(!onParagraphControl(event))tap.begin(event.getX(),event.getY(),event.getEventTime());
+            }else if(action==MotionEvent.ACTION_MOVE){
+                tap.move(event.getX(),event.getY());
+            }else if(action==MotionEvent.ACTION_CANCEL){
+                tap.cancel();
+            }else if(action==MotionEvent.ACTION_UP&&tap.finish(event.getX(),event.getY(),event.getEventTime())){
+                // Give the child its normal drag and long-press events, but no second lookup on release.
+                MotionEvent cancel=MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                try{super.dispatchTouchEvent(cancel);}finally{cancel.recycle();}
+                closeDictionary();
+                return true;
+            }
+            return super.dispatchTouchEvent(event);
+        }
+    }
     private ScrollView readerScroll;
     private void redrawReader(){ReaderAnchor a=captureAnchor();if(a!=null)pendingParagraph=a.index;openReader();if(a!=null)restoreAnchor(a,true);}
     // Appearance is an inline split view, not a modal or a separate sample.

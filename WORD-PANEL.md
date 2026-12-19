@@ -72,3 +72,5 @@ With Gemini on tap, Open Dictionary first defaults to on. Local results remain v
 ### Translate a selection
 
 Long-press the original text and drag Android’s selection handles within one paragraph. Choose **Translate with Gemini** in the selection toolbar or its overflow. Copy and Look up remain available. Only Look up has a 300-character limit. The translation uses the original selected range without display separators, inline glosses or surrounding prose. The result sheet offers listening, copying and retry. Selection results have a separate local cache and do not overwrite paragraph translations or vocabulary. Android handles cannot cross separate paragraph views.
+
+When the meaning panel is open, a short tap on the book text or its blank space closes the panel and clears the lookup highlight. The tap is consumed so it cannot also open another word. Paragraph controls, scrolling and native long-press selection retain their own gestures.
