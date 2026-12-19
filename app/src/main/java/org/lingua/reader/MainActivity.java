@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
             state.putString("googleTerms",googleTerms.getText().toString());
         }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
+    @Override public void onDestroy(){if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
     private void palette(boolean night){
         dark=night;bg=night?Design.DARK_BG:Design.LIGHT_BG;paper=night?Design.DARK_SURFACE:Design.LIGHT_SURFACE;
         ink=night?Design.DARK_INK:Design.LIGHT_INK;muted=night?Design.DARK_MUTED:Design.LIGHT_MUTED;
@@ -752,7 +752,10 @@ public class MainActivity extends Activity {
         menu.item("sliders-horizontal","Playback settings",true,this::audioSettings);menu.show();
     }
     @Override protected void onStop(){foreground=false;stopAuto();pauseAudio();super.onStop();}
-    @Override protected void onStart(){super.onStart();foreground=true;schedulePrefetch();}
+    @Override protected void onStart(){super.onStart();foreground=true;schedulePrefetch();
+        prefs.registerOnSharedPreferenceChangeListener(pilotListener);
+        if(pilotPrefs().getBoolean("auto",false)){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,2500);}
+    }
     private void speak(String value,String lang){if(!ttsReady){toast("Speech engine is not ready.");return;}pauseAudio();int status=tts.setLanguage(locale(lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){toast("Install a voice for "+lang+" in Android text-to-speech settings.");return;}tts.setSpeechRate(audioSpeed);Bundle params=speechParameters(lang);
         int max=TextToSpeech.getMaxSpeechInputLength();
         for(int start=0;start<value.length();){
@@ -973,6 +976,7 @@ public class MainActivity extends Activity {
         toolRow(col,"file-up","Import a file",true,()->dataPicker(196,false,"*/*",""));
         toolRow(col,"table-2","Import from Google Sheets",true,()->sheetConnection(null));
         gap(col,8);divider(col);gap(col,8);
+        toolRow(col,"table-2","Dictionary sync",true,this::dictionarySync);
         toolRow(col,"notebook-pen","Research prompt",true,this::researchStandardSettings);
         toolRow(col,"sliders-horizontal","Exports and checks",true,this::researchTools);
     }
@@ -1412,6 +1416,158 @@ public class MainActivity extends Activity {
         gap(menu.rows,12);
         add(menu.rows,text("Changes apply to future batches. Lingua adds the return format automatically.",13,muted,false));
         menu.show();
+    }
+    private boolean pilotBusy,pilotManual,pilotDirty;
+    private static final int SYNC_AUTH=6104;
+    private SharedPreferences pilotPrefs(){return getSharedPreferences("dictionarySync",MODE_PRIVATE);}
+    private final Runnable autoPilot=()->{
+        if(foreground&&pilotPrefs().getBoolean("auto",false)&&!pilotBusy)preparePilot(true);
+    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener pilotListener=(store,key)->{
+        if("vocab".equals(key)){
+            if(pilotBusy)pilotDirty=true;
+            if(!pilotPrefs().getBoolean("auto",false))return;
+            mainHandler.removeCallbacks(autoPilot);
+            mainHandler.postDelayed(autoPilot,3500);
+        }
+    };
+    private LinearLayout pilotOrigin;
+    private JSONArray pilotSelection,pilotRows;
+    private void dictionarySync(){
+        if(pilotBusy){toast("Checking dictionary sync…");return;}
+        SharedPreferences state=pilotPrefs();
+        String id=state.getString("id","");
+        if(id.isEmpty()){
+            if(ensureResearchIds())preparePilot(false);
+            return;
+        }
+        LinearLayout form=studioForm();
+        add(form,sectionTitle("Five-word test"));
+        gap(form,6);
+        add(form,text(state.getString("status","Waiting for verification"),Design.BODY,muted,false));
+        long time=state.getLong("verified",0);
+        if(time>0)add(form,text("Last verified · "+java.text.DateFormat.getDateTimeInstance(3,3).format(new java.util.Date(time)),Design.LABEL,muted,false));
+        gap(form,12);
+        groupRow(form,"Open test spreadsheet","",()->openUrl("https://docs.google.com/spreadsheets/d/"+id+"/edit"));
+        CheckBox automatic=studyCheck("Sync changes automatically",state.getBoolean("auto",false));
+        add(form,automatic);
+        automatic.setOnCheckedChangeListener((b,on)->{
+            state.edit().putBoolean("auto",on).apply();
+            mainHandler.removeCallbacks(autoPilot);
+            if(on)mainHandler.postDelayed(autoPilot,1500);
+        });
+        add(form,text("Only the five selected words update while Lingua is open. Changes in Sheets stay there.",Design.LABEL,muted,false));
+        Dialog sheet=formSheet("Dictionary sync",form,"Sync now",d->{d.dismiss();preparePilot(false);});
+        add(form,link("Disconnect test sheet",()->{
+            if(pilotBusy){toast("Wait for this check to finish");return;}
+            state.edit().clear().apply();sheet.dismiss();toast("Disconnected · Spreadsheet kept in Drive");
+        }));
+    }
+    private void preparePilot(boolean automatic){
+        if(pilotBusy)return;
+        SharedPreferences state=pilotPrefs();
+        boolean create=state.getString("id","").isEmpty();
+        if(automatic&&create)return;
+        pilotDirty=false;pilotBusy=true;pilotManual=!automatic;pilotOrigin=body;
+        String snapshot=prefs.getString("vocab","[]");
+        LinearLayout origin=body;
+        io.execute(()->{
+            try{
+                JSONArray entries=new JSONArray(snapshot);
+                JSONArray ids=create?DictionarySync.choose(entries):new JSONArray(state.getString("ids","[]"));
+                JSONArray rows=DictionarySync.rows(entries,ids);
+                boolean unchanged=rows.toString().equals(state.getString("base",""));
+                runOnUiThread(()->{
+                    pilotBusy=false;
+                    if(!foreground||isDestroyed()||isFinishing()||(!automatic&&origin!=body))return;
+                    if(automatic&&(!state.getBoolean("auto",false)||unchanged))return;
+                    if(!snapshot.equals(prefs.getString("vocab","[]"))){
+                        if(!automatic)toast("Dictionary changed · Try again");
+                        mainHandler.postDelayed(autoPilot,3500);return;
+                    }
+                    if(!create){authorizePilot(ids,rows,!automatic);return;}
+                    LinearLayout form=studioForm();
+                    add(form,sectionTitle("5 Thai words · "+(rows.length()-1)+" meanings"));
+                    gap(form,8);
+                    add(form,text("Create a separate Google spreadsheet. Each meaning gets a row with its reading, English translation, examples and research. Private notes, book excerpts and pictures stay here.",Design.BODY,muted,false));
+                    gap(form,12);
+                    String last="";
+                    for(int i=1;i<rows.length();i++){
+                        JSONArray row=rows.optJSONArray(i);
+                        if(!last.equals(row.optString(0))){
+                            last=row.optString(0);gap(form,8);divider(form);gap(form,8);
+                            add(form,text(last,20,ink,false));
+                        }
+                        add(form,text(row.optString(2),Design.BODY,muted,false));
+                    }
+                    gap(form,12);
+                    add(form,text("Lingua will update these five words when you edit them in the app. You can pause sync at any time.",Design.LABEL,muted,false));
+                    formSheet("Dictionary sync",form,"Create test sheet",d->{
+                        d.dismiss();
+                        if(!state.contains("id")&&snapshot.equals(prefs.getString("vocab","[]")))authorizePilot(ids,rows,true);
+                        else dictionarySync();
+                    });
+                });
+            }catch(Exception ex){runOnUiThread(()->pilotEnd(create?"Five distinct saved Thai words are needed.":"Check the five selected words before syncing.",false));}
+        });
+    }
+    private void authorizePilot(JSONArray ids,JSONArray rows,boolean manual){
+        if(pilotBusy)return;
+        pilotBusy=true;pilotManual=manual;pilotSelection=ids;pilotRows=rows;
+        if(manual)toast("Connecting to Google Sheets…");
+        AuthorizationRequest request=AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(
+            new com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/drive.file"))).build();
+        Identity.getAuthorizationClient(this).authorize(request).addOnSuccessListener(result->{
+            if(isDestroyed()||isFinishing()||!foreground){pilotBusy=false;return;}
+            try{
+                if(!result.hasResolution())pilotAccess(result.getAccessToken());
+                else if(manual)startIntentSenderForResult(result.getPendingIntent().getIntentSender(),SYNC_AUTH,null,0,0,0);
+                else pilotEnd("Tap Sync now to reconnect Google Sheets.",false);
+            }catch(Exception ex){pilotEnd("Check your Google connection.",false);}
+        }).addOnFailureListener(ex->pilotEnd("Could not connect to Google Sheets.",false));
+    }
+    private void pilotAccess(String token){
+        if(!pilotBusy||pilotRows==null||isDestroyed())return;
+        SharedPreferences state=pilotPrefs();
+        JSONArray rows=pilotRows,ids=pilotSelection;
+        boolean manual=pilotManual;
+        io.execute(()->{
+            String id=state.getString("id","");
+            try{
+                if(id.isEmpty()){
+                    id=ResearchSheets.pilot(token,"",DictionarySync.create(rows)).getString("spreadsheetId");
+                    if(!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
+                    state.edit().putString("id",id).putString("ids",ids.toString()).putString("base",rows.toString())
+                        .putString("status","Waiting for verification").putBoolean("auto",true).commit();
+                }
+                JSONArray base=new JSONArray(state.getString("base","[]"));
+                JSONArray remote=ResearchSheets.pilot(token,id,null).optJSONArray("values");
+                JSONObject changes=DictionarySync.changes(base,rows,remote);
+                if(changes.getJSONArray("data").length()>0){
+                    if(!manual&&!state.getBoolean("auto",false))throw new IOException();
+                    ResearchSheets.pilot(token,id,changes);
+                    JSONArray check=ResearchSheets.pilot(token,id,null).optJSONArray("values");
+                    DictionarySync.changes(rows,rows,check);
+                }
+                state.edit().putString("base",rows.toString()).putLong("verified",System.currentTimeMillis()).apply();
+                runOnUiThread(()->pilotEnd("Verified 5 words · "+(rows.length()-1)+" meanings",true));
+            }catch(DictionarySync.Conflict ex){
+                state.edit().putBoolean("auto",false).apply();
+                runOnUiThread(()->pilotEnd("Sync paused · The sheet or meaning list changed. Check both copies.",false));
+            }catch(Exception ex){
+                String message=id.isEmpty()?"Creation unconfirmed · Check Google Drive before retrying.":"Could not verify · Check your connection and tap Sync now.";
+                runOnUiThread(()->pilotEnd(message,false));
+            }
+        });
+    }
+    private void pilotEnd(String message,boolean success){
+        pilotPrefs().edit().putString("status",message).apply();
+        pilotBusy=false;pilotRows=null;pilotSelection=null;
+        if(isDestroyed()||isFinishing()||!foreground)return;
+        if(pilotDirty)mainHandler.postDelayed(autoPilot,3500);
+        if(pilotOrigin!=body)return;
+        if(pilotManual)toast(message);
+        if(success&&pilotManual)dictionarySync();
     }
     private boolean pendingStandard;
     private String pendingSheet,pendingRows;
@@ -2702,6 +2858,7 @@ public class MainActivity extends Activity {
                 destination(col,1,"sliders-horizontal");destination(col,2,"book");destination(col,3,"audio");
                 category(col,"Translation");
                 destination(col,4,"languages");destination(col,5,"words");destination(col,6,"pencil");
+                toolRow(col,"table-2","Dictionary sync",true,this::dictionarySync);
                 gap(col,14);destination(col,7,"settings");gap(col,16);
                 LinearLayout foot=horizontal();
                 weight(foot,link(ui("About app"),()->actionMenu("Lingua · "+installedVersion(),new String[]{"file-text","download","history"},new String[]{"Typography & icon credits","Check for updates","Release page"},n->{if(n==0)visualCredits();else if(n==1)checkUpdates();else openUrl(OnlineBooks.RELEASE);})));
@@ -3161,6 +3318,13 @@ public class MainActivity extends Activity {
 
     private static String read(InputStream in,int limit)throws IOException{ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] a=new byte[8192];int n;while((n=in.read(a))!=-1){if(b.size()+n>limit)throw new IOException("Text file is too large for this prototype");b.write(a,0,n);}return b.toString("UTF-8");}
     @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==601||req==602){pictureResult(req==602,result,data);return;}
+        if(req==SYNC_AUTH){
+            if(!pilotBusy)return;
+            if(result!=RESULT_OK||data==null){pilotEnd("Connection cancelled",false);return;}
+            try{pilotAccess(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).getAccessToken());}
+            catch(Exception ex){pilotEnd("Check your Google connection.",false);}
+            return;
+        }
         if(req==SHEETS_AUTH){
             if(result!=RESULT_OK||data==null){clearSheetRequest();return;}
             try{finishSheetAccess(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).getAccessToken());}
