@@ -1,0 +1,13 @@
+package org.lingua.reader;
+
+public class ImageSearchTest {
+    public static void main(String[] args){
+        String prefix="https://www.google.com/search?udm=2&q=";
+        assert ImageSearch.google(" พระ ").equals(prefix+"%E0%B8%9E%E0%B8%A3%E0%B8%B0");
+        assert ImageSearch.google("a &q=x#y+").equals(prefix+"a+%26q%3Dx%23y%2B");
+        for(String invalid:new String[]{"","  ","a".repeat(181)}){
+            try{ImageSearch.google(invalid);throw new AssertionError();}
+            catch(IllegalArgumentException expected){}
+        }
+    }
+}

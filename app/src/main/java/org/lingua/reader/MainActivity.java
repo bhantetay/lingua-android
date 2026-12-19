@@ -83,11 +83,15 @@ public class MainActivity extends Activity {
             collectionFilter=b.getString("collectionFilter","");researchFilter=b.getString("researchFilter","");
             savedPart=b.getString("savedPart","");dateFrom=b.getString("dateFrom","");dateTo=b.getString("dateTo","");
             savedBook=b.getString("savedBook","");savedLanguage=b.getString("savedLanguage","");alphabetical=b.getBoolean("alphabetical");
-            wordQuery=b.getString("lingua:query","");wordFilter=b.getString("lingua:filter","All");showWords();}else if(restore==3)settingsPage(b.getInt("settingsPage",0));else showLibrary();loadReadings();reloadSegmentationLexicon();}
+            wordQuery=b.getString("lingua:query","");wordFilter=b.getString("lingua:filter","All");showWords();}else if(restore==3)settingsPage(b.getInt("settingsPage",0));else showLibrary();loadReadings();reloadSegmentationLexicon();if(b!=null)restoreImageSearch(b);}
     @Override protected void onSaveInstanceState(Bundle state){state.putString("pictureTarget",pictureTarget);state.putString("cameraName",cameraName);state.putInt("settingsPage",section);state.putInt("lingua:screen",screen);state.putString("lingua:readQuery",readQuery);state.putString("lingua:query",wordQuery);state.putString("lingua:filter",wordFilter);state.putInt("dictionaryTab",dictionaryTab);state.putString("lookupQuery",lookupQuery);
         state.putString("collectionFilter",collectionFilter);state.putString("researchFilter",researchFilter);
         state.putString("savedPart",savedPart);state.putString("dateFrom",dateFrom);state.putString("dateTo",dateTo);
         state.putString("savedBook",savedBook);state.putString("savedLanguage",savedLanguage);state.putBoolean("alphabetical",alphabetical);
+        if(googleSheet!=null&&googleSheet.isShowing()){
+            state.putString("googleSense",googleSense);
+            state.putString("googleTerms",googleTerms.getText().toString());
+        }
         super.onSaveInstanceState(state);}
     @Override public void onDestroy(){pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
     private void palette(boolean night){
@@ -5402,13 +5406,11 @@ public class MainActivity extends Activity {
         String key=pictureKey(entry,sense);
         ToolMenu menu=new ToolMenu("Visual reference");
         menu.group(sense);
+        menu.item("search","Find on Google Images",true,()->googlePictures(entry,sense,null));
         menu.item("search","Find on Wikimedia Commons",true,()->findPicture(key,entry.optString("word"),entry.optString("source")));
         menu.item("image","Choose from device",true,()->pickPicture(key,false));
         menu.item("camera","Take a photo",true,()->pickPicture(key,true));
-        menu.item("clipboard-paste","Paste picture",false,()->{
-            ClipData clip=((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
-            loadPicture(key,clip==null||clip.getItemCount()==0?null:clip.getItemAt(0).getUri(),null);
-        });
+        menu.item("clipboard-paste","Paste picture",false,()->pastePicture(key));
         if(pictures().contains(key)){
             boolean expand=prefs.getBoolean("expandPictures",false);
             menu.group("Saved pictures");
@@ -5418,6 +5420,54 @@ public class MainActivity extends Activity {
             });
         }
         menu.show();
+    }
+    private Dialog googleSheet;
+    private String googleSense="";
+    private EditText googleTerms;
+    private void restoreImageSearch(Bundle state){
+        String key=state.getString("googleSense","");
+        if(key.isEmpty()||screen!=2)return;
+        for(int i=0;i<vocab.length();i++){
+            JSONObject entry=vocab.optJSONObject(i);if(entry==null)continue;
+            for(String sense:ResearchFile.senses(entry))if(key.equals(pictureKey(entry,sense))){
+                googlePictures(entry,sense,state.getString("googleTerms"));return;
+            }
+        }
+    }
+    private void googlePictures(JSONObject entry,String sense,String restored){
+        String key=pictureKey(entry,sense);
+        LinearLayout form=studioForm();
+        String word=entry.optString("word");
+        add(form,text(word,Design.WORD,ink,false));gap(form,3);
+        add(form,text(sense,Design.BODY,muted,false));gap(form,16);divider(form);gap(form,14);
+        EditText terms=studioField(form,"Search words",restored==null?word:restored,false);
+        terms.setTextLocale(locale(entry.optString("source")));
+        add(form,text("Hold a picture and choose Copy image. Close the browser tab, then tap Paste picture here.",Design.BODY,muted,false));
+        gap(form,12);
+        add(form,action("Open Google Images",false,()->{
+            try{
+                Intent browse=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(ImageSearch.google(terms.getText().toString())));
+                // A null session requests a Custom Tab without binding a browser service.
+                Bundle tab=new Bundle();
+                tab.putBinder("android.support.customtabs.extra.SESSION",null);
+                tab.putInt("android.support.customtabs.extra.TOOLBAR_COLOR",paper);
+                browse.putExtras(tab);
+                startActivity(browse);
+            }catch(IllegalArgumentException e){terms.setError("Enter up to 180 characters");}
+            catch(ActivityNotFoundException e){toast("No browser available");}
+        }));
+        add(form,link("Choose a downloaded picture",()->{googleSheet.dismiss();pickPicture(key,false);}));
+        googleTerms=terms;googleSense=key;
+        googleSheet=formSheet("Google Images",form,"Paste picture",dialog->pastePicture(key,dialog));
+        googleSheet.setOnDismissListener(dialog->{
+            if(googleSheet==dialog){googleSheet=null;googleTerms=null;googleSense="";}
+        });
+    }
+    private void pastePicture(String key,Dialog... origin){
+        ClipData clip=((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+        android.net.Uri uri=clip==null||clip.getItemCount()==0?null:clip.getItemAt(0).getUri();
+        if(uri==null){toast("Choose Copy image, not Copy link");return;}
+        loadPicture(key,uri,null,origin);
     }
     private void discardPicture(String name){
         if(!name.isEmpty()&&!pictureIo.isShutdown())pictureIo.execute(()->{try{PictureStore.file(this,name).delete();}catch(IOException ignored){}});
@@ -5445,7 +5495,7 @@ public class MainActivity extends Activity {
         if(result==RESULT_OK&&!key.isEmpty())loadPicture(key,data==null?null:data.getData(),file);
         else if(file!=null)file.delete();
     }
-    private void loadPicture(String key,android.net.Uri uri,File camera){
+    private void loadPicture(String key,android.net.Uri uri,File camera,Dialog... origin){
         if(camera==null&&(uri==null||!"content".equals(uri.getScheme())||uri.getAuthority()==null||uri.getAuthority().startsWith(getPackageName()))){
             toast("Choose or copy an image first");return;
         }
@@ -5454,7 +5504,7 @@ public class MainActivity extends Activity {
         pictureIo.execute(()->{
             try{
                 Bitmap bitmap=PictureStore.decode(PictureStore.read(camera==null?getContentResolver().openInputStream(uri):new FileInputStream(camera),16000000),1200);
-                runOnUiThread(()->{if(alivePicture(loading)){loading.dismiss();previewPicture(key,bitmap,"","");}});
+                runOnUiThread(()->{if(alivePicture(loading)){loading.dismiss();previewPicture(key,bitmap,"","",origin);}});
             }catch(Exception e){runOnUiThread(()->{if(alivePicture(loading)){loading.dismiss();toast("Choose a readable image under 16 MB");}});}
             finally{if(camera!=null)camera.delete();}
         });
