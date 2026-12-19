@@ -4,6 +4,17 @@ import java.util.*;
 
 public class ToneFlowTest {
     public static void main(String[] args){
+        String phrase="อ่านหนังสือ";
+        List<int[]> grouped=Collections.singletonList(new int[]{0,phrase.length()});
+        List<Integer> bounds=Arrays.asList(0,"อ่าน".length(),phrase.length());
+        List<int[]> pieces=ToneFlow.components(phrase,grouped,bounds,w->true,w->ThaiReading.starter(w)!=null);
+        ToneFlow split=new ToneFlow(phrase,pieces,ThaiReading::starter);
+        assert split.words.size()==2;
+        assert split.words.get(0).text.equals("อ่าน")&&split.words.get(1).text.equals("หนังสือ");
+        assert split.words.get(1).start=="อ่าน".length();
+        assert ToneFlow.components(phrase,grouped,bounds,w->false,w->true).size()==1;
+        assert ToneFlow.components(phrase,grouped,bounds,w->true,w->w.equals("อ่าน")).size()==1;
+        assert ToneFlow.components(phrase,grouped,Arrays.asList(0,4),w->true,w->true).size()==1;
         String text="มา หนังสือ! abc";
         ToneFlow f=new ToneFlow(text,Arrays.asList(new int[]{0,2},new int[]{2,3},
             new int[]{3,10},new int[]{10,11},new int[]{12,15}),

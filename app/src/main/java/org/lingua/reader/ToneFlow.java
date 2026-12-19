@@ -27,6 +27,25 @@ final class ToneFlow {
                 words.add(new Word(token,r[0],r[1],lookup.apply(token)));
         }
     }
+    // Keep the reader's compound intact unless every component has a single known reading.
+    // Splitting for playback never changes saved boundaries or the text passed to speech.
+    static List<int[]> components(String text,List<int[]> ranges,List<Integer> boundaries,
+            java.util.function.Predicate<String> unknown,java.util.function.Predicate<String> known){
+        List<int[]> out=new ArrayList<>();
+        for(int[] range:ranges){
+            int a=Collections.binarySearch(boundaries,range[0]),b=Collections.binarySearch(boundaries,range[1]);
+            if(a>=0&&b>a+1&&unknown.test(text.substring(range[0],range[1]))){
+                int j=a;
+                while(j<b&&known.test(text.substring(boundaries.get(j),boundaries.get(j+1))))j++;
+                if(j==b){
+                    for(int k=a;k<b;k++)out.add(new int[]{boundaries.get(k),boundaries.get(k+1)});
+                    continue;
+                }
+            }
+            out.add(range);
+        }
+        return out;
+    }
     // Estimated time is used only between speech-engine boundaries or without callbacks.
     private long anchor;
     private int first,limit;

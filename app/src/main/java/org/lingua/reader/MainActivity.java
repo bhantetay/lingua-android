@@ -806,7 +806,16 @@ public class MainActivity extends Activity {
             ThaiReading.Reading r=userThaiReading(word,e);
             if(r!=null)manual.put(word,r);
         }
-        return new ToneFlow(part.text,ranges,w->!thai?null:manual.containsKey(w)?manual.get(w):thaiReference(w));
+        java.util.function.Function<String,ThaiReading.Reading> lookup=w->
+                !thai?null:manual.containsKey(w)?manual.get(w):thaiReference(w);
+        if(thai&&!part.translated){
+            BreakIterator it=BreakIterator.getWordInstance(locale(part.lang));it.setText(part.text);
+            ArrayList<Integer> boundaries=new ArrayList<>();
+            for(int n=it.first();n!=BreakIterator.DONE;n=it.next())boundaries.add(n);
+            ranges=ToneFlow.components(part.text,ranges,boundaries,
+                    w->lookup.apply(w)==null&&thaiAlternatives(w).isEmpty(),w->lookup.apply(w)!=null);
+        }
+        return new ToneFlow(part.text,ranges,lookup);
     }
     private final Runnable speechTick=this::tickSpeech;
     private void tickSpeech(){
