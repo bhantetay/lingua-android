@@ -216,7 +216,7 @@ public class MainActivity extends Activity {
     private void progressLine(LinearLayout parent,int value,int max){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setMax(Math.max(1,max));p.setProgress(value);p.setProgressTintList(ColorStateList.valueOf(accent));p.setProgressBackgroundTintList(ColorStateList.valueOf(line));parent.addView(p,new LinearLayout.LayoutParams(-1,d(3)));}
     private int pageCount(Book b){return Math.max(1,(b.paragraphs.size()+PAGE-1)/PAGE);}
     private void importText(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/plain");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,IMPORT);}
-    private void readBook(Book b){prefs.edit().putLong("opened:"+b.id,System.currentTimeMillis()).apply();current=b;page=Math.max(0,Math.min(pageCount(b)-1,prefs.getInt("page:"+b.id,0)));pendingParagraph=Math.max(0,Math.min(b.paragraphs.size()-1,prefs.getInt("paragraph:"+b.id,page*PAGE)));position();openReader();}
+    private void readBook(Book b){prefs.edit().putLong("opened:"+b.id,System.currentTimeMillis()).apply();current=b;page=Math.max(0,Math.min(pageCount(b)-1,prefs.getInt("page:"+b.id,0)));pendingParagraph=Math.max(0,Math.min(b.paragraphs.size()-1,prefs.getInt("paragraph:"+b.id,page*PAGE)));position();openReader();prepareReaderVoice();}
     private final android.util.LruCache<String,Bitmap> covers=new android.util.LruCache<String,Bitmap>(4096){
         protected int sizeOf(String k,Bitmap b){return 1+b.getByteCount()/1024;}
     };
@@ -1105,7 +1105,7 @@ public class MainActivity extends Activity {
         if(audioPlaying&&flow!=null&&spokenWord>=0)resumeOffset=flow.words.get(spokenWord).start;
         mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";activeSlice=nextSlice=null;if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
     private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
-    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=tts.setLanguage(locale(p.lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();lastTone="";
+    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:tts.setLanguage(locale(p.lang));preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();lastTone="";
         if(toneStatus!=null)toneStatus.setText("");
         if(!queueSlice(resumeOffset,true)){pauseAudio();toast("Could not start speech");return;}if(clipStart<0)prefs.edit().putInt("audio:position:"+audioBook.id,audioParagraph).putInt("audio:part:"+audioBook.id,audioPart).apply();ensureAudioVisible();paintSpeech(true);updateAudio();}
     private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;audioGeneration++;utterance="";activeSlice=nextSlice=null;tts.stop();mainHandler.removeCallbacks(speechTick);
@@ -1147,7 +1147,7 @@ public class MainActivity extends Activity {
     }
     private boolean previewPlaying;
     private void speak(String value,String lang){speak(value,lang,1f);}
-    private void speak(String value,String lang,float speed){if(!ttsReady){toast("Speech engine is not ready.");return;}pauseAudio();int status=tts.setLanguage(locale(lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){toast("Install a voice for "+lang+" in Android text-to-speech settings.");return;}previewPlaying=true;tts.setSpeechRate(speed);Bundle params=speechParameters(lang);
+    private void speak(String value,String lang,float speed){if(!ttsReady){toast("Speech engine is not ready.");return;}pauseAudio();preparedLanguage=null;int status=tts.setLanguage(locale(lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){toast("Install a voice for "+lang+" in Android text-to-speech settings.");return;}previewPlaying=true;tts.setSpeechRate(speed);Bundle params=speechParameters(lang);
         int max=TextToSpeech.getMaxSpeechInputLength();
         for(int start=0;start<value.length();){
             int end=Math.min(start+max,value.length());
@@ -3531,12 +3531,30 @@ public class MainActivity extends Activity {
         tile.setSelected(selected);touch(tile,Color.TRANSPARENT,6,()->{if(!selected){prefs.edit().putBoolean("reader:continuous",verticalMode).apply();changed.run();}});return tile;
     }
     private int engineRevision;
+    // Ask Android to load the voice before Play. No book text or silent audio is queued.
+    private String preparedLanguage;
+    private void prepareReaderVoice(){
+        Book book=current;
+        if(book==null||!ttsReady)return;
+        mainHandler.post(()->{
+            if(current!=book||isDestroyed()||!ttsReady||audioPlaying||previewPlaying)return;
+            String lang="Translation".equals(audioMode)?book.target:book.source;
+            if(lang.equals(preparedLanguage))return;
+            preparedLanguage=null;
+            if(tts.setLanguage(locale(lang))>=0){
+                speechParameters(lang);
+                preparedLanguage=lang;
+            }
+        });
+    }
     private void initSpeech(){
+        preparedLanguage=null;
         int revision=++engineRevision;ttsReady=false;
         if(tts!=null){tts.stop();tts.shutdown();}
         tts=new TextToSpeech(this,status->{
             if(revision!=engineRevision||isDestroyed())return;
             ttsReady=status==TextToSpeech.SUCCESS;
+            if(ttsReady)prepareReaderVoice();
             if(!ttsReady&&screen==3&&section==3)toast("Check your Android speech engine");
         },prefs.getString("settings:engine",null));
         setupAudio();

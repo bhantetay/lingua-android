@@ -99,3 +99,5 @@ Learning uses a saved correction or single reading first. If alternatives share 
 Tone Flow checks ambiguous Thai tokens against surrounding expressions in the local pronunciation dictionary before falling back to spelling or pitch. It uses only a single recorded phrase reading with a matching syllable sequence and keeps manual corrections first. This is local phrase matching, not full grammatical analysis. Android still synthesises the original text and can choose a different reading.
 
 Long passages start with a short group of words. The next group queues during playback, with its own pitch buffer. Word offsets remain relative to the full sentence. Sentence navigation and pause settings apply at the original boundaries. Voices may pause briefly between groups. In saved entries, tap the pronunciation row to expand the tone chart.
+
+Lingua requests the current book’s voice when the engine becomes ready and when switching books. This loads the language without sending book text or playing silent audio. Cold engine startup time still depends on the device.
