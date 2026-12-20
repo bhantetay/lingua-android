@@ -34,6 +34,9 @@ final class VocabularyLinks {
                 }
             }catch(IOException legacy){
                 if(!incoming)links.add(new VocabularyLinks(f,null,false));
+                else if(f.raw.contains(focus))for(String[] row:new RelatedNotes(f.raw).rows){
+                    if(focus.equals(row[0])){links.add(new VocabularyLinks(f,null,true));break;}
+                }
             }
         }
         return links;

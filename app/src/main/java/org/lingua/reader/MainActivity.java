@@ -6733,22 +6733,40 @@ public class MainActivity extends Activity {
                         String last="";
                         for(boolean incoming:new boolean[]{false,true})for(VocabularyLinks l:links){
                             if(l.field.group!=group||l.incoming!=incoming)continue;
-                            String heading=incoming?"Linked from saved words":"Meaning · "+l.field.meaning;
+                            String heading=incoming?(l.relation==null?"Mentioned in saved notes":"Linked from saved words"):"Meaning · "+l.field.meaning;
+                            if(tabs.getChildCount()==1&&!incoming)heading=VocabularyLinks.LABELS[group]+" · "+l.field.meaning;
                             if(!heading.equals(last)){gap(body,16);add(body,text(heading,Design.LABEL,accent,true));last=heading;}
-                            if(l.relation==null){
-                                // Old research notes have no typed relations. Link only exact saved
-                                // Thai terms mentioned in the note, without guessing a relationship.
-                                noteParts(body,l.field.raw.replace("~"," · "),entry,l.field.meaning);
-                                if(isThai(source)){
-                                    Set<String> seen=new LinkedHashSet<>();
-                                    java.util.regex.Matcher terms=java.util.regex.Pattern.compile("[ก-๎]+").matcher(l.field.raw);
-                                    while(terms.find()){
-                                        String term=PersonalLexicon.spelling(terms.group());
-                                        JSONObject other=saved.get(term);
-                                        if(other!=null&&!term.equals(PersonalLexicon.spelling(word))&&seen.add(term))
-                                            exploreRow(body,"book",term+"  ·  "+clip(preferred(other),42),()->openSaved(other));
+                            if(l.relation==null&&!incoming){
+                                RelatedNotes notes=new RelatedNotes(l.field.raw);
+                                for(String[] part:notes.rows){
+                                    String term=part[0];
+                                    if(term.isEmpty()){
+                                        noteParts(body,part[2],entry,l.field.meaning);gap(body,10);continue;
                                     }
+                                    LinearLayout line=horizontal(),info=vertical();
+                                    line.setPadding(0,d(12),0,d(12));
+                                    add(info,text(term,Design.WORD,ink,false));
+                                    String pronunciation=LearnerReading.display(term,part[1]);
+                                    if(!pronunciation.isEmpty())add(info,text(pronunciation,Design.LABEL,muted,false));
+                                    weight(line,info);line.addView(iconButton("audio","Listen to "+term,()->speak(term,source)));
+                                    JSONObject related=saved.get(PersonalLexicon.spelling(term));
+                                    if(!term.equals(word)&&related!=null){
+                                        line.addView(new Glyph("next",muted),d(18),d(18));
+                                        touch(line,Color.TRANSPARENT,Design.RADIUS,()->openSaved(related));
+                                    }else if(related==null){
+                                        line.addView(iconButton("plus","Save "+term,()->{
+                                            Book draft=new Book("","",source,target,Collections.singletonList(""));
+                                            editEntry(draft,0,term,"",pronunciation,"",null,()->{
+                                                dialog.dismiss();connections(entry);
+                                                if(dictionaryTab==1&&visibleWordRows!=null&&visibleWordCount!=null)wordRows(visibleWordRows,visibleWordCount);
+                                            });
+                                        }));
+                                    }
+                                    add(body,line);
+                                    if(!part[2].isEmpty()){add(body,text(part[2],Design.BODY,ink,false));gap(body,12);}
+                                    divider(body);
                                 }
+                                for(String url:notes.sources)entrySource(body,url);
                                 continue;
                             }
                             WordRelations r=l.relation;
@@ -6782,6 +6800,9 @@ public class MainActivity extends Activity {
                         ((ScrollView)form.getParent()).scrollTo(0,0);
                     });
                     tab.setTag(group);weight(tabs,tab);
+                }
+                if(tabs.getChildCount()==1){
+                    tabs.setVisibility(View.GONE);
                 }
                 tabs.getChildAt(0).performClick();
             });
