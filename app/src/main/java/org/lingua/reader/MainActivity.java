@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
             state.putString("googleTerms",googleTerms.getText().toString());
         }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
+    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";activeSlice=nextSlice=null;if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
     private void palette(boolean night){
         dark=night;bg=night?Design.DARK_BG:Design.LIGHT_BG;paper=night?Design.DARK_SURFACE:Design.LIGHT_SURFACE;
         ink=night?Design.DARK_INK:Design.LIGHT_INK;muted=night?Design.DARK_MUTED:Design.LIGHT_MUTED;
@@ -779,6 +779,26 @@ public class MainActivity extends Activity {
     private String audioMode="Original";private float audioSpeed=.85f;private int audioPause=350;private ArrayList<SpeechPart> speechParts=new ArrayList<>();private LinearLayout audioBar;private TextView audioLabel;private LinearLayout audioPlay;private volatile String utterance="";
     private final ExecutorService pitchIo=Executors.newSingleThreadExecutor();
     private volatile VoicePitch pitch;
+    private static final class VoiceSlice {
+        final String id;
+        final int start,end;
+        volatile VoicePitch track;
+        VoiceSlice(String id,int start,int end){this.id=id;this.start=start;this.end=end;}
+    }
+    private volatile VoiceSlice activeSlice,nextSlice;
+    private Bundle voiceParams;
+    private VoiceSlice sliceFor(String id){
+        VoiceSlice current=activeSlice,next=nextSlice;
+        if(current!=null&&id.equals(current.id))return current;
+        return next!=null&&id.equals(next.id)?next:null;
+    }
+    private boolean queueSlice(int offset,boolean first){
+        int end=flow.chunkEnd(offset,audioSpeed,first);
+        VoiceSlice slice=new VoiceSlice("continuous-"+audioGeneration+"-"+offset,offset,end);
+        if(first){activeSlice=slice;utterance=slice.id;}else nextSlice=slice;
+        String text=speechParts.get(audioPart).text.substring(offset,end);
+        return tts.speak(text,first?TextToSpeech.QUEUE_FLUSH:TextToSpeech.QUEUE_ADD,voiceParams,slice.id)!=TextToSpeech.ERROR;
+    }
     private long voiceStart,voiceTime;
     private boolean natural;
     private LinearLayout flowModes;
@@ -822,24 +842,31 @@ public class MainActivity extends Activity {
         audioMode=prefs.getString("audio:mode","Original");audioRepeat=prefs.getBoolean("audio:repeat",false);
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
             @Override public void onBeginSynthesis(String id,int rate,int format,int channels){
-                if(!id.equals(utterance)||rate<8000||rate>96000||channels<1||channels>2)return;
+                VoiceSlice slice=sliceFor(id);
+                if(slice==null||rate<8000||rate>96000||channels<1||channels>2)return;
                 int bytes=format==android.media.AudioFormat.ENCODING_PCM_16BIT?2:
                         format==android.media.AudioFormat.ENCODING_PCM_8BIT?1:
                         format==android.media.AudioFormat.ENCODING_PCM_FLOAT?4:0;
-                if(bytes!=0)pitch=new VoicePitch(rate,bytes,channels);
+                if(bytes!=0)slice.track=new VoicePitch(rate,bytes,channels);
             }
             @Override public void onAudioAvailable(String id,byte[] pcm){
-                VoicePitch capture=pitch;
-                if(capture==null||!id.equals(utterance)||pcm==null)return;
+                VoiceSlice slice=sliceFor(id);
+                VoicePitch capture=slice==null?null:slice.track;
+                if(capture==null||pcm==null)return;
                 try{pitchIo.execute(()->{
-                    if(capture==pitch&&id.equals(utterance))capture.append(pcm);
+                    if(sliceFor(id)==slice)capture.append(pcm);
                 });}catch(java.util.concurrent.RejectedExecutionException stopped){}
             }
             public void onStart(String id){
                 long start=android.os.SystemClock.uptimeMillis();
                 runOnUiThread(()->{
                     if(audioPlaying&&id.equals(utterance)&&flow!=null){
-                        voiceStart=start;flow.begin(start,audioSpeed,resumeOffset);
+                        VoiceSlice slice=activeSlice;
+                        voiceStart=start;voiceTime=0;pitch=slice.track;
+                        flow.begin(start,audioSpeed,slice.start,slice.end);
+                        if(slice.end<flow.length&&nextSlice==null&&!queueSlice(slice.end,false)){
+                            pauseAudio();toast("Could not continue speech");return;
+                        }
                         tickSpeech();
                     }
                 });
@@ -850,7 +877,7 @@ public class MainActivity extends Activity {
                     if(audioPlaying&&id.equals(utterance)&&flow!=null){
                         if(pitch!=null&&frame>=0&&(frame>0||start==0))
                             voiceStart=now-frame*1000L/pitch.rate;
-                        flow.range(now,start+resumeOffset,end+resumeOffset);
+                        flow.range(now,start+activeSlice.start,end+activeSlice.start);
                         tickSpeech();
                     }
                 });
@@ -858,13 +885,18 @@ public class MainActivity extends Activity {
             public void onDone(String id){
                 runOnUiThread(()->{
                     if(!audioPlaying||!id.equals(utterance))return;
-                    utterance="";mainHandler.removeCallbacks(speechTick);
+                    mainHandler.removeCallbacks(speechTick);
+                    if(nextSlice!=null){
+                        activeSlice=nextSlice;nextSlice=null;utterance=activeSlice.id;
+                        return;
+                    }
+                    utterance="";activeSlice=null;
                     final int g=audioGeneration;
                     mainHandler.postDelayed(()->{if(audioPlaying&&g==audioGeneration)advanceSpeech(1);},audioPause);
                 });
             }
             public void onError(String id){
-                runOnUiThread(()->{if(audioPlaying&&id.equals(utterance)){pauseAudio();toast("Speech playback unavailable. Check installed voices.");}});
+                runOnUiThread(()->{if(audioPlaying&&sliceFor(id)!=null){pauseAudio();toast("Speech playback unavailable. Check installed voices.");}});
             }
         });
     }
@@ -895,13 +927,21 @@ public class MainActivity extends Activity {
             ranges=ToneFlow.components(part.text,ranges,boundaries,
                     w->lookup.apply(w)==null&&thaiAlternatives(w).isEmpty(),w->lookup.apply(w)!=null);
         }
-        return new ToneFlow(part.text,ranges,lookup);
+        if(!thai)return new ToneFlow(part.text,ranges,lookup);
+        List<int[]> tokens=ranges;
+        Map<String,List<ThaiReading.Reading>> dictionary=thaiLexicon;
+        return new ToneFlow(part.text,tokens,lookup,(word,start)->{
+            if(manual.containsKey(word))return manual.get(word);
+            ThaiReading.Reading match=ThaiTone.contextual(part.text,start,word,tokens,dictionary);
+            return match!=null?match:lookup.apply(word);
+        });
     }
     private final Runnable speechTick=this::tickSpeech;
     private void tickSpeech(){
         mainHandler.removeCallbacks(speechTick);
         if(!audioPlaying||utterance.isEmpty()||flow==null||flow.words.isEmpty())return;
         long now=android.os.SystemClock.uptimeMillis();
+        if(activeSlice!=null)pitch=activeSlice.track;
         voiceTime=Math.max(voiceTime,now-voiceStart);
         float pos=flow.position(now);
         int index=(int)pos;
@@ -1063,12 +1103,12 @@ public class MainActivity extends Activity {
     private void pauseAudio(){
         mainHandler.removeCallbacks(speechTick);
         if(audioPlaying&&flow!=null&&spokenWord>=0)resumeOffset=flow.words.get(spokenWord).start;
-        mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
+        mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";activeSlice=nextSlice=null;if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
     private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
-    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=tts.setLanguage(locale(p.lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();utterance="continuous-"+(++audioGeneration);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();lastTone="";
+    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=tts.setLanguage(locale(p.lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();lastTone="";
         if(toneStatus!=null)toneStatus.setText("");
-        if(tts.speak(p.text.substring(resumeOffset),TextToSpeech.QUEUE_FLUSH,speechParameters(p.lang),utterance)==TextToSpeech.ERROR){pauseAudio();toast("Could not start speech");return;}if(clipStart<0)prefs.edit().putInt("audio:position:"+audioBook.id,audioParagraph).putInt("audio:part:"+audioBook.id,audioPart).apply();ensureAudioVisible();paintSpeech(true);updateAudio();}
-    private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;audioGeneration++;utterance="";tts.stop();mainHandler.removeCallbacks(speechTick);
+        if(!queueSlice(resumeOffset,true)){pauseAudio();toast("Could not start speech");return;}if(clipStart<0)prefs.edit().putInt("audio:position:"+audioBook.id,audioParagraph).putInt("audio:part:"+audioBook.id,audioPart).apply();ensureAudioVisible();paintSpeech(true);updateAudio();}
+    private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;audioGeneration++;utterance="";activeSlice=nextSlice=null;tts.stop();mainHandler.removeCallbacks(speechTick);
         resumeOffset=0;spokenWord=-1;
         int n=audioPart+direction;
         if(clipStart>=0){
@@ -5957,12 +5997,12 @@ public class MainActivity extends Activity {
     }
     private void entryToneFlow(LinearLayout form,JSONObject entry){
         String word=entry.optString("word"),lang=entry.optString("source");
-        if(!isThai(lang)||word.isEmpty())return;
+        if(!isThai(lang)||word.isEmpty()){entryReading(form,entry);return;}
         ThaiReading.Reading custom=userThaiReading(word,entry);
         ThaiReading.Reading ref=custom!=null?custom:thaiReference(word);
-        if(ref==null)return;
+        if(ref==null){entryReading(form,entry);return;}
         ToneFlow sample=new ToneFlow(word,Collections.singletonList(new int[]{0,word.length()}),w->ref);
-        if(sample.words.isEmpty())return;
+        if(sample.words.isEmpty()){entryReading(form,entry);return;}
         LinearLayout details=vertical();
         ToneRibbon chart=new ToneRibbon(this,accent,muted,ink,i->speak(word,lang));
         chart.bind(sample);add(details,chart);
@@ -5970,7 +6010,19 @@ public class MainActivity extends Activity {
         for(int tone:sample.words.get(0).tones)names.add(tone<0?"":ToneFlow.NAMES[tone]);
         TextView tones=text(names.toString(),Design.LABEL,muted,false);
         tones.setGravity(Gravity.CENTER);add(details,tones);
-        entrySection(form,"Tone flow",details);
+        LinearLayout row=horizontal(),reading=vertical();
+        entryReading(reading,entry);weight(row,reading);
+        TextView label=text("Tone flow",Design.LABEL,accent,false);
+        row.addView(label);label.setPadding(d(8),0,d(4),0);
+        Glyph sign=new Glyph("next",accent);sign.setRotation(90);row.addView(sign,d(15),d(15));
+        row.setMinimumHeight(d(48));details.setVisibility(View.GONE);
+        label.setContentDescription("Tone flow, collapsed");
+        touch(row,Color.TRANSPARENT,Design.RADIUS,()->{
+            boolean open=details.getVisibility()==View.GONE;
+            details.setVisibility(open?View.VISIBLE:View.GONE);sign.setRotation(open?-90:90);
+            label.setContentDescription("Tone flow"+(open?", expanded":", collapsed"));
+        });
+        add(form,row);add(form,details);
     }
     private void entryReading(LinearLayout parent,JSONObject entry){
         String sound=learnerSound(entry);
@@ -6477,7 +6529,7 @@ public class MainActivity extends Activity {
             }else{gap(form,16);weight(row,text("Saved entry",Design.LABEL,muted,false));}
             row.addView(link("Edit",()->{dialog[0].dismiss();editEntry(null,-1,"","","","",entry,()->{if(screen==2)showWords();else{closeDictionary();refreshSelection();}});}));
             row.addView(iconButton("more","More options",()->{dialog[0].dismiss();if(screen!=2){closeDictionary();dictionaryTab=1;showWords();}entryMenu(i);}));
-            add(form,row);entryReading(form,entry);entryToneFlow(form,entry);
+            add(form,row);entryToneFlow(form,entry);
             boolean first=true;
             for(String meaning:ResearchFile.senses(entry)){
                 gap(form,16);

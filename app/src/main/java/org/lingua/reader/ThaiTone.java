@@ -15,6 +15,34 @@ final class ThaiTone {
         int tone=regular(word);
         return tone<0?null:new ThaiReading.Reading("",ThaiReading.TONES[tone],"","");
     }
+    // Match whole surrounding expressions, never a substring inside a neighbouring token.
+    static ThaiReading.Reading contextual(String text,int start,String word,List<int[]> ranges,
+                                           java.util.Map<String,List<ThaiReading.Reading>> lexicon){
+        List<ThaiReading.Reading> options=lexicon.get(word);
+        if(options==null||options.size()<2)return null;
+        int end=start+word.length();
+        ThaiReading.Reading found=null;
+        for(int[] range:ranges){
+            boolean left=range[0]<start;
+            int a=left?range[0]:start,b=left?end:range[1];
+            if((b<=end&&!left)||b-a>40)continue;
+            List<ThaiReading.Reading> phrase=lexicon.get(text.substring(a,b));
+            if(phrase==null||phrase.size()!=1)continue;
+            String sound=phrase.get(0).manual;
+            ThaiReading.Reading best=null;
+            for(ThaiReading.Reading option:options){
+                if(option.manual.isEmpty())continue;
+                if(left?sound.endsWith(" "+option.manual):sound.startsWith(option.manual+" ")){
+                    if(best==null||option.manual.length()>best.manual.length())best=option;
+                }
+            }
+            if(best!=null){
+                if(found!=null&&!found.manual.equals(best.manual))return null;
+                found=best;
+            }
+        }
+        return found;
+    }
     static int regular(String word){
         if(word.length()<2||word.length()>7)return -1;
         int i="เแโใไ".indexOf(word.charAt(0))>=0?1:0;

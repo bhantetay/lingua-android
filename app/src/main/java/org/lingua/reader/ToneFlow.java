@@ -20,11 +20,15 @@ final class ToneFlow {
     final List<Word> words=new ArrayList<>();
     final int length;
     ToneFlow(String text,List<int[]> ranges,java.util.function.Function<String,ThaiReading.Reading> lookup){
+        this(text,ranges,lookup,(word,start)->lookup.apply(word));
+    }
+    ToneFlow(String text,List<int[]> ranges,java.util.function.Function<String,ThaiReading.Reading> lookup,
+             java.util.function.BiFunction<String,Integer,ThaiReading.Reading> contextual){
         length=text.length();
         for(int[] r:ranges){
             String token=text.substring(r[0],r[1]);
             if(!token.codePoints().anyMatch(Character::isLetterOrDigit))continue;
-            ThaiReading.Reading ref=lookup.apply(token);
+            ThaiReading.Reading ref=contextual.apply(token,r[0]);
             if(ref==null&&token.endsWith("ๆ")){
                 String base=token.substring(0,token.length()-1).trim();
                 if(base.isEmpty()&&!words.isEmpty())ref=lookup.apply(words.get(words.size()-1).text);
@@ -56,13 +60,30 @@ final class ToneFlow {
         }
         return out;
     }
+    // Keep navigation at sentence granularity. Only the synthesis queue sees these cuts.
+    int chunkEnd(int start,float rate,boolean firstChunk){
+        int target=Math.max(24,Math.round((firstChunk?55:118)*rate));
+        if(length-start<=target*1.3)return length;
+        int cut=length;
+        for(Word w:words){
+            if(w.start<=start)continue;
+            if(w.start>start+target&&cut!=length)break;
+            cut=w.start;
+            if(cut>=start+target)break;
+        }
+        return cut;
+    }
     // Estimated time is used only between speech-engine boundaries or without callbacks.
     private long anchor;
     private int first,limit;
     private float speed;
     boolean timed;
     void begin(long now,float rate,int offset){
+        begin(now,rate,offset,length);
+    }
+    void begin(long now,float rate,int offset,int end){
         timed=false;anchor=now;first=0;limit=words.size();speed=rate;
+        while(limit>0&&words.get(limit-1).start>=end)limit--;
         while(first+1<limit&&words.get(first).end<=offset)first++;
     }
     void range(long now,int start,int end){
