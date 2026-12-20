@@ -85,3 +85,11 @@ When the meaning panel is open, tap another word to switch the lookup at the sam
 * The contours illustrate lexical tones. They do not measure the voice. The marker follows a continuous path through syllable and word boundaries. The connecting lines are visual transitions. The playhead uses speech-engine ranges where available and estimates timing between boundaries. “Estimated” indicates that no word timing has arrived. Playback restarts at the current word after a pause. Reduced motion keeps the active marker still within each syllable.
 
 Check a middle selection with Thai spacing enabled, a paragraph containing multiple sentences, an unpunctuated passage, and a missing voice. Verify the end boundary with repeat on and off. Check scrolling, switching words, blank taps and replay after rotation.
+
+### Natural speech
+
+The expanded Thai reader player offers Learning and Natural speech. Natural speech is the initial choice. Both modes retain word highlighting and replay. The reader speed applies to this player and its replay taps. Dictionary, saved-word and standalone pronunciation actions use normal speed.
+
+Natural speech estimates fundamental frequency from the speech engine's PCM chunks locally. No microphone or audio file is needed. A 40 ms window advances about every 10 ms. The vertical scale is logarithmic. The playhead follows elapsed playback time corrected by reported audio frames, independently of the estimated syllable durations. Timing estimates, delayed callbacks and Bluetooth latency can affect alignment. Silence and unvoiced sounds have no reliable pitch and leave gaps. Missing or unsupported synthesis data falls back to the Learning trace. The trace is bounded to roughly six minutes per utterance.
+
+Check a long paragraph and a short selection. Switch modes, pause, resume, replay, and compare saved-word audio at different player speeds. Synthetic signal tests cover frequency estimation and chunk boundaries, not linguistic accuracy.

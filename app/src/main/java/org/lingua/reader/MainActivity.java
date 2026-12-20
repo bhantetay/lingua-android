@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
             state.putString("googleTerms",googleTerms.getText().toString());
         }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
+    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
     private void palette(boolean night){
         dark=night;bg=night?Design.DARK_BG:Design.LIGHT_BG;paper=night?Design.DARK_SURFACE:Design.LIGHT_SURFACE;
         ink=night?Design.DARK_INK:Design.LIGHT_INK;muted=night?Design.DARK_MUTED:Design.LIGHT_MUTED;
@@ -217,7 +217,25 @@ public class MainActivity extends Activity {
     private int pageCount(Book b){return Math.max(1,(b.paragraphs.size()+PAGE-1)/PAGE);}
     private void importText(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/plain");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,IMPORT);}
     private void readBook(Book b){prefs.edit().putLong("opened:"+b.id,System.currentTimeMillis()).apply();current=b;page=Math.max(0,Math.min(pageCount(b)-1,prefs.getInt("page:"+b.id,0)));pendingParagraph=Math.max(0,Math.min(b.paragraphs.size()-1,prefs.getInt("paragraph:"+b.id,page*PAGE)));position();openReader();}
-    private View cover(Book b,boolean large){if(!b.cover.isEmpty()){Bitmap image=smallCover(b.cover,large);if(image!=null){ImageView v=new ImageView(this);v.setImageBitmap(image);v.setScaleType(ImageView.ScaleType.CENTER_CROP);v.setBackground(shape(paper,3));v.setClipToOutline(true);return v;}}
+    private final android.util.LruCache<String,Bitmap> covers=new android.util.LruCache<String,Bitmap>(4096){
+        protected int sizeOf(String k,Bitmap b){return 1+b.getByteCount()/1024;}
+    };
+    private View cover(Book b,boolean large){
+        if(!b.cover.isEmpty()){
+            String name=b.cover,key=name+":"+large;
+            ImageView v=new ImageView(this);v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            v.setBackground(shape(paper,3));v.setClipToOutline(true);
+            Bitmap cached=covers.get(key);
+            if(cached!=null)v.setImageBitmap(cached);
+            else pictureIo.execute(()->{
+                Bitmap image=covers.get(key);
+                if(image==null)image=smallCover(name,large);
+                if(image==null)return;
+                Bitmap ready=image;covers.put(key,ready);
+                runOnUiThread(()->{if(!isDestroyed()&&name.equals(b.cover))v.setImageBitmap(ready);});
+            });
+            return v;
+        }
         View art=new ShelfCover(this,b.id);
         art.setBackground(shape(paper,3));
         art.setClipToOutline(true);
@@ -384,9 +402,9 @@ public class MainActivity extends Activity {
         String paragraph=book.paragraphs.get(idx);LinearLayout panel=vertical();TextView chapterLabel=null;int chapter=book.chapterStarts.indexOf(idx);
         if(chapter>=0&&chapter<book.chapterTitles.size()){chapterLabel=sectionTitle(book.chapterTitles.get(chapter));add(panel,chapterLabel);gap(panel,8);}
         LinearLayout content=horizontal();content.setGravity(Gravity.TOP);LinearLayout passage=vertical();content.addView(passage,new LinearLayout.LayoutParams(0,-2,1));
-        TextView original=text("",readerSize,ink,false);styleReading(original,book.source,false);original.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE);setReaderText(original,book,idx);bindReaderSelection(original,book,idx);add(passage,original);
+        TextView original=text("",readerSize,ink,false);original.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE);bindReaderSelection(original,book,idx);add(passage,original);
         TextView readingLine=text("",12,muted,false);readingLine.setPadding(0,d(2),0,d(2));add(passage,readingLine);
-        TextView translation=text("",Design.TRANSLATION,muted,false);styleReading(translation,book.target,true);String existing=paragraphTranslation(book,idx);translation.setText(existing);translation.setVisibility(parallel&&!existing.isEmpty()?View.VISIBLE:View.GONE);translation.setPadding(0,d(4),0,0);add(passage,translation);ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);progress.setIndeterminateTintList(ColorStateList.valueOf(accent));progress.setVisibility(View.GONE);LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(d(18),d(18));pp.topMargin=d(4);passage.addView(progress,pp);
+        TextView translation=text("",Design.TRANSLATION,muted,false);String existing=paragraphTranslation(book,idx);translation.setText(existing);translation.setVisibility(parallel&&!existing.isEmpty()?View.VISIBLE:View.GONE);translation.setPadding(0,d(4),0,0);add(passage,translation);ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);progress.setIndeterminateTintList(ColorStateList.valueOf(accent));progress.setVisibility(View.GONE);LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(d(18),d(18));pp.topMargin=d(4);passage.addView(progress,pp);
         LinearLayout actions=vertical();actions.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);LinearLayout audio=iconButton("audio","Listen to paragraph",()->listenClip(book,idx,0,paragraph.length(),Clip.PARAGRAPH));add(actions,audio);
         LinearLayout targetAudio=iconButton("play","Listen to translation",()->speak(visibleTranslation(book,idx),book.target));add(actions,targetAudio);
         LinearLayout translate=iconButton("languages","Translate with Gemini",()->{
@@ -398,7 +416,7 @@ public class MainActivity extends Activity {
         live.inline.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(passage,live.inline);
         live.loading=progress;live.targetAudio=targetAudio;live.readingLine=readingLine;
         if(prepend){readerColumn.addView(panel,0,new LinearLayout.LayoutParams(-1,-2));if(followed)readerColumn.addView(separator,1,new LinearLayout.LayoutParams(-1,0));liveRows.add(0,live);}else{add(readerColumn,panel);if(followed)readerColumn.addView(separator,new LinearLayout.LayoutParams(-1,0));liveRows.add(live);}
-        applyLiveRow(live);if(activeTranslation!=null&&activeTranslation.book==book&&activeTranslation.index==idx)showTranslationJob(activeTranslation,null,null);
+        applyLiveRow(live,!existing.isEmpty());if(activeTranslation!=null&&activeTranslation.book==book&&activeTranslation.index==idx)showTranslationJob(activeTranslation,null,null);
     }
     private TextView readerIcon(String label,Runnable click){TextView v=text("⋯",16,accent,false);v.setGravity(Gravity.CENTER);v.setMinimumHeight(d(Design.TOUCH));v.setContentDescription(label);touch(v,Color.TRANSPARENT,8,click);return v;}
     private String visibleTranslation(Book b,int index){
@@ -495,11 +513,29 @@ public class MainActivity extends Activity {
     private int sourceOffset(TextView view,int offset){Object tag=view.getTag();return tag instanceof WordSpacing?((WordSpacing)tag).source(offset):offset;}
     private int displayStart(TextView view,int offset){Object tag=view.getTag();return tag instanceof WordSpacing?((WordSpacing)tag).start(offset):Math.max(0,Math.min(offset,view.length()));}
     private int displayEnd(TextView view,int offset){Object tag=view.getTag();return tag instanceof WordSpacing?((WordSpacing)tag).end(offset):Math.max(0,Math.min(offset,view.length()));}
+    private String indexedSnapshot;
+    private JSONArray indexedVocab;
+    private final Map<String,JSONObject> savedIndex=new HashMap<>();
+    private String prepareIndex(Book book){
+        String snapshot=prefs.getString("vocab","[]");
+        if(indexedSnapshot!=snapshot||indexedVocab!=vocab){
+            indexedSnapshot=snapshot;indexedVocab=vocab;savedIndex.clear();
+            for(int i=0;i<vocab.length();i++){
+                JSONObject entry=vocab.optJSONObject(i);
+                if(entry!=null)savedIndex.putIfAbsent(identity(entry),entry);
+            }
+        }
+        return personalIdentity(book.source,book.target,"");
+    }
     private void setReaderText(TextView view,Book book,int idx){String p=book.paragraphs.get(idx);List<int[]> ranges=lexicalRanges(book,p);Map<Integer,String> glosses=new HashMap<>();
+        String identityPrefix=prepareIndex(book),learnedPrefix=learnedKey(book,"");
+        int learnedColor=roleColor("Learned words"),savedColor=roleColor("Saved words"),normalColor=roleColor("Text");
+        boolean gloss=prefs.getBoolean("reader:gloss",false);
         Map<String,JSONObject> saved=new HashMap<>();
-        if(prefs.getBoolean("reader:gloss",false))for(int[] r:ranges){
+        for(int[] r:ranges){
             String token=p.substring(r[0],r[1]);
-            if(!saved.containsKey(token))saved.put(token,findEntry(book,token));
+            if(!saved.containsKey(token))saved.put(token,savedIndex.get(identityPrefix+PersonalLexicon.spelling(token)));
+            if(!gloss)continue;
             JSONObject entry=saved.get(token);
             if(entry==null)continue;
             String meaning=PersonalLexicon.preferred(entry.optString("meaning"),entry.optString("preferredMeaning"));
@@ -517,7 +553,7 @@ public class MainActivity extends Activity {
                 s.setSpan(new android.text.style.RelativeSizeSpan(.78f),map.end(end),map.start(end),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 s.setSpan(new android.text.style.ForegroundColorSpan(roleColor("Translation")),map.end(end),map.start(end),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
-            int c=prefs.getBoolean(learnedKey(book,word),false)?roleColor("Learned words"):(saved.containsKey(word)?saved.get(word)!=null:savedWord(book,word))?roleColor("Saved words"):roleColor("Text");s.setSpan(new android.text.style.ForegroundColorSpan(c),map.start(start),map.end(end),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}if(idx==selectedIndex&&selectedStart>=0&&selectedEnd<=p.length()&&selectedEnd>selectedStart)s.setSpan(new android.text.style.BackgroundColorSpan(roleColor("Highlighting")),map.start(selectedStart),map.end(selectedEnd),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);view.setText(s,TextView.BufferType.SPANNABLE);}
+            int c=prefs.getBoolean(learnedPrefix+word,false)?learnedColor:saved.get(word)!=null?savedColor:normalColor;s.setSpan(new android.text.style.ForegroundColorSpan(c),map.start(start),map.end(end),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}if(idx==selectedIndex&&selectedStart>=0&&selectedEnd<=p.length()&&selectedEnd>selectedStart)s.setSpan(new android.text.style.BackgroundColorSpan(roleColor("Highlighting")),map.start(selectedStart),map.end(selectedEnd),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);view.setText(s,TextView.BufferType.SPANNABLE);}
     private void translateSelection(Book book,int index,String selection){
         int token=generation;
         String source=book.source,target=book.target;
@@ -720,7 +756,7 @@ public class MainActivity extends Activity {
     private String boundaryKey(Book b,String p){try{return "boundary:"+b.id+":"+android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(p.getBytes(StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);}catch(Exception e){throw new IllegalStateException(e);}}
     private List<int[]> lexicalRanges(Book b,String p){BreakIterator it=BreakIterator.getWordInstance(locale(b.source));it.setText(p);ArrayList<Integer> bounds=new ArrayList<>();for(int n=it.first();n!=BreakIterator.DONE;n=it.next())bounds.add(n);if(!isThai(b.source))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());String correction=prefs.getString(boundaryKey(b,p),"");if(!correction.isEmpty()){List<int[]> r=ThaiSegmentation.correction(p,correction);if(r!=null)return r;}if(!prefs.getBoolean("thai:compounds",true))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());Set<String> known=new HashSet<>(Arrays.asList("ภาษาไทย","คำศัพท์","ความหมาย","เข้าใจ","หน้าต่าง","เรื่องสั้น","มั่นใจ","ความสุข","ความสงบ","จิตใจ","สติ","สมาธิ","ปัญญา","พระพุทธเจ้า","หนังสือ","เรียนรู้","พระธรรม","พระสงฆ์","นิพพาน","อริยสัจ","ไตรลักษณ์","อานาปานสติ"));for(int n=0;n<vocab.length();n++){JSONObject entry=vocab.optJSONObject(n);if(entry==null||!isThai(entry.optString("source")))continue;String w=entry.optString("word");if(w.length()<=24&&ThaiSegmentation.thaiWord(w)&&entry.optString("thaiReadingWord").equals(w))known.add(w);}return ThaiSegmentation.segment(p,bounds,segmentationLexicon,known);}
     private void boundaryEditor(Book b,int i){if(!isThai(b.source)){toast("Available for Thai passages");return;}String p=b.paragraphs.get(i);if(p.contains("|")||p.length()>6000){toast("This passage is not supported by the boundary editor");return;}LinearLayout form=studioForm();add(form,text("Move, add or remove | marks only. The original text is never edited.",13,muted,false));EditText field=studioField(form,"Word boundaries",ThaiSegmentation.annotated(p,lexicalRanges(b,p)),true);add(form,link("Restore automatic boundaries",()->{prefs.edit().remove(boundaryKey(b,p)).apply();field.setText(ThaiSegmentation.annotated(p,lexicalRanges(b,p)));segmentationRevision++;refreshLiveReader();}));formSheet("Word boundaries",form,dlg->{String marked=field.getText().toString();if(ThaiSegmentation.correction(p,marked)==null){toast("Keep every original character; change only the | marks");return;}prefs.edit().putString(boundaryKey(b,p),marked).apply();segmentationRevision++;dlg.dismiss();refreshLiveReader();});}
-    private String pronunciationLine(Book b,int i){String p=b.paragraphs.get(i);StringJoiner out=new StringJoiner("  ");for(int[] range:lexicalRanges(b,p)){String w=p.substring(range[0],range[1]);if(!ThaiSegmentation.thaiWord(w))continue;out.add(LearnerReading.display(w,thaiDisplay(w,findEntry(b,w))));}return out.toString();}
+    private String pronunciationLine(Book b,int i){String prefix=prepareIndex(b);String p=b.paragraphs.get(i);StringJoiner out=new StringJoiner("  ");for(int[] range:lexicalRanges(b,p)){String w=p.substring(range[0],range[1]);if(!ThaiSegmentation.thaiWord(w))continue;out.add(LearnerReading.display(w,thaiDisplay(w,savedIndex.get(prefix+PersonalLexicon.spelling(w)))));}return out.toString();}
     private void thaiSettings(){
         ToolMenu menu=new ToolMenu("Thai reading assistance");
         menu.group("Word boundaries");
@@ -740,7 +776,32 @@ public class MainActivity extends Activity {
     }
     // Foreground, sentence-sequenced bilingual TTS. No background service or hidden playback.
     private Book audioBook;private int audioParagraph,audioPart,audioGeneration;private boolean audioPlaying,audioRepeat;
-    private String audioMode="Original";private float audioSpeed=.85f;private int audioPause=350;private ArrayList<SpeechPart> speechParts=new ArrayList<>();private LinearLayout audioBar;private TextView audioLabel;private LinearLayout audioPlay;private String utterance="";
+    private String audioMode="Original";private float audioSpeed=.85f;private int audioPause=350;private ArrayList<SpeechPart> speechParts=new ArrayList<>();private LinearLayout audioBar;private TextView audioLabel;private LinearLayout audioPlay;private volatile String utterance="";
+    private final ExecutorService pitchIo=Executors.newSingleThreadExecutor();
+    private volatile VoicePitch pitch;
+    private long voiceStart,voiceTime;
+    private boolean natural;
+    private LinearLayout flowModes;
+    private TextView learningMode,naturalMode;
+    private void chooseFlow(boolean value){
+        natural=value;
+        prefs.edit().putBoolean("audio:natural",value).apply();
+        updateAudio();lastTone="";
+        if(audioPlaying)tickSpeech();
+    }
+    private boolean hasPitch(){
+        return natural&&pitch!=null&&pitch.voiced&&pitch.index(voiceTime)<pitch.count+8;
+    }
+    private void drawVoice(){
+        if(ribbon==null)return;
+        boolean measured=hasPitch();
+        ribbon.pitch(measured?pitch:null,voiceTime);
+        if(natural){
+            String status=measured?(flow.timed?"Voice pitch":"Pitch · Estimated"):
+                    audioPlaying&&voiceTime<400?"Listening…":"Learning fallback";
+            if(!status.contentEquals(toneStatus.getText()))toneStatus.setText(status);
+        }
+    }
     private static final class SpeechPart{final String text,lang;final int start,end;final boolean translated;SpeechPart(String t,String l,int a,int z,boolean tr){text=t;lang=l;start=a;end=z;translated=tr;}}
     private static final class SpeechHighlight extends android.text.style.BackgroundColorSpan{SpeechHighlight(int c){super(c);}}
     private int clipStart=-1,clipEnd,spokenWord=-1,resumeOffset;
@@ -756,21 +817,39 @@ public class MainActivity extends Activity {
     private String lastTone="";
     private boolean speechMotion;
     private void setupAudio(){
-        audioSpeed=prefs.getFloat("audio:speed",.85f);audioPause=prefs.getInt("audio:pause",350);
+        natural=prefs.getBoolean("audio:natural",true);audioSpeed=prefs.getFloat("audio:speed",.85f);audioPause=prefs.getInt("audio:pause",350);
         audioMode=prefs.getString("audio:mode","Original");audioRepeat=prefs.getBoolean("audio:repeat",false);
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
+            @Override public void onBeginSynthesis(String id,int rate,int format,int channels){
+                if(!id.equals(utterance)||rate<8000||rate>96000||channels<1||channels>2)return;
+                int bytes=format==android.media.AudioFormat.ENCODING_PCM_16BIT?2:
+                        format==android.media.AudioFormat.ENCODING_PCM_8BIT?1:
+                        format==android.media.AudioFormat.ENCODING_PCM_FLOAT?4:0;
+                if(bytes!=0)pitch=new VoicePitch(rate,bytes,channels);
+            }
+            @Override public void onAudioAvailable(String id,byte[] pcm){
+                VoicePitch capture=pitch;
+                if(capture==null||!id.equals(utterance)||pcm==null)return;
+                try{pitchIo.execute(()->{
+                    if(capture==pitch&&id.equals(utterance))capture.append(pcm);
+                });}catch(java.util.concurrent.RejectedExecutionException stopped){}
+            }
             public void onStart(String id){
+                long start=android.os.SystemClock.uptimeMillis();
                 runOnUiThread(()->{
                     if(audioPlaying&&id.equals(utterance)&&flow!=null){
-                        flow.begin(android.os.SystemClock.uptimeMillis(),audioSpeed,resumeOffset);
+                        voiceStart=start;flow.begin(start,audioSpeed,resumeOffset);
                         tickSpeech();
                     }
                 });
             }
             @Override public void onRangeStart(String id,int start,int end,int frame){
+                long now=android.os.SystemClock.uptimeMillis();
                 runOnUiThread(()->{
                     if(audioPlaying&&id.equals(utterance)&&flow!=null){
-                        flow.range(android.os.SystemClock.uptimeMillis(),start+resumeOffset,end+resumeOffset);
+                        if(pitch!=null&&frame>=0&&(frame>0||start==0))
+                            voiceStart=now-frame*1000L/pitch.rate;
+                        flow.range(now,start+resumeOffset,end+resumeOffset);
                         tickSpeech();
                     }
                 });
@@ -821,7 +900,9 @@ public class MainActivity extends Activity {
     private void tickSpeech(){
         mainHandler.removeCallbacks(speechTick);
         if(!audioPlaying||utterance.isEmpty()||flow==null||flow.words.isEmpty())return;
-        float pos=flow.position(android.os.SystemClock.uptimeMillis());
+        long now=android.os.SystemClock.uptimeMillis();
+        voiceTime=Math.max(voiceTime,now-voiceStart);
+        float pos=flow.position(now);
         int index=(int)pos;
         if(index!=spokenWord){
             spokenWord=index;paintSpeech(true);ensureAudioVisible();
@@ -829,11 +910,12 @@ public class MainActivity extends Activity {
         if(audioProgress!=null)audioProgress.setProgress((int)(1000*(audioPart+pos/flow.words.size())/speechParts.size()));
         if(ribbon!=null&&toneHeader.getVisibility()==View.VISIBLE){
             if(flowExpanded)ribbon.move(pos,speechMotion);
+            drawVoice();
             int[] tones=flow.words.get(index).tones;
             int tone=tones[Math.min(tones.length-1,(int)((pos-index)*tones.length))];
             String name=tone<0?"Uncertain":ToneFlow.NAMES[tone];
             if(!flow.timed)name+=" · Estimated";
-            if(!name.equals(lastTone)){toneStatus.setText(name);lastTone=name;}
+            if(!natural&&!name.equals(lastTone)){toneStatus.setText(name);lastTone=name;}
         }
         mainHandler.postDelayed(speechTick,flowExpanded&&speechMotion?16:45);
     }
@@ -867,10 +949,14 @@ public class MainActivity extends Activity {
         toneStatus=text("",Design.LABEL,muted,false);toneStatus.setGravity(Gravity.END);weight(toneHeader,toneStatus);
         space(toneHeader,8);toneChevron=new Glyph("next",accent);toneHeader.addView(toneChevron,new LinearLayout.LayoutParams(d(16),d(16)));
         add(inner,toneHeader);
+        flowModes=horizontal();
+        learningMode=link("Learning",()->chooseFlow(false));
+        naturalMode=link("Natural speech",()->chooseFlow(true));
+        weight(flowModes,learningMode);weight(flowModes,naturalMode);add(inner,flowModes);
         ribbon=new ToneRibbon(this,accent,muted,ink,index->{
             if(flow==null||index>=flow.words.size())return;
             ToneFlow.Word w=flow.words.get(index);
-            speak(w.text,speechParts.get(audioPart).lang);
+            speak(w.text,speechParts.get(audioPart).lang,audioSpeed);
             spokenWord=index;ribbon.move(index+.5f,false);paintSpeech(true);
             toneStatus.setText(w.tones[0]<0?"Uncertain":ToneFlow.NAMES[w.tones[0]]);
             lastTone="";
@@ -941,10 +1027,16 @@ public class MainActivity extends Activity {
         if(audioBar==null||audioBook==null)return;
         boolean thai=audioPart>=0&&audioPart<speechParts.size()&&isThai(speechParts.get(audioPart).lang);
         toneHeader.setVisibility(thai?View.VISIBLE:View.GONE);
+        flowModes.setVisibility(thai&&flowExpanded?View.VISIBLE:View.GONE);
+        styleTab(learningMode,!natural);styleTab(naturalMode,natural);
+        if(!natural&&flow!=null&&!flow.words.isEmpty()){
+            int t=flow.words.get(Math.max(0,spokenWord)).tones[0];
+            toneStatus.setText(t<0?"Uncertain":ToneFlow.NAMES[t]);
+        }
         toneChevron.setRotation(flowExpanded?-90:90);
         toneHeader.setContentDescription((flowExpanded?"Collapse":"Expand")+" tone flow");
         ribbon.setVisibility(thai&&flowExpanded&&flow!=null&&!flow.words.isEmpty()?View.VISIBLE:View.GONE);
-        if(flow!=null)ribbon.bind(flow);
+        if(flow!=null){ribbon.bind(flow);drawVoice();}
         if(!audioPlaying&&flow!=null&&!flow.words.isEmpty()&&toneStatus.length()==0){
             int t=flow.words.get(0).tones[0];
             toneStatus.setText(t<0?"Uncertain":ToneFlow.NAMES[t]);
@@ -971,8 +1063,8 @@ public class MainActivity extends Activity {
         mainHandler.removeCallbacks(speechTick);
         if(audioPlaying&&flow!=null&&spokenWord>=0)resumeOffset=flow.words.get(spokenWord).start;
         mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
-    private void closeAudio(){pauseAudio();audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
-    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=tts.setLanguage(locale(p.lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);utterance="continuous-"+(++audioGeneration);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();lastTone="";
+    private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
+    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=tts.setLanguage(locale(p.lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();utterance="continuous-"+(++audioGeneration);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();lastTone="";
         if(toneStatus!=null)toneStatus.setText("");
         if(tts.speak(p.text.substring(resumeOffset),TextToSpeech.QUEUE_FLUSH,speechParameters(p.lang),utterance)==TextToSpeech.ERROR){pauseAudio();toast("Could not start speech");return;}if(clipStart<0)prefs.edit().putInt("audio:position:"+audioBook.id,audioParagraph).putInt("audio:part:"+audioBook.id,audioPart).apply();ensureAudioVisible();paintSpeech(true);updateAudio();}
     private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;audioGeneration++;utterance="";tts.stop();mainHandler.removeCallbacks(speechTick);
@@ -1012,7 +1104,9 @@ public class MainActivity extends Activity {
         prefs.registerOnSharedPreferenceChangeListener(pilotListener);
         if(pilotPrefs().getBoolean("auto",false)){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,2500);}
     }
-    private void speak(String value,String lang){if(!ttsReady){toast("Speech engine is not ready.");return;}pauseAudio();int status=tts.setLanguage(locale(lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){toast("Install a voice for "+lang+" in Android text-to-speech settings.");return;}tts.setSpeechRate(audioSpeed);Bundle params=speechParameters(lang);
+    private boolean previewPlaying;
+    private void speak(String value,String lang){speak(value,lang,1f);}
+    private void speak(String value,String lang,float speed){if(!ttsReady){toast("Speech engine is not ready.");return;}pauseAudio();int status=tts.setLanguage(locale(lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){toast("Install a voice for "+lang+" in Android text-to-speech settings.");return;}previewPlaying=true;tts.setSpeechRate(speed);Bundle params=speechParameters(lang);
         int max=TextToSpeech.getMaxSpeechInputLength();
         for(int start=0;start<value.length();){
             int end=Math.min(start+max,value.length());
@@ -1715,6 +1809,7 @@ public class MainActivity extends Activity {
         if(foreground&&pilotPrefs().getBoolean("auto",false)&&!pilotBusy)preparePilot(true);
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener pilotListener=(store,key)->{
+        if("vocab".equals(key)||"batchHistory".equals(key))requestIndex(null,0);
         if("vocab".equals(key)){
             if(pilotBusy)pilotDirty=true;
             if(!pilotPrefs().getBoolean("auto",false))return;
@@ -3456,7 +3551,7 @@ public class MainActivity extends Activity {
         });
     }
     private void speechSlider(LinearLayout col,boolean speed){
-        LinearLayout row=horizontal();String label=ui(speed?"Pronunciation speed":"Volume");
+        LinearLayout row=horizontal();String label=ui(speed?"Reader playback speed":"Volume");
         weight(row,text(label,15,ink,false));TextView value=text("",14,accent,true);row.addView(value);add(col,row);
         SeekBar slider=new SeekBar(this);slider.setContentDescription(label);slider.setMax(speed?200-MIN_SPEED_PERCENT:100);
         slider.setThumbTintList(ColorStateList.valueOf(accent));slider.setProgressTintList(ColorStateList.valueOf(accent));
@@ -3955,11 +4050,12 @@ public class MainActivity extends Activity {
     private float sideInset(String side){return prefs.getFloat("reader:"+side,prefs.getFloat("reader:margin",Design.INSET));}
     private void setReaderInsets(){if(readerColumn!=null){int l=d(sideInset("left")),r=d(sideInset("right")),v=d(prefs.getFloat("reader:vertical",12));if(readerColumn.getPaddingLeft()!=l||readerColumn.getPaddingRight()!=r||readerColumn.getPaddingTop()!=v||readerColumn.getPaddingBottom()!=v)readerColumn.setPadding(l,v,r,v);}}
     private void refreshReaderWallpaper(){if(readerScroll==null)return;String key=readerMode()+":"+roleColor("Background")+":"+prefs.getString(ap("wallpaper"),"None")+":"+prefs.getString(ap("image"),"");if(!key.equals(wallpaperState)){wallpaperState=key;applyWallpaper(readerScroll);}}
-    private void applyLiveRow(LiveRow r){
+    private void applyLiveRow(LiveRow r){applyLiveRow(r,!paragraphTranslation(r.book,r.index).isEmpty());}
+    private void applyLiveRow(LiveRow r,boolean has){
         styleReading(r.original,r.book.source,false);styleReading(r.translation,r.book.target,true);
         String signature=roleColor("Text")+":"+roleColor("Highlighting")+":"+roleColor("Saved words")+":"+roleColor("Learned words")+":"+prefs.getFloat("reader:indent",0)+":"+wordSpacing(r.book)+":"+segmentationRevision+":"+prefs.getBoolean("thai:compounds",true);
         if(!signature.equals(r.spans)){r.spans=signature;setReaderText(r.original,r.book,r.index);}
-        boolean only=prefs.getBoolean("reader:translationOnly",false),has=!paragraphTranslation(r.book,r.index).isEmpty();
+        boolean only=prefs.getBoolean("reader:translationOnly",false);
         r.original.setVisibility(only&&has&&!r.inlineOpen?View.GONE:View.VISIBLE);
         r.translation.setVisibility(parallel||only&&has||r.manuallyShown?View.VISIBLE:View.GONE);
         r.attribution.setVisibility(has&&r.translation.getVisibility()==View.VISIBLE&&isGoogleResult(r.book,r.index,r.translation.getText())?View.VISIBLE:View.GONE);
@@ -4333,7 +4429,19 @@ public class MainActivity extends Activity {
     private void customEditor(int index){JSONArray arr=customActions();JSONObject old=arr.optJSONObject(index);LinearLayout form=studioForm();EditText name=studioField(form,"Action name",old==null?"":old.optString("title"),false),prompt=studioField(form,"Instructions",old==null?"":old.optString("prompt"),true);EditText providerField=studioField(form,"Provider override (optional)",old==null?"":old.optString("provider"),false),modelField=studioField(form,"Model override (optional)",old==null?"":old.optString("model"),false);add(form,link("Choose provider profile",()->sheetMenu("Provider",Ai.PROVIDERS,n->providerField.setText(Ai.PROVIDERS[n]))));add(form,text("Blank provider uses the active word profile. The selected text, languages and surrounding passage are included automatically.",Design.CAPTION,muted,false));AlertDialog.Builder builder=alert().setTitle(old==null?"New action":"Edit action").setView(studioScroll(form)).setNegativeButton("Cancel",null).setPositiveButton("Save",null);if(old!=null)builder.setNeutralButton("Delete",(a,b)->alert().setMessage("Delete this custom action?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(x,y)->{arr.remove(index);prefs.edit().putString("studio:custom",arr.toString()).apply();if(orderedActions(true).isEmpty())prefs.edit().putBoolean("settings:enabled:Meaning",true).apply();if(screen==3&&section==6)showSettings();else customMenu();}).show());AlertDialog dialog=builder.create();dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(w->{String t=name.getText().toString().trim(),p=prompt.getText().toString().trim();if(t.isEmpty()||t.length()>60||p.isEmpty()||p.length()>2000){toast("Use a name of 1–60 and prompt of 1–2000 characters");return;}try{if(old==null&&arr.length()>=30){toast("Up to 30 custom actions");return;}String provider=providerField.getText().toString().trim(),model=modelField.getText().toString().trim();if(!provider.isEmpty()&&!Arrays.asList(Ai.PROVIDERS).contains(provider)){providerField.setError("Choose a known provider");return;}if(provider.isEmpty()&&!model.isEmpty()){providerField.setError("Choose the provider for this model");return;}arr.put(index,new JSONObject().put("id",old==null?UUID.randomUUID().toString():old.optString("id","legacy:"+old.optString("title")+":"+old.optString("prompt").hashCode())).put("title",t).put("prompt",p).put("provider",provider).put("model",model));prefs.edit().putString("studio:custom",arr.toString()).apply();dialog.dismiss();if(screen==3&&section==6)showSettings();else customMenu();}catch(Exception e){toast("Could not save action");}}));dialog.show();}
     private String studioKey(Ai.Config c,Book b,int i,String word,String prompt){return "studio:"+cacheKey(c,b,i,word+"\nACTION\n"+prompt,true);}
     private JSONObject findEntry(Book b,String word){return findPersonal(b.source,b.target,word);}
-    private String personalIdentity(String source,String target,String word){String a=locale(source).toLanguageTag(),z=locale(target).toLanguageTag();return PersonalLexicon.identity(a.equals("und")?source:a,z.equals("und")?target:z,word);}
+    private final android.util.LruCache<String,String> languageKeys=new android.util.LruCache<>(64);
+    private String languageIdentity(String value){
+        String key=languageKeys.get(value);
+        if(key==null){
+            String tag=locale(value).toLanguageTag();
+            key=PersonalLexicon.languageKey(tag.equals("und")?value:tag);
+            languageKeys.put(value,key);
+        }
+        return key;
+    }
+    private String personalIdentity(String source,String target,String word){
+        return languageIdentity(source)+"\u0000"+languageIdentity(target)+"\u0000"+PersonalLexicon.spelling(word);
+    }
     private JSONObject findPersonal(String source,String target,String word){String id=personalIdentity(source,target,word);for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(j!=null&&identity(j).equals(id))return j;}return null;}
     // Keep per-sense credit alongside the older entry-wide source string, including on backup.
     private void creditSense(JSONObject entry,String definition,String origin)throws JSONException{

@@ -22,6 +22,39 @@ final class ToneRibbon extends View {
     private int active,press;
     private long last;
     private boolean animate;
+    private VoicePitch pitch;
+    private long time;
+    void pitch(VoicePitch track,long ms){
+        pitch=track;time=ms;invalidate();
+    }
+    // A fixed playhead separates the voiced history from the upcoming audio.
+    private void drawPitch(Canvas canvas){
+        float x0=getWidth()*.5f,unit=1.7f*dp;
+        int center=pitch.index(time);
+        int span=(int)(x0/unit)+2;
+        float offset=animate?(time*pitch.rate/(1000f*pitch.stride*pitch.step)-2-center):0;
+        ink.setStyle(Paint.Style.STROKE);ink.setColor(muted);ink.setStrokeWidth(dp);ink.setAlpha(70);
+        canvas.drawLine(x0,6*dp,x0,61*dp,ink);
+        for(int side=0;side<2;side++){
+            curve.rewind();boolean connected=false;
+            int start=side==0?center-span:center,end=side==0?center:center+span;
+            for(int i=start;i<=end;i++){
+                float hz=pitch.sample(i);
+                if(hz<=0){connected=false;continue;}
+                float x=x0+(i-center-offset)*unit,y=dp*(59-50*VoicePitch.height(hz));
+                if(connected)curve.lineTo(x,y);else curve.moveTo(x,y);
+                connected=true;
+            }
+            ink.setColor(side==0?accent:muted);ink.setAlpha(side==0?255:155);
+            ink.setStrokeWidth((side==0?2.3f:1.6f)*dp);canvas.drawPath(curve,ink);
+        }
+        float hz=pitch.sample(center);
+        if(hz>0){
+            float y=dp*(59-50*VoicePitch.height(hz));
+            ink.setStyle(Paint.Style.FILL);ink.setColor(accent);ink.setAlpha(44);
+            canvas.drawCircle(x0,y,9*dp,ink);ink.setAlpha(255);canvas.drawCircle(x0,y,4*dp,ink);
+        }
+    }
     ToneRibbon(Context context,int accent,int muted,int primary,IntConsumer replay){
         super(context);this.accent=accent;this.muted=muted;this.primary=primary;this.replay=replay;
         dp=getResources().getDisplayMetrics().density;sp=getResources().getDisplayMetrics().scaledDensity;
@@ -99,7 +132,7 @@ final class ToneRibbon extends View {
             if(left>getWidth())break;
             int[] tones=flow.words.get(i).tones;
             float width=(right-left)/tones.length;
-            for(int s=0;s<tones.length;s++){
+            if(pitch==null)for(int s=0;s<tones.length;s++){
                 int tone=tones[s];
                 int before=-2,after=-2;
                 if(s>0)before=tones[s-1];
@@ -131,6 +164,7 @@ final class ToneRibbon extends View {
             label.setColor(i==focus?primary:muted);label.setTextSize(12*sp);
             canvas.drawText(readings[i],center,63*dp+40*sp,label);
         }
+        if(pitch!=null){drawPitch(canvas);return;}
         ink.setStyle(Paint.Style.FILL);ink.setColor(accent);ink.setAlpha(46);
         canvas.drawCircle(px-offset,dotY,9*dp,ink);
         ink.setAlpha(255);canvas.drawCircle(px-offset,dotY,4*dp,ink);
