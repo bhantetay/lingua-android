@@ -70,6 +70,6 @@ final class VoicePitch {
         return Math.max(Math.min(a,b),Math.min(mid,Math.max(a,b)));
     }
     static float height(float hz){
-        return Math.max(0f,Math.min(1f,(float)(Math.log(hz/70)/Math.log(6))));
+        return .5f+.49f*(float)Math.tanh(2.2*Math.log(hz/165));
     }
 }

@@ -23,8 +23,18 @@ final class ToneFlow {
         length=text.length();
         for(int[] r:ranges){
             String token=text.substring(r[0],r[1]);
-            if(token.codePoints().anyMatch(Character::isLetterOrDigit))
-                words.add(new Word(token,r[0],r[1],lookup.apply(token)));
+            if(!token.codePoints().anyMatch(Character::isLetterOrDigit))continue;
+            ThaiReading.Reading ref=lookup.apply(token);
+            if(ref==null&&token.endsWith("ๆ")){
+                String base=token.substring(0,token.length()-1).trim();
+                if(base.isEmpty()&&!words.isEmpty())ref=lookup.apply(words.get(words.size()-1).text);
+                else if(!base.isEmpty()){
+                    ThaiReading.Reading part=lookup.apply(base);
+                    if(part!=null)ref=new ThaiReading.Reading(part.roman.isEmpty()?"":part.roman+" "+part.roman,
+                            part.tones+" · "+part.tones,"","");
+                }
+            }
+            words.add(new Word(token,r[0],r[1],ref));
         }
     }
     // Keep the reader's compound intact unless every component has a single known reading.

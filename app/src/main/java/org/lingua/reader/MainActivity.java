@@ -790,15 +790,16 @@ public class MainActivity extends Activity {
         if(audioPlaying)tickSpeech();
     }
     private boolean hasPitch(){
-        return natural&&pitch!=null&&pitch.voiced&&pitch.index(voiceTime)<pitch.count+8;
+        return pitch!=null&&pitch.voiced&&pitch.index(voiceTime)<pitch.count+8;
     }
     private void drawVoice(){
         if(ribbon==null)return;
-        boolean measured=hasPitch();
+        boolean missing=flow!=null&&spokenWord>=0&&flow.words.get(spokenWord).tones[0]<0;
+        boolean measured=(natural||missing)&&hasPitch();
         ribbon.pitch(measured?pitch:null,voiceTime);
-        if(natural){
+        if(natural||missing){
             String status=measured?(flow.timed?"Voice pitch":"Pitch · Estimated"):
-                    audioPlaying&&voiceTime<400?"Listening…":"Learning fallback";
+                    audioPlaying&&voiceTime<400?"Listening…":missing?"":"Learning";
             if(!status.contentEquals(toneStatus.getText()))toneStatus.setText(status);
         }
     }
@@ -886,7 +887,7 @@ public class MainActivity extends Activity {
             if(r!=null)manual.put(word,r);
         }
         java.util.function.Function<String,ThaiReading.Reading> lookup=w->
-                !thai?null:manual.containsKey(w)?manual.get(w):thaiReference(w);
+                !thai?null:manual.containsKey(w)?manual.get(w):ThaiTone.resolve(w,thaiAlternatives(w));
         if(thai&&!part.translated){
             BreakIterator it=BreakIterator.getWordInstance(locale(part.lang));it.setText(part.text);
             ArrayList<Integer> boundaries=new ArrayList<>();
@@ -913,9 +914,9 @@ public class MainActivity extends Activity {
             drawVoice();
             int[] tones=flow.words.get(index).tones;
             int tone=tones[Math.min(tones.length-1,(int)((pos-index)*tones.length))];
-            String name=tone<0?"Uncertain":ToneFlow.NAMES[tone];
+            String name=tone<0?"":ToneFlow.NAMES[tone];
             if(!flow.timed)name+=" · Estimated";
-            if(!natural&&!name.equals(lastTone)){toneStatus.setText(name);lastTone=name;}
+            if(!natural&&tone>=0&&!name.contentEquals(toneStatus.getText())){toneStatus.setText(name);lastTone=name;}
         }
         mainHandler.postDelayed(speechTick,flowExpanded&&speechMotion?16:45);
     }
@@ -958,7 +959,7 @@ public class MainActivity extends Activity {
             ToneFlow.Word w=flow.words.get(index);
             speak(w.text,speechParts.get(audioPart).lang,audioSpeed);
             spokenWord=index;ribbon.move(index+.5f,false);paintSpeech(true);
-            toneStatus.setText(w.tones[0]<0?"Uncertain":ToneFlow.NAMES[w.tones[0]]);
+            toneStatus.setText(w.tones[0]<0?"":ToneFlow.NAMES[w.tones[0]]);
             lastTone="";
         });
         add(inner,ribbon);
@@ -1031,7 +1032,7 @@ public class MainActivity extends Activity {
         styleTab(learningMode,!natural);styleTab(naturalMode,natural);
         if(!natural&&flow!=null&&!flow.words.isEmpty()){
             int t=flow.words.get(Math.max(0,spokenWord)).tones[0];
-            toneStatus.setText(t<0?"Uncertain":ToneFlow.NAMES[t]);
+            toneStatus.setText(t<0?"":ToneFlow.NAMES[t]);
         }
         toneChevron.setRotation(flowExpanded?-90:90);
         toneHeader.setContentDescription((flowExpanded?"Collapse":"Expand")+" tone flow");
@@ -1039,7 +1040,7 @@ public class MainActivity extends Activity {
         if(flow!=null){ribbon.bind(flow);drawVoice();}
         if(!audioPlaying&&flow!=null&&!flow.words.isEmpty()&&toneStatus.length()==0){
             int t=flow.words.get(0).tones[0];
-            toneStatus.setText(t<0?"Uncertain":ToneFlow.NAMES[t]);
+            toneStatus.setText(t<0?"":ToneFlow.NAMES[t]);
         }
         rateButton.setText(speedLabel(audioSpeed));
         rateButton.setContentDescription("Playback speed "+audioSpeed);
@@ -5966,7 +5967,7 @@ public class MainActivity extends Activity {
         ToneRibbon chart=new ToneRibbon(this,accent,muted,ink,i->speak(word,lang));
         chart.bind(sample);add(details,chart);
         StringJoiner names=new StringJoiner(" · ");
-        for(int tone:sample.words.get(0).tones)names.add(tone<0?"Uncertain":ToneFlow.NAMES[tone]);
+        for(int tone:sample.words.get(0).tones)names.add(tone<0?"":ToneFlow.NAMES[tone]);
         TextView tones=text(names.toString(),Design.LABEL,muted,false);
         tones.setGravity(Gravity.CENTER);add(details,tones);
         entrySection(form,"Tone flow",details);

@@ -49,7 +49,10 @@ final class ToneRibbon extends View {
             ink.setStrokeWidth((side==0?2.3f:1.6f)*dp);canvas.drawPath(curve,ink);
         }
         float hz=pitch.sample(center);
-        if(hz>0){
+        if(hz<=0){
+            ink.setStyle(Paint.Style.STROKE);ink.setColor(accent);ink.setAlpha(145);ink.setStrokeWidth(1.5f*dp);
+            canvas.drawCircle(x0,34*dp,3.5f*dp,ink);
+        }else{
             float y=dp*(59-50*VoicePitch.height(hz));
             ink.setStyle(Paint.Style.FILL);ink.setColor(accent);ink.setAlpha(44);
             canvas.drawCircle(x0,y,9*dp,ink);ink.setAlpha(255);canvas.drawCircle(x0,y,4*dp,ink);
