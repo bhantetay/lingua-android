@@ -247,10 +247,13 @@ final class ResearchFile {
         String rev=revision(old);
         JSONObject next=new JSONObject(old.toString()),details=new JSONObject();
         List<String> meanings=senses(old);Map<String,String> updates=new HashMap<>();
-        Map<String,String> roles=new HashMap<>();
+        // Stage by sense number. A returned headword may still belong to another
+        // slot until that slot is renamed or removed in the same reply.
+        List<JSONObject> staged=new ArrayList<>();
+        List<String> roles=new ArrayList<>();
         for(String sense:meanings){
-            details.put(sense,new JSONObject(detail(old,sense).toString()));
-            roles.put(sense,role(old,sense));
+            staged.add(new JSONObject(detail(old,sense).toString()));
+            roles.add(role(old,sense));
         }
         Set<Integer> removed=new HashSet<>();
         for(Map.Entry<Integer,JSONObject> pair:group.entrySet()){
@@ -276,9 +279,9 @@ final class ResearchFile {
             String prior=add?"":meanings.get(slot);
             String translation=PersonalLexicon.spelling(row.getString("translation"));
             if(translation.isEmpty())translation=prior;
-            if(translation.isEmpty()||translation.matches("(?s).*\\R.*")||(!translation.equals(prior)&&meanings.contains(translation)))throw new IOException("Check duplicate meanings.");
+            if(translation.isEmpty()||translation.matches("(?s).*\\R.*"))throw new IOException("Check duplicate meanings.");
             String part=row.getString("classification").trim();
-            roles.put(translation,part.isEmpty()?roles.getOrDefault(prior,""):part);
+            if(add)roles.add(part);else if(!part.isEmpty())roles.set(slot,part);
             JSONObject sense=new JSONObject(detail(old,prior).toString());
             for(String k:SENSE)if(!row.getString(k).trim().isEmpty())sense.put(k,row.getString(k).trim());
             String scope=row.optString("qualifier").trim();
@@ -289,23 +292,24 @@ final class ResearchFile {
                     throw new IOException("Use one short sense qualifier.");
                 sense.put("qualifier",scope);
             }
-            if(!add){meanings.set(slot,translation);details.remove(prior);}else meanings.add(translation);
-            details.put(translation,sense);
+            if(add){meanings.add(translation);staged.add(sense);}
+            else{meanings.set(slot,translation);staged.set(slot,sense);}
         }
         Set<Integer> completed=new HashSet<>();
         if(!removed.isEmpty()&&removed.size()==group.size())throw new IOException("Removal needs a verified remaining meaning.");
-        for(int i=0,n=0;i<meanings.size();i++)if(!removed.contains(i)){
-            n++;
-            if(group.containsKey(i+1))completed.add(n);
-        }
-        for(int i=meanings.size()-1;i>=0;i--)if(removed.contains(i))details.remove(meanings.remove(i));
-        for(String meaning:meanings){
-            String role=roles.get(meaning);
-            JSONObject detail=details.getJSONObject(meaning);
+        List<String> remaining=new ArrayList<>();
+        for(int i=0;i<meanings.size();i++)if(!removed.contains(i)){
+            String meaning=meanings.get(i);
+            if(details.has(meaning))throw new IOException("Check duplicate meanings.");
+            remaining.add(meaning);
+            if(group.containsKey(i+1))completed.add(remaining.size());
+            String role=roles.get(i);
+            JSONObject detail=staged.get(i);
+            details.put(meaning,detail);
             if(!role.isEmpty()&&!role.equals(next.optString("classification")))detail.put("role",role);
             else detail.remove("role");
         }
-        next.put("senseDetails",details).put("meaning",String.join("\n",meanings)).put("preferredMeaning",meanings.get(0));
+        next.put("senseDetails",details).put("meaning",String.join("\n",remaining)).put("preferredMeaning",remaining.get(0));
         if(revision(next).equals(rev))return null;
         ResearchProgress.complete(old,next,completed);
         return new Proposal(index,old,next);

@@ -9,6 +9,41 @@ public class ResearchBatchTest {
         ResearchBatch.Result result=ResearchBatch.review(data,entries);
         assert result.changes.isEmpty()&&result.issues.size()==1;
     }
+    static void checkKhong(String[] template)throws Exception{
+        JSONObject saved=new JSONObject().put("researchId",UUID.randomUUID().toString()).put("word","ของ")
+            .put("source","th").put("target","en").put("meaning","thing\nof").put("classification","Noun")
+            .put("senseDetails",new JSONObject().put("of",new JSONObject().put("role","Preposition")));
+        JSONArray entries=new JSONArray().put(saved);
+        String[] rows=new String[2];
+        for(int i=0;i<2;i++){
+            String[] v=template.clone();
+            v[0]=ResearchBatch.key(saved,ResearchFile.revision(saved),i);
+            v[1]="ของ";v[4]=i==0?"of":"belong to";v[5]=i==0?"Preposition":"Verb";
+            v[6]="Definition "+i;v[7]="Example usage";v[8]="khǎawng";v[15]="Replace";
+            for(int k:new int[]{9,23,27}){
+                v[k]="ของ "+i+" "+k;v[k+1]="reading "+k;v[k+2]="Test "+v[4]+" "+k;
+            }
+            rows[i]=ResearchLevel.STANDARD.project(String.join("\t",v));
+        }
+        for(String reply:new String[]{rows[0]+"\n"+rows[1],rows[1]+"\n"+rows[0]}){
+            ResearchBatch.Result result=ResearchBatch.review(reply,entries);
+            assert result.issues.isEmpty()&&result.changes.size()==1:result.issues.get(0).reason;
+            JSONObject after=result.changes.get(0).after;
+            assert after.getString("meaning").equals("of\nbelong to")&&after.getString("preferredMeaning").equals("of");
+            assert ResearchFile.role(after,"of").equals("Preposition")&&ResearchFile.role(after,"belong to").equals("Verb");
+            assert ResearchFile.detail(after,"of").getString("definition").equals("Definition 0");
+            assert ResearchFile.detail(after,"belong to").getString("example3").equals("ของ 1 27");
+            assert !after.getJSONObject("senseDetails").has("thing");
+        }
+        reject(rows[0],entries);
+        reject(rows[0]+"\n"+rows[1].replace("belong to","of"),entries);
+        JSONObject swapped=ResearchBatch.review(rows[0]+"\n"+rows[1].replace("belong to","thing"),entries).changes.get(0).after;
+        assert swapped.getString("meaning").equals("of\nthing");
+        JSONObject single=ResearchBatch.review(rows[0]+"\n"+rows[1].replace("Replace","Remove"),entries).changes.get(0).after;
+        assert single.getString("meaning").equals("of")&&ResearchFile.detail(single,"of").getString("definition").equals("Definition 0");
+        assert saved.getString("meaning").equals("thing\nof");
+        System.out.println("ของ replacement, reverse order, swap, removal and duplicate checks passed");
+    }
     public static void main(String[] args)throws Exception{
         JSONObject word=new JSONObject().put("researchId",UUID.randomUUID().toString()).put("word","อ่าน")
             .put("source","th").put("target","en").put("meaning","read\nstudy")
@@ -136,6 +171,7 @@ public class ResearchBatchTest {
         JSONObject refreshed=ResearchBatch.review(reordered,new JSONArray().put(earlier)).changes.get(0).after;
         assert ResearchFile.detail(refreshed,"read").getString("example").equals(standard[23]);
         assert ResearchFile.detail(refreshed,"read").getString("example2").equals(standard[9]);
+        checkKhong(standard);
         String[] expanded=cells.clone();
         expanded[0]=ResearchBatch.key(base,ResearchFile.revision(base),0);
         expanded[25]="read";expanded[29]="read";expanded[4]="read";expanded[5]="Noun";expanded[6]="replacement";expanded[8]="new";
