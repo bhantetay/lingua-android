@@ -2514,7 +2514,7 @@ public class MainActivity extends Activity {
                     String value=data.optString(group[i]);
                     if(value.isEmpty())continue;
                     String label=labels[Arrays.asList(fields).indexOf(group[i])];
-                    if(group[i].equals("breakdown"))continue;
+                    if(group[i].equals("breakdown")){ideaParts(body,entry,meaning,value);continue;}
                     if(WordRelations.field(group[i]))relations(body,group[i],value,entry,meaning,false);
                     else if(group[i].equals("references")||group[i].equals("originSource"))source(body,label,value);
                     else entryNote(body,label,value,entry,meaning);
@@ -6158,6 +6158,13 @@ public class MainActivity extends Activity {
         if(!subtitle.isEmpty()){gap(parent,3);add(parent,text(subtitle,Design.LABEL,muted,false));}
         addDefinition(parent,entry,meaning);entryExample(parent,entry,meaning,0);
     }
+    private void ideaParts(LinearLayout parent,JSONObject entry,String meaning,String value){
+        if(!IdeaComparison.valid(value))return;
+        String[] parts=value.split("~");
+        String[] labels={locale(entry.optString("source")).getDisplayLanguage(Locale.ENGLISH),
+                locale(entry.optString("target")).getDisplayLanguage(Locale.ENGLISH),"What changes"};
+        for(int i=0;i<parts.length;i++)entryNote(parent,labels[i],parts[i].trim(),entry,meaning);
+    }
     private void entrySections(LinearLayout parent,JSONObject entry,String meaning,boolean shared){
         JSONObject detail=ResearchFile.detail(entry,meaning);
         LinearLayout usage=vertical(),research=vertical(),family=vertical();
@@ -6197,6 +6204,9 @@ public class MainActivity extends Activity {
         relations(contrasts,"antonyms",detail.optString("antonyms"),entry,meaning,true);
         gap(parent,14);divider(parent);
         entrySection(parent,"Usage and examples",usage);
+        LinearLayout comparison=vertical();
+        ideaParts(comparison,entry,meaning,detail.optString("breakdown"));
+        entrySection(parent,IdeaComparison.TITLE,comparison);
         entrySection(parent,"Word forms and family",family);
         entrySection(parent,"Synonyms and antonyms",contrasts);
         entrySection(parent,"Research and sources",research);

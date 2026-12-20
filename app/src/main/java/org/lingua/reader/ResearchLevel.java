@@ -5,8 +5,8 @@ import org.json.*;
 
 enum ResearchLevel {
     QUICK("Quick","Headword, pronunciation, part of speech and definition.","Q",0,1,2,3,4,5,6,8,35,15),
-    STANDARD("Standard","Usage, grammar, forms, contrasts and one sourced example.","S",0,1,2,3,4,5,6,7,8,9,10,11,12,18,35,15,13,19,34),
-    DEEP("Deep","Adds origins, regional usage, grammar and more examples. Keeps existing research.","D");
+    STANDARD("Standard","Three sourced examples per meaning, usage, grammar, related words and how the idea is expressed.","T",0,1,2,3,4,5,6,7,8,9,10,11,12,18,35,15,13,19,34,23,24,25,26,27,28,29,30,33),
+    DEEP("Deep","Adds origins, literal meanings and regional usage. Keeps existing research.","D");
 
     final String label,summary,prefix;
     final int[] columns;
@@ -16,6 +16,7 @@ enum ResearchLevel {
     String project(String line){
         String[] values=line.split("\t",-1);
         if(!line.equals(ResearchBatch.HEADER))values[0]=prefix+values[0].substring(1);
+        if(line.equals(ResearchBatch.HEADER))values[33]="How the idea is expressed";
         if(this==DEEP)return String.join("\t",values);
         StringJoiner result=new StringJoiner("\t");
         for(int i:columns)result.add(values[i]);
@@ -33,11 +34,11 @@ enum ResearchLevel {
             +"\nEnrich each existing sense. Verify all suggestions independently before enriching a sense. Seek evidence for missing fields. Leave unsupported fields blank using dashes.\n"+ResearchStandard.contract();
         String custom=standard.equals(ResearchStandard.withQualifiers(ResearchStandard.OFFLINE))?"":standard;
         String criteria=ResearchStandard.instructions(custom,extra);
-        if(this==QUICK)criteria=criteria.replace(WordRelations.RULES.trim(),"");
+        if(this==QUICK)criteria=criteria.replace(WordRelations.RULES.trim(),"").replace(ResearchStandard.IDEAS,"");
         return criteria+"\n"+label+" research. "+summary+
             " This scope overrides broader requests. Open independent sources in the original language and compare authentic uses across speakers and settings. Never rely on snippets or language-learning material. Never use dictionaries, Wikipedia, lookup sites or AI summaries. Never invent evidence. Give one precise conversational English equivalent per sense in the Meaning field. Include tone and vowel length in readings. Keep readings consistent across senses. "+
-            (this==STANDARD?"Contrast near synonyms in context. Include one short authentic example with full transcription, translation and direct URL. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Consider the optional sense qualifier. Skip examples and usage notes.")+
-            "\nReturn only one tab-separated code block with this exact header and "+columns.length+" fields per row. Copy Key, Word, From and To exactly. One line per input key, no embedded newlines or tabs. Use - for missing values. Meaning is bare, part of speech spelled out, definition concise. Use a direct https URL for Source if requested. Status is Ready only if all requested fields except the optional qualifier and unsupported relations are verified, otherwise continue researching. Use the following output header, never the input header.\n"+project(ResearchBatch.HEADER);
+            (this==STANDARD?"Contrast near synonyms in context. Fill all three example groups for every meaning. Use How the idea is expressed for the three-part comparison or a dash when unsupported. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Consider the optional sense qualifier. Skip examples and usage notes.")+
+            "\nReturn only one tab-separated code block with this exact header and "+columns.length+" fields per row. Copy Key, Word, From and To exactly. One line per input key, no embedded newlines or tabs. Use - for missing values. Meaning is bare, part of speech spelled out, definition concise. Use a direct https URL for Source if requested. Status is Ready only if all requested fields except the optional qualifier and unsupported relations or comparisons are verified, otherwise continue researching. Use the following output header, never the input header.\n"+project(ResearchBatch.HEADER);
     }
     static String withoutTranslations(String table){
         StringJoiner clean=new StringJoiner("\n");
@@ -67,13 +68,18 @@ enum ResearchLevel {
         return out.toString();
     }
     static String[] expand(String[] row){
-        for(ResearchLevel level:values())if(level!=DEEP&&row[0].startsWith(level.prefix)){
+        // S batches predate the mandatory three examples. A truncated T reply must never pass as S.
+        boolean legacy=row[0].startsWith("S");
+        for(ResearchLevel level:values())if(level!=DEEP&&(row[0].startsWith(level.prefix)||legacy&&level==STANDARD)){
             // Older Quick replies ended with Status immediately after Reading.
             if(level==QUICK&&row.length==9){
                 row=Arrays.copyOf(row,10);
                 row[9]=row[8];row[8]="-";
             }
-            if(level==STANDARD&&row.length==16){row=Arrays.copyOf(row,19);Arrays.fill(row,16,19,"-");}
+            if(legacy&&(row.length==16||row.length==19)){
+                int width=row.length;
+                row=Arrays.copyOf(row,level.columns.length);Arrays.fill(row,width,row.length,"-");
+            }
             if(row.length!=level.columns.length)return new String[]{row[0],row.length>1?row[1]:""};
             String[] full=new String[ResearchBatch.WIDTH];Arrays.fill(full,"-");
             for(int i=0;i<row.length;i++)full[level.columns[i]]=row[i];
@@ -88,12 +94,13 @@ enum ResearchLevel {
             if(!ResearchFile.role(old,sense).isEmpty())row.put("classification","");
         }
         for(String key:ResearchFile.WORD)if(!old.optString(key).isEmpty())row.put(key,"");
-        if(!detail.optString("example").isEmpty()&&!detail.optString("example").equals(row.optString("example")))
+        if(!IdeaComparison.valid(row.optString("breakdown"))&&!detail.optString("example").isEmpty()&&!detail.optString("example").equals(row.optString("example")))
             row.put("breakdown","");
         String notes=detail.optString("usage");
         if(notes.isEmpty())notes=row.optString("usage");
         for(String key:ResearchFile.SENSE)if(!detail.optString(key).isEmpty()){
             String oldValue=detail.optString(key),incoming=row.optString(key);
+            if(key.equals("breakdown")&&IdeaComparison.valid(incoming)&&!IdeaComparison.valid(oldValue))continue;
             if(WordRelations.field(key)&&incoming.contains("~")&&!oldValue.equals(incoming)){
                 if(!oldValue.contains("~")){
                     if(!notes.contains(oldValue))notes=(notes+"\n"+oldValue).trim();

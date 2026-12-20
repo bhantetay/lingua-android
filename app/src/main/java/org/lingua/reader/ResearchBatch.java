@@ -60,6 +60,8 @@ final class ResearchBatch {
         return out.toString();
     }
     static boolean isTable(String input){
+        String prior=ResearchLevel.STANDARD.project(HEADER).split("\tExample 2")[0];
+        if(input.startsWith(prior+"\n")||input.startsWith(prior+"\r\n"))return true;
         String oldStandard=ResearchLevel.STANDARD.project(HEADER).split("\tWord family")[0];
         if(input.startsWith(oldStandard+"\n")||input.startsWith(oldStandard+"\r\n"))return true;
         String oldQuick=ResearchLevel.QUICK.project(HEADER).replace("\tSense qualifier","");
@@ -145,7 +147,7 @@ final class ResearchBatch {
             int left=0;
             while(left<line.length()&&line.charAt(left)==' ')left++;
             if(left>0)line=line.substring(left);
-            if(line.length()<22||line.charAt(21)!='\t'||!line.substring(0,21).matches("[LQSD][a-f0-9]{20}"))continue;
+            if(line.length()<22||line.charAt(21)!='\t'||!line.substring(0,21).matches("[LQSTD][a-f0-9]{20}"))continue;
             if(rows.size()>=5000)throw new IOException("Choose fewer rows.");
             rows.add(line);
         }
@@ -186,7 +188,7 @@ final class ResearchBatch {
             if(v.length>4&&v[4].length()<=180)group.meanings.add(v[4].trim());
             if(group.problem!=null)continue;
             try{
-                if(raw.length==19&&v[0].startsWith("S")&&!"Remove".equalsIgnoreCase(v[15]))
+                if(validWidth(v.length)&&(raw.length==19&&v[0].startsWith("S")||v[0].startsWith("T"))&&!"Remove".equalsIgnoreCase(v[15]))
                     for(String field:new String[]{"family","distinction","antonyms"})
                         WordRelations.parse(field,v[field.equals("family")?13:field.equals("distinction")?18:19].trim());
                 if(!validWidth(v.length))throw new IOException("Incomplete row. Copy all columns.");
@@ -208,6 +210,24 @@ final class ResearchBatch {
             }
         }
         return result;
+    }
+    private static void requireExamples(JSONObject row)throws IOException{
+        Set<String> quotes=new HashSet<>();
+        int number=0;
+        for(String[] fields:ReviewFields.EXAMPLES){
+            String label="Example "+(++number);
+            String original=row.optString(fields[0]);
+            if(original.isEmpty()||row.optString(fields[1]).isEmpty()||row.optString(fields[2]).isEmpty()||
+                    ReviewFields.sourceHost(row.optString(fields[3])).isEmpty())
+                throw new IOException(label+" needs the original, reading, translation and direct HTTPS source. Standard requires three examples per meaning.");
+            String word=row.optString("word");
+            if(EntryText.ranges(original,word,"").isEmpty()&&!original.contains(word))
+                throw new IOException(label+" must include the original headword.");
+            String normalized=PersonalLexicon.spelling(original).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]","");
+            if(normalized.isEmpty()||!quotes.add(normalized))throw new IOException(label+" repeats an example. Use three different sentences.");
+            if(EntryText.ranges(row.optString(fields[2]),row.optString("translation"),"").isEmpty())
+                throw new IOException(label+" must use the English headword “"+row.optString("translation")+"”.");
+        }
     }
     private static JSONObject decode(String[] v,JSONObject entry,Match match)throws Exception{
         JSONObject row=new JSONObject();
@@ -236,7 +256,7 @@ final class ResearchBatch {
             if(!v[0].startsWith("Q"))
                 for(String required:new String[]{"example","exampleReading","exampleTranslation","exampleSource"})
                     if(row.getString(required).isEmpty())throw new IOException("Include a complete sourced example.");
-            if(v[0].startsWith("S")&&row.getString("usage").isEmpty())
+            if((v[0].startsWith("S")||v[0].startsWith("T"))&&row.getString("usage").isEmpty())
                 throw new IOException("Include usage.");
             for(String suffix:new String[]{"2","3"}){
                 int present=0;
@@ -255,11 +275,28 @@ final class ResearchBatch {
         ResearchFile.validateRow(row);
         for(String field:new String[]{"family","distinction","antonyms"})
             if(row.optString(field).contains("~"))WordRelations.parse(field,row.optString(field));
+        if(v[0].startsWith("T")){
+            requireExamples(row);
+            if(!row.optString("breakdown").isEmpty()&&!IdeaComparison.valid(row.optString("breakdown")))
+                throw new IOException("Separate the original wording, English wording and comparison with two ~ marks, or use a dash.");
+        }
         List<String> senses=ResearchFile.senses(entry);
         if(!v[0].startsWith("L")&&!senses.isEmpty()&&!"Replace".equalsIgnoreCase(v[15].trim())){
             String sense=senses.get(match.slot-1);
-            if(sense.equals(row.getString("translation"))&&(v[0].startsWith("D")||ResearchProgress.done(entry,sense)))
+            if(sense.equals(row.getString("translation"))&&(v[0].startsWith("D")||ResearchProgress.done(entry,sense))){
+                JSONObject incoming=v[0].startsWith("T")?new JSONObject(row.toString()):null;
                 ResearchLevel.protect(entry,sense,row);
+                if(incoming!=null){
+                    // Keep existing examples when the combined set still meets Standard.
+                    JSONObject detail=ResearchFile.detail(entry,sense),combined=new JSONObject(row.toString());
+                    for(String[] group:ReviewFields.EXAMPLES)for(String field:group)
+                        if(combined.optString(field).isEmpty())combined.put(field,detail.optString(field));
+                    try{requireExamples(combined);}
+                    catch(IOException incomplete){
+                        for(String[] group:ReviewFields.EXAMPLES)for(String field:group)row.put(field,incoming.getString(field));
+                    }
+                }
+            }
         }
         if(v[0].startsWith("S")||v[0].startsWith("D")){
             for(String[] keys:ReviewFields.EXAMPLES){
