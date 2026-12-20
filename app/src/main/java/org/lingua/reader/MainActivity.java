@@ -754,7 +754,15 @@ public class MainActivity extends Activity {
     private int segmentationRevision=0;
     private void reloadSegmentationLexicon(){dictionaryIo.execute(()->{try{Set<String> heads=localDictionaries.thaiHeadwords();runOnUiThread(()->{if(isDestroyed())return;segmentationLexicon=heads;segmentationRevision++;if(screen==1)refreshLiveReader();});}catch(Exception ignored){}});}
     private String boundaryKey(Book b,String p){try{return "boundary:"+b.id+":"+android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(p.getBytes(StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);}catch(Exception e){throw new IllegalStateException(e);}}
-    private List<int[]> lexicalRanges(Book b,String p){BreakIterator it=BreakIterator.getWordInstance(locale(b.source));it.setText(p);ArrayList<Integer> bounds=new ArrayList<>();for(int n=it.first();n!=BreakIterator.DONE;n=it.next())bounds.add(n);if(!isThai(b.source))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());String correction=prefs.getString(boundaryKey(b,p),"");if(!correction.isEmpty()){List<int[]> r=ThaiSegmentation.correction(p,correction);if(r!=null)return r;}if(!prefs.getBoolean("thai:compounds",true))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());Set<String> known=new HashSet<>(Arrays.asList("ภาษาไทย","คำศัพท์","ความหมาย","เข้าใจ","หน้าต่าง","เรื่องสั้น","มั่นใจ","ความสุข","ความสงบ","จิตใจ","สติ","สมาธิ","ปัญญา","พระพุทธเจ้า","หนังสือ","เรียนรู้","พระธรรม","พระสงฆ์","นิพพาน","อริยสัจ","ไตรลักษณ์","อานาปานสติ"));for(int n=0;n<vocab.length();n++){JSONObject entry=vocab.optJSONObject(n);if(entry==null||!isThai(entry.optString("source")))continue;String w=entry.optString("word");if(w.length()<=24&&ThaiSegmentation.thaiWord(w)&&entry.optString("thaiReadingWord").equals(w))known.add(w);}return ThaiSegmentation.segment(p,bounds,segmentationLexicon,known);}
+    private Set<String> readerCompounds(){
+        Set<String> known=new HashSet<>(Arrays.asList("ภาษาไทย","คำศัพท์","ความหมาย","เข้าใจ","หน้าต่าง","เรื่องสั้น","มั่นใจ","ความสุข","ความสงบ","จิตใจ","สติ","สมาธิ","ปัญญา","พระพุทธเจ้า","หนังสือ","เรียนรู้","พระธรรม","พระสงฆ์","นิพพาน","อริยสัจ","ไตรลักษณ์","อานาปานสติ"));for(int n=0;n<vocab.length();n++){JSONObject entry=vocab.optJSONObject(n);if(entry==null||!isThai(entry.optString("source")))continue;String w=entry.optString("word");if(w.length()<=24&&ThaiSegmentation.thaiWord(w)&&entry.optString("thaiReadingWord").equals(w))known.add(w);}
+        return known;
+    }
+    private List<int[]> lexicalRanges(Book b,String p){return lexicalRanges(b,p,null);}
+    private List<int[]> lexicalRanges(Book b,String p,Set<String> compounds){
+        BreakIterator it=BreakIterator.getWordInstance(locale(b.source));it.setText(p);ArrayList<Integer> bounds=new ArrayList<>();for(int n=it.first();n!=BreakIterator.DONE;n=it.next())bounds.add(n);if(!isThai(b.source))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());String correction=prefs.getString(boundaryKey(b,p),"");if(!correction.isEmpty()){List<int[]> r=ThaiSegmentation.correction(p,correction);if(r!=null)return r;}if(!prefs.getBoolean("thai:compounds",true))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());
+        return ThaiSegmentation.segment(p,bounds,segmentationLexicon,compounds==null?readerCompounds():compounds);
+    }
     private void boundaryEditor(Book b,int i){if(!isThai(b.source)){toast("Available for Thai passages");return;}String p=b.paragraphs.get(i);if(p.contains("|")||p.length()>6000){toast("This passage is not supported by the boundary editor");return;}LinearLayout form=studioForm();add(form,text("Move, add or remove | marks only. The original text is never edited.",13,muted,false));EditText field=studioField(form,"Word boundaries",ThaiSegmentation.annotated(p,lexicalRanges(b,p)),true);add(form,link("Restore automatic boundaries",()->{prefs.edit().remove(boundaryKey(b,p)).apply();field.setText(ThaiSegmentation.annotated(p,lexicalRanges(b,p)));segmentationRevision++;refreshLiveReader();}));formSheet("Word boundaries",form,dlg->{String marked=field.getText().toString();if(ThaiSegmentation.correction(p,marked)==null){toast("Keep every original character; change only the | marks");return;}prefs.edit().putString(boundaryKey(b,p),marked).apply();segmentationRevision++;dlg.dismiss();refreshLiveReader();});}
     private String pronunciationLine(Book b,int i){String prefix=prepareIndex(b);String p=b.paragraphs.get(i);StringJoiner out=new StringJoiner("  ");for(int[] range:lexicalRanges(b,p)){String w=p.substring(range[0],range[1]);if(!ThaiSegmentation.thaiWord(w))continue;out.add(LearnerReading.display(w,thaiDisplay(w,savedIndex.get(prefix+PersonalLexicon.spelling(w)))));}return out.toString();}
     private void thaiSettings(){
@@ -6533,7 +6541,259 @@ public class MainActivity extends Activity {
         entrySection(parent,"Visual reference"+(names.size()>1?"  ·  "+names.size():""),details,key.equals(newPicture)||prefs.getBoolean("expandPictures",false));
         if(key.equals(newPicture)){newPicture="";previewName="";}
     }
+    // Keep the original entry and its scroll position while following links. A book jump
+    // ends the stack, and following a cycle returns to the already open entry.
+    private final LinkedHashMap<Dialog,String> exploration=new LinkedHashMap<>();
+    private void rememberSheet(Dialog dialog,String key,Future<?> pending){
+        exploration.put(dialog,key);
+        dialog.setOnDismissListener(x->{
+            exploration.remove(dialog);
+            if(pending!=null)pending.cancel(true);
+        });
+    }
+    private void dismissAfter(Dialog keep){
+        List<Dialog> stack=new ArrayList<>(exploration.keySet());
+        Collections.reverse(stack);
+        for(Dialog dialog:stack){
+            if(dialog==keep)break;
+            exploration.remove(dialog);dialog.dismiss();
+        }
+    }
+    private void exploreRow(LinearLayout parent,String icon,String label,Runnable open){
+        LinearLayout row=horizontal();row.setMinimumHeight(d(52));
+        row.addView(new Glyph(icon,accent),d(19),d(19));space(row,12);
+        weight(row,text(label,Design.BODY,ink,false));
+        row.addView(new Glyph("next",muted),d(16),d(16));
+        touch(row,Color.TRANSPARENT,Design.RADIUS,open);add(parent,row);divider(parent);
+    }
+    private void inBooks(JSONObject entry){
+        String word=entry.optString("word").trim(),lang=languageIdentity(entry.optString("source"));
+        List<Book> library=new ArrayList<>();
+        for(Book b:books)if(lang.equals(languageIdentity(b.source)))library.add(b);
+        if(library.remove(current))library.add(0,current);
+        LinearLayout form=studioForm();
+        add(form,text(word,Design.WORD,ink,false));gap(form,4);
+        TextView summary=text("Searching your library…",Design.LABEL,muted,false);
+        summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(form,summary);gap(form,16);divider(form);
+        Dialog dialog=formSheet(getString(R.string.explore_books),form,"Done",Dialog::dismiss);
+        int version=generation;
+        Set<String> compounds=readerCompounds();
+        Future<?> search=io.submit(()->{
+            Map<Book,List<BookOccurrences>> results=new LinkedHashMap<>();
+            for(Book b:library){
+                List<BookOccurrences> hits=new ArrayList<>();
+                for(int i=0;i<b.paragraphs.size();i++){
+                    if(Thread.currentThread().isInterrupted())return;
+                    String p=b.paragraphs.get(i);
+                    if(!word.isEmpty()&&p.contains(word))
+                        BookOccurrences.collect(hits,i,p,word,lexicalRanges(b,p,compounds));
+                }
+                if(!hits.isEmpty())results.put(b,hits);
+            }
+            runOnUiThread(()->{
+                if(isDestroyed()||version!=generation||!dialog.isShowing())return;
+                int total=0;
+                for(List<BookOccurrences> matches:results.values())total+=matches.size();
+                summary.setText(total==0?getString(R.string.no_book_matches):total+
+                        (total==1?" match in ":" matches in ")+results.size()+(results.size()==1?" book":" books"));
+                if(total==0)return;
+                Book firstBook=results.keySet().iterator().next();
+                for(Book b:results.keySet()){
+                    List<BookOccurrences> hits=results.get(b);
+                    LinearLayout list=vertical(),row=horizontal();
+                    row.setMinimumHeight(d(56));row.setPadding(0,d(8),0,d(8));
+                    weight(row,text(b.title,Design.SECTION,ink,true));space(row,8);
+                    row.addView(text(""+hits.size(),Design.LABEL,muted,false));space(row,10);
+                    Glyph arrow=new Glyph("next",accent);row.addView(arrow,d(16),d(16));
+                    list.setVisibility(View.GONE);
+                    Runnable toggle=()->{
+                        boolean show=list.getVisibility()!=View.VISIBLE;
+                        if(show&&list.getChildCount()==0)passagePage(list,b,hits,0,entry);
+                        list.setVisibility(show?View.VISIBLE:View.GONE);arrow.setRotation(show?-90:90);
+                        row.setContentDescription(b.title+", "+hits.size()+(show?", expanded":", collapsed"));
+                    };
+                    touch(row,Color.TRANSPARENT,Design.RADIUS,toggle);
+                    add(form,row);add(form,list);divider(form);
+                    if(b==firstBook)toggle.run();
+                    else arrow.setRotation(90);
+                }
+            });
+        });
+        rememberSheet(dialog,"",search);
+    }
+    private void passagePage(LinearLayout list,Book book,List<BookOccurrences> hits,int from,JSONObject entry){
+        int until=Math.min(from+5,hits.size());
+        for(int i=from;i<until;i++){
+            BookOccurrences hit=hits.get(i);
+            String source=book.paragraphs.get(hit.paragraph);
+            int[] bounds=hit.window(source);
+            String sample=source.substring(bounds[0],bounds[1]);
+            String prefix=bounds[0]>0?"…":"";
+            SpannableString marked=new SpannableString(prefix+sample+(bounds[1]<source.length()?"…":""));
+            int a=prefix.length()+hit.start-bounds[0],z=a+hit.end-hit.start;
+            marked.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),a,z,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            marked.setSpan(new android.text.style.ForegroundColorSpan(accent),a,z,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            LinearLayout item=vertical(),meta=horizontal();
+            int chapter=Collections.binarySearch(book.chapterStarts,hit.paragraph);
+            if(chapter<0)chapter=-chapter-2;
+            String where=(chapter>=0&&chapter<book.chapterTitles.size()?book.chapterTitles.get(chapter)+" · ":"")+"Paragraph "+(hit.paragraph+1);
+            weight(meta,text(where,Design.LABEL,muted,false));
+            meta.addView(iconButton("audio","Listen to passage",()->speak(sample,book.source)));
+            add(item,meta);
+            TextView quote=text("",Design.SECTION,ink,false);quote.setText(marked);
+            quote.setTextLocale(locale(book.source));quote.setLineSpacing(d(3),1f);add(item,quote);
+            if(languageIdentity(book.target).equals(languageIdentity(entry.optString("target")))){
+                String translation=paragraphTranslation(book,hit.paragraph);
+                if(!translation.isEmpty()){
+                    gap(item,8);
+                    if(bounds[0]!=0||bounds[1]!=source.length())add(item,text("Paragraph translation",Design.CAPTION,muted,false));
+                    TextView tr=text(translation,Design.BODY,muted,false);
+                    if(translation.length()>240){
+                        tr.setMaxLines(4);tr.setEllipsize(TextUtils.TruncateAt.END);
+                        touch(tr,Color.TRANSPARENT,0,()->tr.setMaxLines(tr.getMaxLines()==4?Integer.MAX_VALUE:4));
+                    }
+                    add(item,tr);
+                }
+            }
+            TextView go=link("Open in book  ›",()->openOccurrence(book,hit,source));
+            go.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);go.setPadding(0,0,0,0);
+            add(item,go);add(list,item);
+            if(i+1<hits.size())divider(list);
+        }
+        if(until<hits.size()){
+            TextView more=link("Show more  ·  "+(hits.size()-until)+" left",()->{});
+            more.setOnClickListener(v->{list.removeView(v);passagePage(list,book,hits,until,entry);});add(list,more);
+        }
+    }
+    private void openOccurrence(Book book,BookOccurrences hit,String original){
+        if(!books.contains(book)||hit.paragraph>=book.paragraphs.size()||!original.equals(book.paragraphs.get(hit.paragraph))){
+            toast("This passage has changed. Search again.");return;
+        }
+        dismissAfter(null);closeAudio();stopAuto();manualQueue.clear();
+        current=book;pendingParagraph=hit.paragraph;page=hit.paragraph/PAGE;
+        prefs.edit().putLong("opened:"+book.id,System.currentTimeMillis()).apply();position();
+        openReader();prepareReaderVoice();restoreAnchor(new ReaderAnchor(hit.paragraph,hit.start,-d(32)),true);
+        for(LiveRow row:liveRows)if(row.index==hit.paragraph){
+            TextView view=row.original;
+            if(view.getText() instanceof Spannable){
+                Spannable body=(Spannable)view.getText();
+                android.text.style.BackgroundColorSpan mark=new android.text.style.BackgroundColorSpan(roleColor("Highlighting"));
+                body.setSpan(mark,displayStart(view,hit.start),displayEnd(view,hit.end),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                view.postDelayed(()->body.removeSpan(mark),5000);
+            }
+            break;
+        }
+    }
+    private void connections(JSONObject entry){
+        String word=entry.optString("word"),source=entry.optString("source"),target=entry.optString("target");
+        String src=languageIdentity(source),dst=languageIdentity(target);
+        List<VocabularyLinks.Field> fields=new ArrayList<>();
+        Map<String,JSONObject> saved=new LinkedHashMap<>();
+        for(int i=0;i<vocab.length();i++){
+            JSONObject other=vocab.optJSONObject(i);
+            if(other==null||!src.equals(languageIdentity(other.optString("source")))||
+                    !dst.equals(languageIdentity(other.optString("target"))))continue;
+            String owner=other.optString("word");
+            saved.putIfAbsent(PersonalLexicon.spelling(owner),other);
+            JSONObject details=other.optJSONObject("senseDetails");
+            if(details==null)continue;
+            for(String meaning:ResearchFile.senses(other)){
+                JSONObject detail=details.optJSONObject(meaning);
+                if(detail==null)continue;
+                for(int k=0;k<VocabularyLinks.KEYS.length;k++){
+                    String raw=detail.optString(VocabularyLinks.KEYS[k]);
+                    if(!raw.isEmpty()&&!raw.equals("-"))fields.add(new VocabularyLinks.Field(owner,meaning,k,raw));
+                }
+            }
+        }
+        LinearLayout form=studioForm();add(form,text(word,Design.WORD,ink,false));
+        String sound=learnerSound(entry);
+        if(!sound.isEmpty())add(form,text(sound,Design.LABEL,muted,false));
+        gap(form,12);
+        TextView status=text("Finding related words…",Design.BODY,muted,false);add(form,status);
+        Dialog dialog=formSheet(getString(R.string.explore_links),form,"Done",Dialog::dismiss);
+        int version=generation;
+        Future<?> task=io.submit(()->{
+            List<VocabularyLinks> links=VocabularyLinks.collect(word,fields);
+            runOnUiThread(()->{
+                if(isDestroyed()||version!=generation||!dialog.isShowing())return;
+                if(links.isEmpty()){
+                    status.setText(R.string.no_vocabulary_links);
+                    return;
+                }
+                form.removeView(status);
+                LinearLayout tabs=horizontal(),body=vertical();add(form,tabs);divider(form);add(form,body);
+                for(int k=0;k<VocabularyLinks.KEYS.length;k++){
+                    int group=k;
+                    if(links.stream().noneMatch(l->l.field.group==group))continue;
+                    TextView tab=link(VocabularyLinks.LABELS[group],()->{
+                        body.removeAllViews();
+                        for(int j=0;j<tabs.getChildCount();j++)styleTab((TextView)tabs.getChildAt(j),tabs.getChildAt(j).getTag().equals(group));
+                        String last="";
+                        for(boolean incoming:new boolean[]{false,true})for(VocabularyLinks l:links){
+                            if(l.field.group!=group||l.incoming!=incoming)continue;
+                            String heading=incoming?"Linked from saved words":"Meaning · "+l.field.meaning;
+                            if(!heading.equals(last)){gap(body,16);add(body,text(heading,Design.LABEL,accent,true));last=heading;}
+                            if(l.relation==null){
+                                // Old research notes have no typed relations. Link only exact saved
+                                // Thai terms mentioned in the note, without guessing a relationship.
+                                noteParts(body,l.field.raw.replace("~"," · "),entry,l.field.meaning);
+                                if(isThai(source)){
+                                    Set<String> seen=new LinkedHashSet<>();
+                                    java.util.regex.Matcher terms=java.util.regex.Pattern.compile("[ก-๎]+").matcher(l.field.raw);
+                                    while(terms.find()){
+                                        String term=PersonalLexicon.spelling(terms.group());
+                                        JSONObject other=saved.get(term);
+                                        if(other!=null&&!term.equals(PersonalLexicon.spelling(word))&&seen.add(term))
+                                            exploreRow(body,"book",term+"  ·  "+clip(preferred(other),42),()->openSaved(other));
+                                    }
+                                }
+                                continue;
+                            }
+                            WordRelations r=l.relation;
+                            String term=incoming?l.field.owner:r.word;
+                            JSONObject match=saved.get(PersonalLexicon.spelling(term));
+                            LinearLayout row=horizontal(),title=vertical();row.setPadding(0,d(12),0,d(12));
+                            add(title,text(term,Design.WORD,ink,false));
+                            String reading=incoming?learnerSound(match):LearnerReading.display(term,r.reading);
+                            if(!reading.isEmpty())add(title,text(reading,Design.LABEL,muted,false));
+                            gap(title,4);add(title,text(incoming?l.field.meaning:r.english,Design.BODY,ink,true));
+                            if(!incoming&&group!=1)add(title,text(r.role,Design.LABEL,muted,false));
+                            weight(row,title);row.addView(iconButton("audio","Listen to "+term,()->speak(term,source)));
+                            if(match!=null){
+                                row.addView(new Glyph("next",muted),d(18),d(18));
+                                touch(row,Color.TRANSPARENT,Design.RADIUS,()->openSaved(match));
+                            }else{
+                                row.addView(iconButton("plus","Save "+term,()->{
+                                    JSONObject existing=findPersonal(source,target,term);
+                                    if(existing!=null){openSaved(existing);return;}
+                                    Book draft=new Book("","",source,target,Collections.singletonList(""));
+                                    editEntry(draft,0,term,r.english,r.reading,"",group==0?r.role:"",null,()->{
+                                        dialog.dismiss();connections(entry);
+                                        if(dictionaryTab==1&&visibleWordRows!=null&&visibleWordCount!=null)wordRows(visibleWordRows,visibleWordCount);
+                                    });
+                                }));
+                            }
+                            add(body,row);
+                            if(!incoming){add(body,text(r.note,Design.BODY,muted,false));entrySource(body,r.url);}
+                            divider(body);
+                        }
+                        ((ScrollView)form.getParent()).scrollTo(0,0);
+                    });
+                    tab.setTag(group);weight(tabs,tab);
+                }
+                tabs.getChildAt(0).performClick();
+            });
+        });
+        rememberSheet(dialog,"",task);
+    }
     private void fullEntry(List<Integer> records){
+        if(records.isEmpty())return;
+        String key=identity(vocab.optJSONObject(records.get(0)));
+        for(Map.Entry<Dialog,String> item:exploration.entrySet()){
+            if(item.getKey().isShowing()&&key.equals(item.getValue())){dismissAfter(item.getKey());return;}
+        }
         LinearLayout form=studioForm();Dialog[] dialog=new Dialog[1];
         int total=0,n=0;
         for(int i:records)total+=ResearchFile.senses(vocab.optJSONObject(i)).size();
@@ -6559,10 +6819,16 @@ public class MainActivity extends Activity {
                 boolean waiting=waitingMeanings.getOrDefault(i,Collections.emptyList()).contains(meaning);
                 status.addView(new Glyph(waiting?"clock":done?"circle-check":"circle-dashed",waiting||done?accent:muted),d(15),d(15));
                 space(status,6);weight(status,text(waiting?"Awaiting results":researchState(entry,meaning),Design.LABEL,muted,false));add(form,status);
+                if(first&&i==records.get(0)){
+                    gap(form,14);divider(form);
+                    exploreRow(form,"library",getString(R.string.explore_books),()->inBooks(entry));
+                    exploreRow(form,"files",getString(R.string.explore_links),()->connections(entry));
+                }
                 pictureSection(form,entry,meaning,dialog);entrySections(form,entry,meaning,first);first=false;
             }
         }
         dialog[0]=formSheet("Dictionary entry",form,"Done",Dialog::dismiss);
+        rememberSheet(dialog[0],key,null);
     }
     private void openSaved(JSONObject entry){
         if(entry==null)return;
