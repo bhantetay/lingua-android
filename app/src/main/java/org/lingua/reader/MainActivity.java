@@ -1642,8 +1642,16 @@ public class MainActivity extends Activity {
                     if(size>0){limit=size;reset();return;}
                     if(pool.isEmpty()){toast("Choose a group with matching words first");return;}
                     LinearLayout box=studioForm();
-                    int max=Math.min(5000,pool.size());
-                    NumberPicker wheel=new NumberPicker(MainActivity.this);
+                    int max=0;
+                    for(int id:pool)if(batchScope!=ResearchProgress.ALL||!byScope.get(ResearchProgress.WAITING).containsKey(id))max++;
+                    if(max==0){toast("These words are already awaiting results");return;}
+                    max=Math.min(5000,max);
+                    int theme=dark?android.R.style.Theme_Material:android.R.style.Theme_Material_Light;
+                    NumberPicker wheel=new NumberPicker(new android.view.ContextThemeWrapper(MainActivity.this,theme));
+                    if(Build.VERSION.SDK_INT>=29)wheel.setTextColor(ink);
+                    for(int i=0;i<wheel.getChildCount();i++)if(wheel.getChildAt(i) instanceof TextView){
+                        TextView value=(TextView)wheel.getChildAt(i);value.setTextColor(ink);
+                    }
                     wheel.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
                     wheel.setMinValue(1);wheel.setMaxValue(max);wheel.setValue(Math.min(max,limit));
                     wheel.setWrapSelectorWheel(false);
