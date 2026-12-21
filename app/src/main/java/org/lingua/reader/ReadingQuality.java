@@ -13,7 +13,7 @@ final class ReadingQuality {
         String clean=Normalizer.normalize(value.trim(),Normalizer.Form.NFD);
         if(!LETTER.matcher(clean).find()||clean.equalsIgnoreCase("N/A")||clean.equalsIgnoreCase("null"))return true;
         return clean.matches("[b-df-hj-np-tv-zB-DF-HJ-NP-TV-Z]")||
-            (clean.equalsIgnoreCase("a")&&!word.startsWith("อ"));
+            (clean.matches("[aeiouAEIOU]")&&!word.matches("[เแโใไ]?อ[ะาิีุู]?"));
     }
     static List<int[]> ranges(String text,String reading){
         List<int[]> hits=new ArrayList<>();
