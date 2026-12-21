@@ -1148,7 +1148,7 @@ public class MainActivity extends Activity {
         });
         menu.item("sliders-horizontal","Playback settings",true,this::audioSettings);menu.show();
     }
-    @Override protected void onStop(){foreground=false;stopAuto();pauseAudio();super.onStop();}
+    @Override protected void onStop(){foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();super.onStop();}
     @Override protected void onStart(){super.onStart();foreground=true;schedulePrefetch();
         prefs.registerOnSharedPreferenceChangeListener(pilotListener);
         if(pilotPrefs().getBoolean("auto",false)){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,2500);}
@@ -1376,6 +1376,12 @@ public class MainActivity extends Activity {
         toolRow(col,"table-2","Import from Google Sheets",true,()->sheetConnection(null));
         gap(col,8);divider(col);gap(col,8);
         toolRow(col,"table-2","Dictionary sync",true,this::dictionarySync);
+        if(prefs.getBoolean("fullSync",false)&&!pilotPrefs().getString("id","").isEmpty()){
+            TextView status=text(pilotPrefs().getString("status","Waiting for verification"),Design.LABEL,muted,false);
+            status.setPadding(d(32),0,0,d(8));
+            syncCaption=new java.lang.ref.WeakReference<>(status);
+            add(col,status);
+        }
         toolRow(col,"notebook-pen","Research prompt",true,this::researchStandardSettings);
         toolRow(col,"sliders-horizontal","Exports and checks",true,this::researchTools);
     }
@@ -1550,9 +1556,17 @@ public class MainActivity extends Activity {
                     })));
                     CheckBox hints=studyCheck("Include saved translations",false);
                     add(form,hints);
-                    add(form,text("Off keeps English meanings and qualifiers out of the ChatGPT prompt. Sheets is unchanged.",Design.LABEL,muted,false));
+                    add(form,text("Include the current meanings in the starting list.",Design.LABEL,muted,false));
+                    String dictionaryId=prefs.getBoolean("fullSync",false)?pilotPrefs().getString("id",""):"";
+                    boolean linked=!dictionaryId.isEmpty();
+                    CheckBox compare=studyCheck("Check against my dictionary",linked&&prefs.getBoolean("compareDictionary",true));
+                    compare.setEnabled(linked);
+                    compare.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("compareDictionary",on).apply());
+                    gap(form,8);add(form,compare);
+                    add(form,text(linked?"Shares your private sheet link for a final comparison. ChatGPT may see saved meanings then, even if excluded above.":"Link your dictionary in Dictionary sync first.",Design.LABEL,muted,false));
                     java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim())
-                        +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. Use distinct attested senses, matching grammar and context. Never infer a duplicate from hidden translations.");
+                        +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. Use distinct attested senses, matching grammar and context. Never infer a duplicate from hidden translations.")
+                        +ResearchStandard.comparison(compare.isChecked(),dictionaryId);
 
                     LinearLayout inspect=horizontal();
                     weight(inspect,link("Full instructions",()->previewStandard(rules.get(),false)));
@@ -1854,11 +1868,17 @@ public class MainActivity extends Activity {
         add(menu.rows,text("Changes apply to future batches. Lingua adds the return format automatically.",13,muted,false));
         menu.show();
     }
+    private java.lang.ref.WeakReference<TextView> syncCaption=new java.lang.ref.WeakReference<>(null);
     private boolean pilotBusy,pilotManual,pilotDirty;
     private static final int SYNC_AUTH=6104;
     private SharedPreferences pilotPrefs(){return getSharedPreferences(prefs.getBoolean("fullSync",false)?"fullDictionary":"expandedPilot",MODE_PRIVATE);}
-    private final Runnable autoPilot=()->{
-        if(foreground&&pilotPrefs().getBoolean("auto",false)&&!pilotBusy)preparePilot(true);
+    private final Runnable autoPilot=new Runnable(){
+        public void run(){
+            mainHandler.removeCallbacks(this);
+            if(!foreground||!pilotPrefs().getBoolean("auto",false))return;
+            mainHandler.postDelayed(this,60000);
+            if(!pilotBusy)preparePilot(true);
+        }
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener pilotListener=(store,key)->{
         if("vocab".equals(key)||"batchHistory".equals(key))requestIndex(null,0);
@@ -1894,7 +1914,7 @@ public class MainActivity extends Activity {
             mainHandler.removeCallbacks(autoPilot);
             if(on)mainHandler.postDelayed(autoPilot,1500);
         });
-        add(form,text("Checks on reopening and after edits. Review changes to words and meanings before applying them.",Design.LABEL,muted,false));
+        add(form,text("Checks after edits, on reopening and every minute while Lingua is open. Review changes to words and meanings before applying them.",Design.LABEL,muted,false));
         if(prefs.getBoolean("fullSync",false))add(form,text("New Thai–English words are added to this spreadsheet automatically when sync is on.",Design.LABEL,muted,false));
         CheckBox incoming=studyCheck("Receive edits from Sheets",state.getBoolean("notes",false));
         add(form,incoming);
@@ -1990,7 +2010,7 @@ public class MainActivity extends Activity {
                         else dictionarySync();
                     });
                 });
-            }catch(Exception ex){runOnUiThread(()->pilotEnd(create?"Five distinct saved Thai words are needed.":"Check the five selected words before syncing.",false));}
+            }catch(Exception ex){runOnUiThread(()->pilotEnd(ex instanceof DictionarySync.Conflict?ex.getMessage():create?"Five distinct saved Thai words are needed.":"Could not prepare the linked dictionary.",false));}
         });
     }
     private void authorizePilot(JSONArray ids,JSONArray rows,boolean manual){
@@ -2046,7 +2066,7 @@ public class MainActivity extends Activity {
                 synchronized(DictionarySync.class){
                     previous=new JSONArray(state.getString("base","[]"));
                     read=ResearchSheets.pilot(token,id,null).optJSONArray("values");
-                    if(ids.length()>new JSONArray(state.getString("ids","[]")).length()){
+                    if(rows.length()>previous.length()){
                         JSONArray extended=DictionarySync.expandedBase(previous,rows,read);
                         if(read.length()<rows.length()){
                             if(!manual&&!state.getBoolean("auto",false))throw new IOException();
@@ -2114,9 +2134,9 @@ public class MainActivity extends Activity {
                     DictionarySync.changes(rows,rows,check);
                 }
                 state.edit().putString("base",rows.toString()).putLong("verified",System.currentTimeMillis()).apply();
-                runOnUiThread(()->pilotEnd("Verified "+ids.length()+" words · "+(rows.length()-1)+" meanings",true));
+                int meanings=DictionarySync.meaningCount(rows);
+                runOnUiThread(()->pilotEnd("Verified "+ids.length()+" words · "+meanings+" meanings",true));
             }catch(DictionarySync.Conflict ex){
-                state.edit().putBoolean("auto",false).apply();
                 runOnUiThread(()->pilotEnd("Sync paused · The sheet or meaning list changed. Check both copies.",false));
             }catch(Exception ex){
                 String message=id.isEmpty()?"Creation unconfirmed · Check Google Drive before retrying.":"Could not verify · Check your connection and tap Sync now.";
@@ -2128,7 +2148,9 @@ public class MainActivity extends Activity {
         pilotPrefs().edit().putString("status",message).apply();
         pilotBusy=false;pilotRows=null;pilotSelection=null;
         if(isDestroyed()||isFinishing()||!foreground)return;
-        if(pilotDirty)mainHandler.postDelayed(autoPilot,3500);
+        TextView caption=syncCaption.get();
+        if(caption!=null&&caption.isAttachedToWindow())caption.setText(message);
+        if(pilotDirty){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,3500);}
         if(pilotOrigin!=body)return;
         if(pilotManual)toast(message);
         if(success&&pilotManual)dictionarySync();

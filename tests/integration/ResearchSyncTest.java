@@ -78,6 +78,25 @@ public class ResearchSyncTest {
         assert DictionarySync.changes(expanded,expanded,expanded).getJSONArray("data").length()==0;
         sorted.put(original.getJSONArray(1));
         try{DictionarySync.expandedBase(original,expanded,sorted);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
+        JSONArray revised=new JSONArray(entries.toString());
+        revised.getJSONObject(1).put("meaning","water\nliquid");
+        JSONArray grown=DictionarySync.aligned(original,DictionarySync.rows(revised,full),full.length());
+        assert grown.length()==original.length()+1;
+        JSONArray prior=DictionarySync.expandedBase(original,grown,original);
+        assert DictionarySync.changes(prior,grown,grown).getJSONArray("data").length()==0;
+        JSONArray reduced=DictionarySync.aligned(grown,original,full.length());
+        assert DictionarySync.meaningCount(reduced)==original.length()-1;
+        assert DictionarySync.aligned(reduced,DictionarySync.rows(revised,full),full.length()).toString().equals(grown.toString());
+        JSONArray parallel=new JSONArray(original.toString());
+        parallel.getJSONArray(2).put(3,"Updated usage");
+        JSONArray outgoing=new JSONArray(original.toString());
+        outgoing.getJSONArray(1).put(4,"New definition");
+        assert DictionarySync.notes(original,outgoing,parallel).length()==1;
+        String id="abcdefghijklmnopqrstuv";
+        assert !ResearchStandard.comparison(false,id).contains(id);
+        assert !ResearchStandard.comparison(true,"").contains("https");
+        assert ResearchStandard.comparison(true,id).contains("/"+id+"/edit");
+        for(ResearchLevel l:ResearchLevel.values())assert l.instructions(ResearchStandard.OFFLINE,"").contains(ResearchStandard.CHECK);
         entries.put(parent);
         try{DictionarySync.rows(entries,ids);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
         System.out.println("Five-word dictionary sync tests passed");

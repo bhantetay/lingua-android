@@ -25,7 +25,10 @@ final class DictionarySync {
         }
         return ids;
     }
-    static final class Conflict extends IOException {}
+    static final class Conflict extends IOException {
+        Conflict(){super("Check for duplicate words or invalid dictionary rows.");}
+        Conflict(String reason){super(reason);}
+    }
     static JSONArray choose(JSONArray vocab)throws Exception{
         List<JSONObject> eligible=new ArrayList<>();
         Set<String> words=new HashSet<>(),duplicates=new HashSet<>();
@@ -52,14 +55,13 @@ final class DictionarySync {
         return e.optString("source").matches("(?i)thai|th(-TH)?")&&e.optString("target").matches("(?i)english|en(-[A-Z]{2})?");
     }
     // Only join explicit Thai relatives, never similar English glosses or substrings.
-    private static boolean mentions(JSONObject e,JSONObject other){
-        String term=PersonalLexicon.spelling(other.optString("word"));
-        if(term.isEmpty())return false;
+    private static Set<String> relatives(JSONObject e){
+        Set<String> names=new HashSet<>();
         for(String m:ResearchFile.senses(e)){
             String family=ResearchFile.detail(e,m).optString("family");
-            for(String token:family.split("[^ก-๛]+"))if(term.equals(token))return true;
+            Collections.addAll(names,family.split("[^ก-๛]+"));
         }
-        return false;
+        return names;
     }
     static JSONArray rows(JSONArray vocab,JSONArray ids)throws Exception{
         if(ids.length()<1||ids.length()>500)throw new Conflict();
@@ -74,11 +76,13 @@ final class DictionarySync {
         }
         JSONArray out=new JSONArray().put(new JSONArray(Arrays.asList(HEADER)));
         List<JSONObject> entries=new ArrayList<>(selected.values());
-        if(entries.contains(null))throw new Conflict();
+        if(entries.contains(null))throw new Conflict("A linked word is missing on this phone. The spreadsheet has been preserved.");
         int[] group=new int[ids.length()];for(int i=0;i<group.length;i++)group[i]=i;
+        List<Set<String>> names=new ArrayList<>();
+        for(JSONObject e:entries)names.add(relatives(e));
         for(int i=0;i<ids.length();i++)for(int j=i+1;j<ids.length();j++){
             JSONObject a=entries.get(i),b=entries.get(j);
-            if(ids.length()<=100&&(mentions(a,b)||mentions(b,a))){
+            if(ids.length()<=100&&(names.get(i).contains(PersonalLexicon.spelling(b.optString("word")))||names.get(j).contains(PersonalLexicon.spelling(a.optString("word"))))){
                 int from=group[j],to=group[i];
                 for(int k=0;k<ids.length();k++)if(group[k]==from)group[k]=to;
             }
@@ -124,23 +128,44 @@ final class DictionarySync {
     static JSONArray aligned(JSONArray base,JSONArray local,int oldCount)throws Exception{
         if(base.length()==0)return local;
         int last=HEADER.length-1;
-        Map<String,JSONArray> existing=new HashMap<>();
-        JSONArray ordered=new JSONArray().put(local.getJSONArray(0)),extra=new JSONArray();
+        Map<String,JSONArray> existing=new LinkedHashMap<>();
+        Map<String,String> families=new HashMap<>();
+        JSONArray ordered=new JSONArray().put(local.getJSONArray(0));
         for(int i=1;i<local.length();i++){
             JSONArray r=local.getJSONArray(i);
-            String key=r.getString(last);
-            int slot=Integer.parseInt(key.substring(1,key.indexOf('-')));
-            if(slot>=oldCount)extra.put(r);
-            else if(existing.put(key,r)!=null)throw new Conflict();
+            if(existing.put(r.getString(last),r)!=null)throw new Conflict();
         }
         for(int i=1;i<base.length();i++){
-            JSONArray before=base.getJSONArray(i),r=existing.remove(before.getString(last));
-            if(r==null)throw new Conflict();
-            ordered.put(r.put(last-1,before.getString(last-1)));
+            JSONArray before=base.getJSONArray(i);
+            String key=before.getString(last),word=key.substring(0,key.indexOf('-'));
+            String family=before.getString(last-1);
+            families.put(word,family);
+            JSONArray r=existing.remove(key);
+            if(r==null){
+                // A retired extra sense keeps its private slot for a future expansion.
+                // changes() still requires the remote row to match the last verified copy.
+                if(key.endsWith("-1"))throw new Conflict("A linked word is missing. Check both copies.");
+                r=new JSONArray();
+                for(int c=0;c<FIELDS.length;c++)r.put("");
+                r.put(family).put(key);
+            }
+            ordered.put(r.put(last-1,family));
         }
-        if(!existing.isEmpty())throw new Conflict();
-        for(int i=0;i<extra.length();i++)ordered.put(extra.getJSONArray(i));
+        for(Map.Entry<String,JSONArray> item:existing.entrySet()){
+            String key=item.getKey(),word=key.substring(0,key.indexOf('-'));
+            JSONArray row=item.getValue();
+            if(Integer.parseInt(word.substring(1))<oldCount){
+                if(!families.containsKey(word))throw new Conflict();
+                row.put(last-1,families.get(word));
+            }
+            ordered.put(row);
+        }
         return ordered;
+    }
+    static int meaningCount(JSONArray rows)throws JSONException{
+        int count=0;
+        for(int i=1;i<rows.length();i++)if(!rows.getJSONArray(i).optString(0).isEmpty())count++;
+        return count;
     }
     // Verify a prior write after a lost response. Never accept unrelated rows.
     static JSONArray expandedBase(JSONArray base,JSONArray rows,JSONArray remote)throws Exception{
@@ -198,7 +223,7 @@ final class DictionarySync {
     // Work on a copy. Validate every row before the caller applies any notes.
     static JSONArray notes(JSONArray base,JSONArray local,JSONArray remote)throws Exception{
         if(remote==null||remote.length()!=base.length()||local.length()!=base.length())throw new Conflict();
-        JSONArray merged=new JSONArray(local.toString()),updates=new JSONArray();
+        JSONArray observed=new JSONArray(base.toString()),updates=new JSONArray();
         Map<String,JSONArray> byKey=new HashMap<>();
         int last=HEADER.length-1;
         for(int i=1;i<remote.length();i++){
@@ -206,25 +231,26 @@ final class DictionarySync {
             if(byKey.put(r.optString(last),r)!=null)throw new Conflict();
         }
         for(int i=1;i<base.length();i++){
-            JSONArray before=base.getJSONArray(i),phone=merged.getJSONArray(i);
+            JSONArray before=base.getJSONArray(i),phone=local.getJSONArray(i);
             String key=before.getString(last);
             JSONArray sheet=byKey.get(key);
             if(sheet==null)throw new Conflict();
             if(sheet.length()!=HEADER.length)throw new Conflict();
             for(int c=0;c<FIELDS.length;c++){
                 String value=sheet.optString(c),old=before.getString(c);
-                if(old.equals(value)||phone.getString(c).equals(value))continue;
-                if(!before.toString().equals(local.getJSONArray(i).toString())||value.trim().isEmpty()
+                if(old.equals(value))continue;
+                observed.getJSONArray(i).put(c,value);
+                if(phone.getString(c).equals(value))continue;
+                if(before.optString(0).isEmpty()||!before.toString().equals(phone.toString())||value.trim().isEmpty()
                     ||value.trim().startsWith("=")||value.length()>4000||!(sheet.get(c) instanceof String))throw new Conflict();
                 if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict();
                 if(c==0&&(!ThaiReading.thai(value)||value.length()>180))throw new Conflict();
                 if(c==16&&!value.matches("Researched|Not researched"))throw new Conflict();
                 if((FIELDS[c].toLowerCase(Locale.ROOT).contains("source"))&&!value.startsWith("https://"))throw new Conflict();
-                phone.put(c,value);
                 updates.put(new JSONArray().put(key).put(old).put(value).put(c));
             }
         }
-        if(updates.length()>0&&changes(base,merged,remote).getJSONArray("data").length()!=0)throw new Conflict();
+        if(updates.length()>0&&changes(base,observed,remote).getJSONArray("data").length()!=0)throw new Conflict();
         return updates;
     }
     static void applyNotes(JSONArray entries,JSONArray ids,JSONArray updates,boolean undo)throws Exception{
