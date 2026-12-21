@@ -768,14 +768,27 @@ public class MainActivity extends Activity {
     private int segmentationRevision=0;
     private void reloadSegmentationLexicon(){dictionaryIo.execute(()->{try{Set<String> heads=localDictionaries.thaiHeadwords();runOnUiThread(()->{if(isDestroyed())return;segmentationLexicon=heads;segmentationRevision++;if(screen==1)refreshLiveReader();});}catch(Exception ignored){}});}
     private String boundaryKey(Book b,String p){try{return "boundary:"+b.id+":"+android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(p.getBytes(StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);}catch(Exception e){throw new IllegalStateException(e);}}
-    private Set<String> readerCompounds(){
-        Set<String> known=new HashSet<>(Arrays.asList("ภาษาไทย","คำศัพท์","ความหมาย","เข้าใจ","หน้าต่าง","เรื่องสั้น","มั่นใจ","ความสุข","ความสงบ","จิตใจ","สติ","สมาธิ","ปัญญา","พระพุทธเจ้า","หนังสือ","เรียนรู้","พระธรรม","พระสงฆ์","นิพพาน","อริยสัจ","ไตรลักษณ์","อานาปานสติ"));for(int n=0;n<vocab.length();n++){JSONObject entry=vocab.optJSONObject(n);if(entry==null||!isThai(entry.optString("source")))continue;String w=entry.optString("word");if(w.length()<=24&&ThaiSegmentation.thaiWord(w)&&entry.optString("thaiReadingWord").equals(w))known.add(w);}
+    private Set<String> readerCompounds(String source,String target){
+        Set<String> known=new HashSet<>(Arrays.asList("ภาษาไทย","คำศัพท์","ความหมาย","เข้าใจ","หน้าต่าง","เรื่องสั้น","มั่นใจ","ความสุข","ความสงบ","จิตใจ","สติ","สมาธิ","ปัญญา","พระพุทธเจ้า","หนังสือ","เรียนรู้","พระธรรม","พระสงฆ์","นิพพาน","อริยสัจ","ไตรลักษณ์","อานาปานสติ"));
+        StudyProfile pair=new StudyProfile(source,target);
+        if(!pair.thai())known.clear();
+        for(int n=0;n<vocab.length();n++){
+            JSONObject entry=vocab.optJSONObject(n);
+            if(!pair.includes(entry))continue;
+            String w=entry.optString("word");
+            if(ResearchPhrases.type(entry.optString("entryType"))&&!w.isEmpty()&&w.length()<=300)known.add(w);
+            else if(w.length()<=24&&ThaiSegmentation.thaiWord(w)&&entry.optString("thaiReadingWord").equals(w))known.add(w);
+        }
         return known;
     }
     private List<int[]> lexicalRanges(Book b,String p){return lexicalRanges(b,p,null);}
     private List<int[]> lexicalRanges(Book b,String p,Set<String> compounds){
-        BreakIterator it=BreakIterator.getWordInstance(locale(b.source));it.setText(p);ArrayList<Integer> bounds=new ArrayList<>();for(int n=it.first();n!=BreakIterator.DONE;n=it.next())bounds.add(n);if(!isThai(b.source))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());String correction=prefs.getString(boundaryKey(b,p),"");if(!correction.isEmpty()){List<int[]> r=ThaiSegmentation.correction(p,correction);if(r!=null)return r;}if(!prefs.getBoolean("thai:compounds",true))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());
-        return ThaiSegmentation.segment(p,bounds,segmentationLexicon,compounds==null?readerCompounds():compounds);
+        BreakIterator it=BreakIterator.getWordInstance(locale(b.source));it.setText(p);ArrayList<Integer> bounds=new ArrayList<>();for(int n=it.first();n!=BreakIterator.DONE;n=it.next())bounds.add(n);
+        Set<String> preferred=compounds==null?readerCompounds(b.source,b.target):compounds;
+        if(!isThai(b.source))return ReadingIntelligence.merge(p,bounds,preferred);
+        String correction=prefs.getString(boundaryKey(b,p),"");if(!correction.isEmpty()){List<int[]> r=ThaiSegmentation.correction(p,correction);if(r!=null)return r;}if(!prefs.getBoolean("thai:compounds",true))return ReadingIntelligence.merge(p,bounds,Collections.emptyList());
+        List<int[]> spans=ThaiSegmentation.segment(p,bounds,segmentationLexicon,preferred);
+        return ResearchPhrases.merge(p,bounds,spans,preferred);
     }
     private void boundaryEditor(Book b,int i){if(!isThai(b.source)){toast("Available for Thai passages");return;}String p=b.paragraphs.get(i);if(p.contains("|")||p.length()>6000){toast("This passage is not supported by the boundary editor");return;}LinearLayout form=studioForm();add(form,text("Move, add or remove | marks only. The original text is never edited.",13,muted,false));EditText field=studioField(form,"Word boundaries",ThaiSegmentation.annotated(p,lexicalRanges(b,p)),true);add(form,link("Restore automatic boundaries",()->{prefs.edit().remove(boundaryKey(b,p)).apply();field.setText(ThaiSegmentation.annotated(p,lexicalRanges(b,p)));segmentationRevision++;refreshLiveReader();}));formSheet("Word boundaries",form,dlg->{String marked=field.getText().toString();if(ThaiSegmentation.correction(p,marked)==null){toast("Keep every original character; change only the | marks");return;}prefs.edit().putString(boundaryKey(b,p),marked).apply();segmentationRevision++;dlg.dismiss();refreshLiveReader();});}
     private String pronunciationLine(Book b,int i){String prefix=prepareIndex(b);String p=b.paragraphs.get(i);StringJoiner out=new StringJoiner("  ");for(int[] range:lexicalRanges(b,p)){String w=p.substring(range[0],range[1]);if(!ThaiSegmentation.thaiWord(w))continue;out.add(LearnerReading.display(w,thaiDisplay(w,savedIndex.get(prefix+PersonalLexicon.spelling(w)))));}return out.toString();}
@@ -1627,14 +1640,19 @@ public class MainActivity extends Activity {
             for(int size:new int[]{10,20,50,0}){
                 TextView tab=link(size==0?"Custom":String.valueOf(size),()->{
                     if(size>0){limit=size;reset();return;}
+                    if(pool.isEmpty()){toast("Choose a group with matching words first");return;}
                     LinearLayout box=studioForm();
-                    EditText input=studioField(box,"Number of words",String.valueOf(limit),false);
-                    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-                    formSheet("Custom batch",box,"Select",d->{
-                        int n;
-                        try{n=Integer.parseInt(input.getText().toString());}catch(Exception ex){n=0;}
-                        if(n<1||n>5000){input.setError("Choose 1 to 5,000");return;}
-                        limit=n;d.dismiss();reset();
+                    int max=Math.min(5000,pool.size());
+                    NumberPicker wheel=new NumberPicker(MainActivity.this);
+                    wheel.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                    wheel.setMinValue(1);wheel.setMaxValue(max);wheel.setValue(Math.min(max,limit));
+                    wheel.setWrapSelectorWheel(false);
+                    wheel.setContentDescription("Number of words");
+                    TextView available=text(max==1?"1 word available":max+" words available",Design.LABEL,muted,false);
+                    available.setGravity(Gravity.CENTER);add(box,available);
+                    box.addView(wheel,new LinearLayout.LayoutParams(-1,d(180)));
+                    formSheet("Custom batch",box,"Select",dialog->{
+                        limit=wheel.getValue();dialog.dismiss();reset();
                     });
                 });
                 tab.setPadding(0,0,0,0);weight(sizes,tab);
@@ -1723,21 +1741,30 @@ public class MainActivity extends Activity {
                     gap(form,5);add(form,text(context?"Includes short book excerpts":"No book excerpts included",Design.LABEL,muted,false));
                     gap(form,12);divider(form);
                     ResearchLevel[] level={ResearchLevel.STANDARD};
-                    LinearLayout levels=horizontal();
-                    TextView summary=text(level[0].summary,Design.LABEL,muted,false);
-                    for(ResearchLevel choice:ResearchLevel.values()){
-                        TextView tab=link(choice.label,()->{
-                            level[0]=choice;
-                            summary.setText(choice.summary);
-                            for(int i=0;i<levels.getChildCount();i++)
-                                styleTab((TextView)levels.getChildAt(i),i==choice.ordinal());
-                        });
-                        tab.setPadding(0,0,0,0);
-                        styleTab(tab,choice==level[0]);
-                        weight(levels,tab);
-                    }
+                    LinearLayout levels=vertical();
                     gap(form,12);add(form,text("ChatGPT research",Design.SECTION,ink,true));
-                    add(form,levels);gap(form,8);add(form,summary);gap(form,12);
+                    for(ResearchLevel choice:ResearchLevel.values()){
+                        LinearLayout row=horizontal();
+                        RadioButton option=new RadioButton(MainActivity.this);
+                        option.setText(choice.label);option.setTextSize(Design.BODY);option.setTextColor(ink);
+                        option.setMinHeight(d(48));option.setChecked(choice==level[0]);
+                        option.setButtonTintList(ColorStateList.valueOf(accent));
+                        option.setOnClickListener(v->{
+                            level[0]=choice;
+                            for(int i=0;i<levels.getChildCount();i++)
+                                ((RadioButton)((LinearLayout)levels.getChildAt(i)).getChildAt(0)).setChecked(i==choice.ordinal());
+                        });
+                        weight(row,option);
+                        row.addView(iconButton("info","About "+choice.label+" research",()->{
+                            LinearLayout help=studioForm();
+                            add(help,text(choice.recommendation(),Design.SECTION,ink,true));
+                            gap(help,10);add(help,text(choice.summary,Design.BODY,ink,false));
+                            gap(help,12);add(help,text("Use fewer words for long entries or expressions. This is a guide, not a limit.",Design.LABEL,muted,false));
+                            formSheet(choice.label+" research",help,"Done",Dialog::dismiss);
+                        }));
+                        add(levels,row);
+                    }
+                    add(form,levels);gap(form,8);
                     String standard=researchStandard();
                     EditText instruction=field("Extra instructions (optional)","");
                     instruction.setSingleLine(false);
@@ -1747,8 +1774,8 @@ public class MainActivity extends Activity {
                     add(form,instruction);
                     add(form,link("Choose a focus",()->researchFocus("Research focus",n->{
                         instruction.setText(study.goal(n));
-                        if(n>=2)levels.getChildAt(ResearchLevel.DEEP.ordinal()).performClick();
-                        else if(level[0]==ResearchLevel.QUICK)levels.getChildAt(ResearchLevel.STANDARD.ordinal()).performClick();
+                        if(n>=2)((LinearLayout)levels.getChildAt(ResearchLevel.DEEP.ordinal())).getChildAt(0).performClick();
+                        else if(level[0]==ResearchLevel.QUICK)((LinearLayout)levels.getChildAt(ResearchLevel.STANDARD.ordinal())).getChildAt(0).performClick();
                     })));
                     CheckBox hints=studyCheck("Include saved translations",false);
                     divider(form);
@@ -2598,6 +2625,13 @@ public class MainActivity extends Activity {
             alreadySaved(col,result);
             if(!result.pending.isEmpty())add(col,text(result.pending.size()+" meanings still awaiting results",13,muted,false));
             gap(col,16);
+            for(ResearchFile.Proposal item:result.changes){
+                String name=item.after.optString("word"),prior=item.before.optString("word");
+                if(!name.equals(prior)||result.related.contains(item.index)){
+                    String change=!name.equals(prior)?prior+" → "+name:name+" · "+preferred(item.before)+" → "+preferred(item.after);
+                    add(col,text(change,Design.BODY,ink,true));gap(col,6);
+                }
+            }
             add(col,text("Only ready words will be saved. Review them to choose a smaller selection.",13,muted,false));
             if(!result.related.isEmpty()||!result.clarified.isEmpty())add(col,text(result.related.size()+" related entries · "+result.clarified.size()+" distinctions",13,muted,false));
             summary[0]=formSheet(result.delivery.isEmpty()?"Research received":"Research from Google Sheets",col,ready==1?"Import 1 word":"Import "+ready+" words",dialog->{
@@ -2641,8 +2675,10 @@ public class MainActivity extends Activity {
         int index;
 
         final List<ResearchBatch.Issue> issues;
+        final Set<Integer> corrections;
         ResearchReview(String snapshot,ResearchBatch.Result result){
             this.issues=result.issues;
+            corrections=result.related;
             this.changes=result.changes;
             apply=action("Apply",true,()->{
                 if(selected.isEmpty())return;
@@ -2739,7 +2775,7 @@ public class MainActivity extends Activity {
                 JSONObject entry=showProposal?change.after:change.before;
                 String word=entry.optString("word"),sound=learnerSound(entry);
                 if(sound.isEmpty())sound=entry.optString("thaiReading");
-                head.setText(change.index>=vocab.length()?word+" · New":word);reading.setText(sound.isEmpty()?"":"["+sound+"]");
+                head.setText(change.index>=vocab.length()?word+" · New "+entry.optString("entryType","entry").toLowerCase(Locale.ROOT):corrections.contains(change.index)?word+" · Correction":word);reading.setText(sound.isEmpty()?"":"["+sound+"]");
                 reading.setVisibility(sound.isEmpty()?GONE:VISIBLE);
                 List<String> meanings=ResearchFile.senses(entry);
                 String first=meanings.isEmpty()?"":meanings.get(0);
@@ -2797,7 +2833,7 @@ public class MainActivity extends Activity {
             LinearLayout nav=horizontal(),title=vertical();
             title.setGravity(Gravity.CENTER_HORIZONTAL);
             String word=entry.optString("word"),reading=learnerSound(entry);
-            if(change.index>=vocab.length())word=preview?word+" · New":"Not yet saved";
+            if(change.index>=vocab.length())word=preview?word+" · New "+entry.optString("entryType","entry").toLowerCase(Locale.ROOT):"Not yet saved";
             if(reading.isEmpty())reading=entry.optString("thaiReading");
             TextView head=text(word,Design.TITLE,ink,false);head.setGravity(Gravity.CENTER);head.setIncludeFontPadding(true);
             title.addView(head);
@@ -6951,7 +6987,7 @@ public class MainActivity extends Activity {
         add(form,summary);gap(form,16);divider(form);
         Dialog dialog=formSheet(getString(R.string.explore_books),form,"Done",Dialog::dismiss);
         int version=generation;
-        Set<String> compounds=readerCompounds();
+        Set<String> compounds=readerCompounds(entry.optString("source"),entry.optString("target"));
         Future<?> search=io.submit(()->{
             Map<Book,List<BookOccurrences>> results=new LinkedHashMap<>();
             for(Book b:library){
@@ -7182,6 +7218,20 @@ public class MainActivity extends Activity {
         });
         rememberSheet(dialog,"",task);
     }
+    private void phraseLinks(LinearLayout form,JSONObject entry){
+        String term=entry.optString("word"),root=entry.optString("phraseOf");
+        LinearLayout links=vertical();
+        for(int n=0;n<vocab.length();n++){
+            JSONObject other=vocab.optJSONObject(n);
+            if(other==null||other==entry||!study.includes(other))continue;
+            String word=other.optString("word");
+            if(!root.isEmpty()&&word.equals(root)||other.optString("phraseOf").equals(term)||
+                (ResearchPhrases.type(other.optString("entryType"))&&word.contains(term)&&!term.equals(word))){
+                groupRow(links,word,preferred(other),()->openSaved(other));
+            }
+        }
+        entrySection(form,"Related expressions",links);
+    }
     private void fullEntry(List<Integer> records){
         if(records.isEmpty())return;
         String key=identity(vocab.optJSONObject(records.get(0)));
@@ -7217,6 +7267,7 @@ public class MainActivity extends Activity {
                     gap(form,14);divider(form);
                     exploreRow(form,"library",getString(R.string.explore_books),()->inBooks(entry));
                     exploreRow(form,"files",getString(R.string.explore_links),()->connections(entry));
+                    phraseLinks(form,entry);
                 }
                 pictureSection(form,entry,meaning,dialog);entrySections(form,entry,meaning,first);first=false;
             }

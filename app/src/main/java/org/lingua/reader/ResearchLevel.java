@@ -9,6 +9,7 @@ enum ResearchLevel {
     DEEP("Deep","Adds origins, literal meanings and regional usage. Keeps existing research.","D");
 
     final String label,summary,prefix;
+    String recommendation(){return "Recommended · "+(this==QUICK?"15–20":this==STANDARD?"5–10":"2–5")+" words";}
     final int[] columns;
     ResearchLevel(String label,String summary,String prefix,int... columns){
         this.label=label;this.summary=summary;this.prefix=prefix;this.columns=columns;
@@ -31,7 +32,7 @@ enum ResearchLevel {
             +" Write definitions and explanations in "+pair.target+". Keep the JSON property names exactly as shown. The english property holds the target wording.";
     }
     String instructions(String standard,String extra){
-        return instructionsForLevel(standard.replace(ResearchJson.RULES,"").trim(),extra)+"\n"+"""
+        return instructionsForLevel(standard.replace(ResearchJson.RULES,"").trim(),extra).replace(ResearchPhrases.RULES,"")+"\n"+"""
             For Thai readings throughout, use familiar Latin letters with tone accents (mid a, low à, falling â, high á, rising ǎ). Double long vowels. Use ng, y, j, ch, aw, ae, ue and oe. For example, ยาก (yâak), ง่ายๆ (ngâai ngâai). Avoid IPA symbols, slashes and tone numbers. Check every reading against the original, including examples. Use consistent spellings for matching syllables. Never substitute an index, number or placeholder. This formatting overrides earlier transcription styles.
             Final audit overrides earlier instructions. Saved translations are unverified hypotheses. Ignore them if wrong. For a proven correction use Status Replace and give the corrected bare Meaning and complete evidence for that sense. For an erroneous or duplicate sense with no valid replacement use Status Remove, preserve the key and language fields, and explain the evidence in Definition. You have final editorial authority. Return decisions, not suggestions. Never remove solely because of uncertainty. Use Remove only for a demonstrably wrong extra sense alongside a complete surviving result for the same word. Correct a sole wrong translation with Replace. Use Ready for independently verified results. Never invent evidence.
             For EVERY example requested, check both sides. The authentic original must actually use the target word in this sense. Its natural English translation must explicitly use the exact Meaning as a whole word or phrase at the corresponding point, without the qualifier. For “of”, “our home” fails, and “office” fails. An unrelated “of” elsewhere also fails. Choose a different attested sentence if necessary. Never distort a translation or invent a quotation. Keep searching for a qualifying example. If evidence is exhausted, report the gap separately in the reply instead of fabricating evidence.

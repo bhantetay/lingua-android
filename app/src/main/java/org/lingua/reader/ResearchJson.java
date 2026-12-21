@@ -12,7 +12,7 @@ final class ResearchJson {
         {"words":[{"word":"…","from":"th","to":"en","meanings":[{"key":"…","status":"Ready","meaning":"…","partOfSpeech":"…","definition":"…","reading":"…","qualifier":"…","usage":"…","grammar":"…","examples":[{"original":"…","reading":"…","translation":"…","source":"https://…"}],"comparison":{"original":"…","english":"…","contrast":"…"},"family":[],"synonyms":[],"antonyms":[]}]}]}
         Give one precise bare English meaning without brackets. Spell out the part of speech. Keep readings consistent. Omit unsupported optional fields. Use one item per supplied key. Use Replace for corrections, Remove with evidence in definition for a proven wrong extra sense only alongside a verified survivor. For additional verified senses append complete items with status Add, repeating an existing key of that word. Arrange items in preferred order. Never invent keys. If evidence is missing return that key with status Incomplete and a reason in definition.
         Quick needs only key, status, meaning, partOfSpeech, definition, reading and optional qualifier. Standard requires usage and exactly three complete authentic examples per meaning. Deep includes examples and may also include etymology, originSource, literalMeaning, region, regionalUsage, centralThai and equivalence. Keep history and comparison distinct. For comparisons use the three named properties instead of ~. For family, synonyms and antonyms use arrays of objects with type, original, reading, english, distinction and source matching the six editorial fields in order. Use verified direct HTTPS links.
-        """.trim();
+        """.trim()+"\n"+ResearchPhrases.RULES;
     static boolean looksLike(String s){return s.contains("\"words\"")&&s.contains("{");}
 
     private static String get(JSONObject o,String k)throws IOException{
@@ -104,6 +104,9 @@ final class ResearchJson {
                 extras.add(notes);
                 try{
                     v[1]=get(w,"word");v[2]=get(w,"from");v[3]=get(w,"to");v[0]=get(m,"key");
+                    if(w.has("phraseOf")||w.has("expandBase")){
+                        notes.put("phraseOf",get(w,"phraseOf")).put("entryType",get(w,"entryType")).put("expandBase",w.optBoolean("expandBase"));
+                    }
                     if(v[0].equals("Related")){
                         v[0]=ResearchDelivery.relatedKey(entries,w,m);
                         notes.put("reciprocal",true);
