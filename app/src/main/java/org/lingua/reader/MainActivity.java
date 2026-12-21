@@ -159,6 +159,7 @@ public class MainActivity extends Activity {
         void setKind(String k){kind=k;String asset;switch(k){case "book":asset="book_open";break;case "words":asset="bookmark";break;case "back":asset="chevron_left";break;case "next":asset="chevron_right";break;case "audio":asset="volume_2";break;case "close":asset="x";break;case "more":asset="ellipsis";break;default:asset=k.replace('-','_');}vector=getDrawable(iconResource(asset)).mutate();invalidate();}
         private int iconResource(String asset){
             switch(asset){
+                case "info":return R.drawable.lucide_info;
                 case "library":return R.drawable.lucide_library;
                 case "book_open":return R.drawable.lucide_book_open;
                 case "bookmark":return R.drawable.lucide_bookmark;
@@ -1231,17 +1232,114 @@ public class MainActivity extends Activity {
     private JSONArray batchHistory(){
         try{return new JSONArray(prefs.getString("batchHistory","[]"));}catch(JSONException e){return new JSONArray();}
     }
-    private void recordBatch(String table,String action,int count){
+    private void promptOption(LinearLayout form,CheckBox box,String description){
+        LinearLayout row=horizontal();
+        weight(row,box);
+        row.addView(iconButton("info","About "+box.getText(),()->{
+            LinearLayout help=studioForm();
+            add(help,text(description,Design.BODY,ink,false));
+            formSheet(box.getText().toString(),help,"Done",Dialog::dismiss);
+        }));
+        add(form,row);
+    }
+    private void sentPrompt(String table,String action,boolean direct,String delivery,String id,String level,boolean compare){
+        if(!direct){recordBatch(table,action,0);return;}
+        try{
+            JSONObject event=new JSONObject().put("delivery",delivery).put("workbook",id)
+                .put("level",level).put("compare",compare);
+            recordBatch(table,"Waiting for Google Sheets",0,event);
+        }catch(JSONException e){toast("Could not record the batch");}
+    }
+    private void receiveDelivery(String token,String id,SharedPreferences state){
+        if(!state.getBoolean("notes",false)||!prefs.getBoolean("fullSync",false))return;
+        try{
+            JSONArray requests=new JSONArray(prefs.getString("batchHistory","[]"));
+            JSONArray inbox=null;
+            for(int i=requests.length()-1;i>=0;i--){
+                JSONObject event=requests.getJSONObject(i);
+                if(event.optBoolean("closed")||!id.equals(event.optString("workbook"))||event.optBoolean("received"))continue;
+                String batch=event.getString("delivery");
+                if(!batch.matches("[a-f0-9]{16}"))continue;
+                if(inbox==null)inbox=ResearchSheets.delivery(token,id);
+                String raw;
+                try{raw=ResearchDelivery.collect(inbox,event);}
+                catch(Exception bad){
+                    if(!state.getBoolean("warned."+batch,false)){
+                        state.edit().putBoolean("warned."+batch,true).apply();
+                        runOnUiThread(()->{if(foreground&&!isDestroyed())toast("Check the batch in Research results or paste the JSON reply");});
+                    }
+                    continue;
+                }
+                if(raw.isEmpty())continue;
+                String snapshot=prefs.getString("vocab","[]");
+                ResearchBatch.Result result=ResearchBatch.review(raw,new JSONArray(snapshot));
+                result.delivery=batch;
+                runOnUiThread(()->{
+                    if(!foreground||isDestroyed()||isFinishing()||!state.getBoolean("notes",false)
+                            ||!id.equals(pilotPrefs().getString("id",""))||!snapshot.equals(prefs.getString("vocab","[]")))return;
+                    JSONArray history=batchHistory();
+                    for(int j=0;j<history.length();j++){
+                        JSONObject current=history.optJSONObject(j);
+                        if(current==null||!batch.equals(current.optString("delivery"))||current.optBoolean("closed")||current.optBoolean("received"))continue;
+                        try{
+                            current.put("received",true).put("action","Research received from Google Sheets")
+                                .put("when",System.currentTimeMillis()).put("count",result.changes.size());
+                            state.edit().putString("reply."+batch,raw).apply();
+                            prefs.edit().putString("batchHistory",history.toString()).apply();
+                            toast("Research received from Google Sheets · Open Research");
+                            if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)showWords();
+                        }catch(JSONException ignored){toast("Check research history");}
+                        return;
+                    }
+                });
+            }
+        }catch(Exception e){
+            runOnUiThread(()->{if(foreground&&!isDestroyed())toast("Check Research results in Sheets or paste the JSON reply");});
+        }
+    }
+    private void deliveryRows(LinearLayout col){
+        JSONArray history=batchHistory();
+        for(int i=history.length()-1;i>=0;i--){
+            JSONObject event=history.optJSONObject(i);
+            if(event==null||!event.optBoolean("received")||event.optBoolean("closed")
+                    ||!event.optString("workbook").equals(pilotPrefs().getString("id","")))continue;
+            String batch=event.optString("delivery");
+            if(!pilotPrefs().contains("reply."+batch))continue;
+            gap(col,8);
+            add(col,text("Research received from Google Sheets",Design.SECTION,ink,true));
+            toolRow(col,"circle-check","View results · "+java.text.DateFormat.getDateTimeInstance(3,3).format(new Date(event.optLong("when"))),true,
+                ()->reviewBatch(pilotPrefs().getString("reply."+batch,""),false,batch));
+            divider(col);
+        }
+    }
+    private void finishDelivery(String batch){
+        if(batch.isEmpty())return;
+        JSONArray history=batchHistory();
+        try{
+            for(int i=0;i<history.length();i++){
+                JSONObject e=history.getJSONObject(i);
+                if(batch.equals(e.optString("delivery")))e.put("closed",true);
+            }
+            prefs.edit().putString("batchHistory",history.toString()).apply();
+            pilotPrefs().edit().remove("reply."+batch).apply();
+        }catch(JSONException ignored){toast("Check research history");}
+    }
+    private void recordBatch(String table,String action,int count){recordBatch(table,action,count,new JSONObject());}
+    private void recordBatch(String table,String action,int count,JSONObject event){
         try{
             JSONArray history=batchHistory();
-            JSONObject event=new JSONObject().put("when",System.currentTimeMillis()).put("action",action);
+            event.put("when",System.currentTimeMillis()).put("action",action);
             if(table!=null){
                 List<String> keys=ResearchProgress.keys(table);
                 if(keys.isEmpty())return;
                 event.put("keys",new JSONArray(keys));count=keys.size();
             }
             history.put(event.put("count",count));
-            while(history.length()>100)history.remove(0);
+            while(history.length()>100){
+                JSONObject expired=history.optJSONObject(0);
+                if(expired!=null&&expired.has("delivery"))pilotPrefs().edit().remove("reply."+expired.optString("delivery")).apply();
+                history.remove(0);
+            }
             prefs.edit().putString("batchHistory",history.toString()).apply();
             if(table!=null&&screen==2&&dictionaryTab==3){batchScope=-1;showWords();}
         }catch(JSONException e){toast("Could not record batch");}
@@ -1256,6 +1354,12 @@ public class MainActivity extends Activity {
             JSONArray keys=event.optJSONArray("keys");
             int open=0;
             if(keys!=null&&!event.optBoolean("closed"))for(int n=0;n<keys.length();n++)if(pending.contains(keys.optString(n)))open++;
+            if(event.optBoolean("received")&&!event.optBoolean("closed")&&event.optString("workbook").equals(pilotPrefs().getString("id",""))){
+                String batch=event.optString("delivery");
+                if(pilotPrefs().contains("reply."+batch))add(form,link("View results",()->{
+                    dialog[0].dismiss();reviewBatch(pilotPrefs().getString("reply."+batch,""),false,batch);
+                }));
+            }
             if(open>0)add(form,link("Stop waiting for results ("+open+")",()->{
                 try{event.put("closed",true);}catch(JSONException e){return;}
                 prefs.edit().putString("batchHistory",history.toString()).apply();
@@ -1346,6 +1450,7 @@ public class MainActivity extends Activity {
     }
     private void researchOverview(Map<Integer,List<ResearchProgress.Word>> groups,int total,String events){
         LinearLayout col=scroll();gap(col,10);
+        deliveryRows(col);
         int complete=groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
         LinearLayout progress=horizontal();
         weight(progress,text(complete+" of "+total,Design.TITLE,ink,false));
@@ -1555,18 +1660,25 @@ public class MainActivity extends Activity {
                         else if(level[0]==ResearchLevel.QUICK)levels.getChildAt(ResearchLevel.STANDARD.ordinal()).performClick();
                     })));
                     CheckBox hints=studyCheck("Include saved translations",false);
-                    add(form,hints);
-                    add(form,text("Include the current meanings in the starting list.",Design.LABEL,muted,false));
+                    divider(form);
+                    promptOption(form,hints,"Include saved meanings and qualifiers in the starting list. Leave this off for an independent first translation.");
                     String dictionaryId=prefs.getBoolean("fullSync",false)?pilotPrefs().getString("id",""):"";
                     boolean linked=!dictionaryId.isEmpty();
                     CheckBox compare=studyCheck("Check against my dictionary",linked&&prefs.getBoolean("compareDictionary",true));
                     compare.setEnabled(linked);
                     compare.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("compareDictionary",on).apply());
-                    gap(form,8);add(form,compare);
-                    add(form,text(linked?"Shares your private sheet link for a final comparison. ChatGPT may see saved meanings then, even if excluded above.":"Link your dictionary in Dictionary sync first.",Design.LABEL,muted,false));
+                    promptOption(form,compare,"After drafting, ChatGPT searches your linked sheet for matching words and translations. It may then see saved meanings. This shares a private link without changing permissions.");
+                    CheckBox direct=studyCheck("Save results directly to Google Sheets",false);
+                    direct.setEnabled(linked);
+                    String batch=UUID.randomUUID().toString().replace("-","").substring(0,16);
+                    promptOption(form,direct,"Allow ChatGPT to write this batch to Research results using your Google Drive access. Lingua brings it into Research on the next sync. Review and import to update your dictionary. If writing fails, paste the JSON reply instead.");
+                    if(!linked)add(form,text("Link your dictionary in Dictionary sync first.",Design.LABEL,muted,false));
+                    else if(!pilotPrefs().getBoolean("auto",false)||!pilotPrefs().getBoolean("notes",false))
+                        add(form,text("Turn on automatic sync and Receive edits from Sheets to receive results automatically.",Design.LABEL,muted,false));
+                    divider(form);
                     java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim())
                         +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. Use distinct attested senses, matching grammar and context. Never infer a duplicate from hidden translations.")
-                        +ResearchStandard.comparison(compare.isChecked(),dictionaryId);
+                        +ResearchDelivery.options(compare.isChecked(),direct.isChecked(),dictionaryId,batch);
 
                     LinearLayout inspect=horizontal();
                     weight(inspect,link("Full instructions",()->previewStandard(rules.get(),false)));
@@ -1598,17 +1710,21 @@ public class MainActivity extends Activity {
                     add(form,preview);divider(form);gap(form,14);
                     java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),hints.isChecked()?table:independent);
 
-                    add(form,text("Copy the prompt into ChatGPT, then paste the whole reply back into Lingua.",Design.BODY,muted,false));
+                    TextView nextStep=text("Copy the prompt into ChatGPT, then paste the whole reply back into Lingua.",Design.BODY,muted,false);
+                    String pasteStep=nextStep.getText().toString();
+                    direct.setOnCheckedChangeListener((button,on)->nextStep.setText(on?
+                        "Send the prompt to ChatGPT. Open Research after sync to review the results.":pasteStep));
+                    add(form,nextStep);
                     add(form,link("Share prompt",()->{
                         Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,prompt.get());
-                        startActivity(Intent.createChooser(share,"Share research prompt"));recordBatch(table,"Share opened",0);
+                        startActivity(Intent.createChooser(share,"Share research prompt"));sentPrompt(table,"Share opened",direct.isChecked(),batch,dictionaryId,level[0].prefix,compare.isChecked());
                     }));
                     divider(form);gap(form,14);add(form,text("Google Sheets",Design.SECTION,ink,true));
                     add(form,text("Sheets always uses the full table.",Design.LABEL,muted,false));
                     LinearLayout sheets=horizontal();
                     weight(sheets,link("Send to Sheets",()->sheetConnection(table)));
                     weight(sheets,link("Copy rows",()->{copyBatch(table);recordBatch(table,"Rows copied",0);}));add(form,sheets);
-                    formSheet("Ready to research",form,"Copy prompt",d->{copyBatch(prompt.get(), "Research prompt copied");d.dismiss();recordBatch(table,"Prompt copied",0);});
+                    formSheet("Ready to research",form,"Copy prompt",d->{copyBatch(prompt.get(), "Research prompt copied");d.dismiss();sentPrompt(table,"Prompt copied",direct.isChecked(),batch,dictionaryId,level[0].prefix,compare.isChecked());});
                 });
             }catch(Exception ex){runOnUiThread(()->toast("Could not prepare this batch. Try fewer words."));}
         });
@@ -1668,7 +1784,8 @@ public class MainActivity extends Activity {
         else confirmSheet("Replace this reply?","This will replace the text in the box. Your dictionary stays unchanged.","Replace",insert);
     }
     private void reviewBatch(String raw){reviewBatch(raw,false);}
-    private void reviewBatch(String raw,boolean pasted){
+    private void reviewBatch(String raw,boolean pasted){reviewBatch(raw,pasted,"");}
+    private void reviewBatch(String raw,boolean pasted,String delivery){
         LinearLayout origin=body;
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
@@ -1678,6 +1795,7 @@ public class MainActivity extends Activity {
                     previous!=null&&researchHash(snapshot).equals(prefs.getString("researchAfter",""))?new JSONArray(previous):null);
                 runOnUiThread(()->{
                     if(body!=origin||!researchCurrent(snapshot))return;
+                    result.delivery=delivery;
                     reviewResearch(snapshot,result);
                 });
             }catch(Exception e){
@@ -1726,6 +1844,15 @@ public class MainActivity extends Activity {
             TextView label=text(labels[n],13,muted,false);label.setGravity(Gravity.CENTER);cell.addView(label);weight(counts,cell);
         }
         add(col,counts);gap(col,22);divider(col);
+        if(saved){
+            int links=0,contrasts=0,corrections=0;
+            for(ResearchFile.Proposal item:result.changes)if(revised.contains(item.index)){
+                if(result.related.contains(item.index))links++;
+                if(result.clarified.contains(item.index))contrasts++;
+                if(!item.before.optString("meaning").equals(item.after.optString("meaning")))corrections++;
+            }
+            if(links+contrasts+corrections>0)add(col,text(links+" related entries · "+contrasts+" distinctions · "+corrections+" changed translations",13,muted,false));
+        }
         reportSection(col,"New entries",created.size(),true,i->reportRow(created.get(i)));
         reportSection(col,"Updated entries",revised.size(),created.isEmpty(),i->reportRow(revised.get(i)));
         if(!result.issues.isEmpty())fixResearch(col,result);
@@ -1924,7 +2051,7 @@ public class MainActivity extends Activity {
             if(pilotBusy){toast("Wait for sync to finish");return;}
             try{
                 JSONArray ids=new JSONArray(state.getString("ids","[]"));
-                if(!DictionarySync.aligned(new JSONArray(state.getString("base","[]")),DictionarySync.rows(vocab,ids),ids.length()).toString().equals(state.getString("undoBase","")))throw new Exception();
+                if(!DictionarySync.aligned(DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),DictionarySync.rows(vocab,ids),ids.length()).toString().equals(state.getString("undoBase","")))throw new Exception();
                 JSONArray copy=new JSONArray(vocab.toString());
                 DictionarySync.applyNotes(copy,ids,new JSONArray(state.getString("undoNotes","[]")),true);
                 DictionarySync.rows(copy,ids);
@@ -1973,7 +2100,7 @@ public class MainActivity extends Activity {
                 JSONArray ids=(expand||(create&&prefs.getBoolean("fullSync",false)))?DictionarySync.all(entries):create?(prior.isEmpty()?DictionarySync.choose(entries):new JSONArray(prior)):new JSONArray(state.getString("ids","[]"));
                 if(create&&!expand&&!prefs.getBoolean("fullSync",false)&&ids.length()!=5)throw new Exception();
                 JSONArray selection=growing?DictionarySync.extend(ids,entries):ids;
-                JSONArray rows=DictionarySync.aligned(create?new JSONArray():new JSONArray(state.getString("base","[]")),
+                JSONArray rows=DictionarySync.aligned(create?new JSONArray():DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),
                     DictionarySync.rows(entries,selection),ids.length());
                 boolean unchanged=rows.toString().equals(state.getString("base",""));
                 runOnUiThread(()->{
@@ -2064,7 +2191,11 @@ public class MainActivity extends Activity {
                 JSONArray previous,read;
                 // A configuration change may leave the previous activity verifying an append.
                 synchronized(DictionarySync.class){
-                    previous=new JSONArray(state.getString("base","[]"));
+                    previous=DictionarySync.upgrade(new JSONArray(state.getString("base","[]")));
+                    if(!id.equals(state.getString("deliveryWorkbook",""))){
+                        ResearchSheets.prepareWorkbook(token,id);
+                        state.edit().putString("deliveryWorkbook",id).putString("base",previous.toString()).apply();
+                    }
                     read=ResearchSheets.pilot(token,id,null).optJSONArray("values");
                     if(rows.length()>previous.length()){
                         JSONArray extended=DictionarySync.expandedBase(previous,rows,read);
@@ -2140,6 +2271,7 @@ public class MainActivity extends Activity {
                     DictionarySync.changes(rows,rows,check);
                 }
                 state.edit().putString("ids",ids.toString()).putString("base",rows.toString()).putLong("verified",System.currentTimeMillis()).apply();
+                receiveDelivery(token,id,state);
                 int meanings=DictionarySync.meaningCount(rows),words=DictionarySync.wordCount(ids);
                 runOnUiThread(()->pilotEnd("Verified "+words+" words · "+meanings+" meanings",true));
             }catch(DictionarySync.Conflict ex){
@@ -2330,7 +2462,10 @@ public class MainActivity extends Activity {
         });
     }
     private void reviewResearch(String snapshot,ResearchBatch.Result result){
-        if(result.changes.isEmpty())researchReport(result,Collections.emptyList(),Collections.emptyList(),0);
+        if(result.changes.isEmpty()){
+            if(result.issues.isEmpty()&&result.pending.isEmpty())finishDelivery(result.delivery);
+            researchReport(result,Collections.emptyList(),Collections.emptyList(),0);
+        }
         else{
             LinearLayout col=studioForm();
             int ready=result.changes.size();
@@ -2357,7 +2492,8 @@ public class MainActivity extends Activity {
             if(!result.pending.isEmpty())add(col,text(result.pending.size()+" meanings still awaiting results",13,muted,false));
             gap(col,16);
             add(col,text("Only ready words will be saved. Review them to choose a smaller selection.",13,muted,false));
-            summary[0]=formSheet("Research received",col,ready==1?"Import 1 word":"Import "+ready+" words",dialog->{
+            if(!result.related.isEmpty()||!result.clarified.isEmpty())add(col,text(result.related.size()+" related entries · "+result.clarified.size()+" distinctions",13,muted,false));
+            summary[0]=formSheet(result.delivery.isEmpty()?"Research received":"Research from Google Sheets",col,ready==1?"Import 1 word":"Import "+ready+" words",dialog->{
                 if(!researchCurrent(snapshot))return;
                 Set<Integer> all=new HashSet<>();
                 for(ResearchFile.Proposal item:result.changes)all.add(item.index);
@@ -2670,7 +2806,9 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(body!=origin||!researchCurrent(snapshot)){toast("Dictionary changed. Review again.");return;}
                     prefs.edit().putString("vocab",encoded).putString("researchUndo",snapshot).putString("researchAfter",hash).apply();
-                    vocab=updated;recordBatch(null,"Entries imported",selected.size());
+                    vocab=updated;
+                    if(selected.size()==result.changes.size()&&result.issues.isEmpty())finishDelivery(result.delivery);
+                    recordBatch(null,result.delivery.isEmpty()?"Entries imported":"Imported from Google Sheets",selected.size());
                     researchReport(result,created,revised,result.changes.size()-selected.size());
                 });
             }catch(Exception ex){runOnUiThread(()->toast("Nothing imported"));}
@@ -6247,6 +6385,16 @@ public class MainActivity extends Activity {
     private void entrySections(LinearLayout parent,JSONObject entry,String meaning,boolean shared){
         JSONObject detail=ResearchFile.detail(entry,meaning);
         LinearLayout usage=vertical(),research=vertical(),family=vertical();
+        entryNote(usage,"Distinction",detail.optString("usageDistinction"),entry,meaning);
+        entryNote(research,"Research notes",detail.optString("researchNotes"),entry,meaning);
+        boolean firstLink=true;
+        for(String related:detail.optString("relatedEntries").split("[|]",25)){
+            if(related.trim().isEmpty())continue;
+            JSONObject other=findPersonal(entry.optString("source"),entry.optString("target"),related.trim());
+            if(other==null||other==entry)continue;
+            if(firstLink){noteHeading(usage,"Compare with");firstLink=false;}
+            groupRow(usage,related.trim()+" · "+learnerSound(other),preferred(other),()->openSaved(other));
+        }
         for(String key:new String[]{"usage","grammar","equivalence"}){
             String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf(key)];
             entryNote(key.equals("equivalence")||key.equals("distinction")?research:usage,label,detail.optString(key),entry,meaning);

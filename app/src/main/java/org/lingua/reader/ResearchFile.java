@@ -9,14 +9,14 @@ import java.security.MessageDigest;
 /** Only the fields below can cross the research boundary. One row per distinct sense. */
 final class ResearchFile {
     static final String[] SENSE={"definition","distinction","usage","example","exampleTranslation","exampleReading","family",
-        "literalMeaning","antonyms","example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown","grammar","exampleSource"};
+        "literalMeaning","antonyms","example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown","grammar","exampleSource","relatedEntries","usageDistinction","researchNotes"};
     static final String[] LABELS={"Definition","How it differs from similar words","Usage","Example in the original language","Example translation","Example pronunciation","Word family",
-        "Literal meaning","Antonyms","Example 2","Example 2 reading","Example 2 translation","Example 2 source","Example 3","Example 3 reading","Example 3 translation","Example 3 source","Translation equivalence","How the words fit","Source grammar","Primary example source"};
+        "Literal meaning","Antonyms","Example 2","Example 2 reading","Example 2 translation","Example 2 source","Example 3","Example 3 reading","Example 3 translation","Example 3 source","Translation equivalence","How the words fit","Source grammar","Primary example source","Compare with","Distinction","Research notes"};
     static final String[] WORD={"pronunciation","classification","etymology","region","regionalUsage","centralThai","references","originSource"};
     static final String[] NAMES={"Pronunciation","Part of speech","Etymology","Region or dialect","Regional meaning or usage","Central Thai equivalent","References","Etymology source"};
     static final String[] COLUMNS={"entry","revision","word","source","target","context","sense","translation",
         "definition","distinction","usage","example","exampleTranslation","exampleReading","family","pronunciation","classification","etymology","region","regionalUsage","centralThai","references","originSource",
-        "literalMeaning","antonyms","example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown","grammar","exampleSource","qualifier"};
+        "literalMeaning","antonyms","example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown","grammar","exampleSource","qualifier","relatedEntries","usageDistinction","researchNotes"};
     static final String[] TITLES={"Precise translation","Compare similar words","Thai regional usage","Etymology","Dictionary audit","Comprehensive research"};
     static final String[] GOALS={
         "Find the most precise translation for each sense in context. Explain why the nearest usual alternatives are less exact.",
@@ -283,7 +283,7 @@ final class ResearchFile {
             String part=row.getString("classification").trim();
             if(add)roles.add(part);else if(!part.isEmpty())roles.set(slot,part);
             JSONObject sense=new JSONObject(detail(old,prior).toString());
-            for(String k:SENSE)if(!row.getString(k).trim().isEmpty())sense.put(k,row.getString(k).trim());
+            for(String k:SENSE)if(!row.optString(k).trim().isEmpty())sense.put(k,row.optString(k).trim());
             String scope=row.optString("qualifier").trim();
             if(scope.equals("REMOVE"))sense.remove("qualifier");
             else if(!scope.isEmpty()&&!scope.equals("-")&&!scope.equals(sense.optString("qualifier"))){

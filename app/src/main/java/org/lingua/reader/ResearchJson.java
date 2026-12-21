@@ -62,7 +62,8 @@ final class ResearchJson {
             for(String field:new String[]{"original","reading","translation","source"})v[pos++]=get(examples.getJSONObject(i),field);
         }
     }
-    static List<String> lines(String input)throws Exception{
+    static List<String> lines(String input)throws Exception{return lines(input,new JSONArray(),new ArrayList<>());}
+    static List<String> lines(String input,JSONArray entries,List<JSONObject> extras)throws Exception{
         if(input.length()>ResearchFile.LIMIT)throw new IOException("Choose a smaller batch.");
         int start=input.lastIndexOf('{',input.indexOf("\"words\"")),end=input.lastIndexOf('}');
         if(start<0||end<=start)throw new IOException("Copy the complete reply, including its closing braces.");
@@ -98,8 +99,18 @@ final class ResearchJson {
                 if(out.size()>=5000)throw new IOException("Choose fewer words.");
                 String[] v=new String[ResearchBatch.WIDTH];Arrays.fill(v,"-");
                 JSONObject m=count==0?null:senses.optJSONObject(j);
+                JSONObject notes=new JSONObject();
+                extras.add(notes);
                 try{
                     v[1]=get(w,"word");v[2]=get(w,"from");v[3]=get(w,"to");v[0]=get(m,"key");
+                    if(v[0].equals("Related")){
+                        v[0]=ResearchDelivery.relatedKey(entries,w,m);
+                        notes.put("reciprocal",true);
+                    }
+                    for(String field:ResearchDelivery.NOTES){
+                        String note=get(m,field);
+                        if(!note.equals("-"))notes.put(field,note);
+                    }
                     if(!v[0].matches("[QTD][a-f0-9]{20}"))throw new IOException("Use the original word key.");
                     fields(m,v);
                 }catch(Exception e){

@@ -101,6 +101,9 @@ final class ResearchBatch {
         Pending(int index,String meaning){this.index=index;this.meaning=meaning;}
     }
     static final class Result {
+        String delivery="";
+        final Set<Integer> related=new HashSet<>();
+        final Set<Integer> clarified=new HashSet<>();
         final Set<Integer> imported=new LinkedHashSet<>();
         final Map<Integer,List<String>> receipts=new HashMap<>();
         final Map<Integer,List<String>> retryKeys=new LinkedHashMap<>();
@@ -175,7 +178,8 @@ final class ResearchBatch {
     }
     static Result review(String input,JSONArray entries,JSONArray previous)throws Exception{
         boolean json=ResearchJson.looksLike(input);
-        List<String> lines=json?ResearchJson.lines(input):resultLines(input);
+        List<JSONObject> extras=new ArrayList<>();
+        List<String> lines=json?ResearchJson.lines(input,entries,extras):resultLines(input);
         Map<String,Integer> imported=new HashMap<>();
         Map<String,Match> matching=new HashMap<>();
         // Releases before receipts: replay against the last undo snapshot in memory.
@@ -204,9 +208,11 @@ final class ResearchBatch {
         }
         Result result=new Result();
         Map<Integer,Group> groups=new LinkedHashMap<>();
+        int position=0;
         for(String line:lines){
+            JSONObject notes=json?extras.get(position++):new JSONObject();
             String[] raw=line.split("\t",WIDTH+1);
-            String hash=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(line.getBytes(StandardCharsets.UTF_8)));
+            String hash=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest((line+(notes.length()==0?"":notes.toString())).getBytes(StandardCharsets.UTF_8)));
             if(imported.containsKey(hash)){result.imported.add(imported.get(hash));continue;}
             String[] v=json?raw:ResearchLevel.expand(raw);
             if(v[0].length()!=21||json&&!v[0].matches("[QTD][a-f0-9]{20}")){
@@ -261,6 +267,9 @@ final class ResearchBatch {
                     }
                 }
                 JSONObject decoded=decode(v,entries.getJSONObject(match.index),match);
+                if(notes.optBoolean("reciprocal"))result.related.add(match.index);
+                if(notes.has("usageDistinction"))result.clarified.add(match.index);
+                for(String name:ResearchDelivery.NOTES)if(notes.has(name))decoded.put(name,notes.getString(name));
                 if(json)decoded.put("replyOrder",group.rows.size());
                 group.rows.put(match.slot,decoded);
             }catch(IOException problem){group.problem=(v.length>4&&!v[4].equals("-")?"“"+v[4]+"” · ":"")+problem.getMessage();}

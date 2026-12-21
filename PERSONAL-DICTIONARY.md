@@ -221,3 +221,11 @@ Open a saved dictionary entry and choose **In your books**. Lingua checks local 
 Device checks include a repeated word, long and short paragraphs, a missing match, passage speech, back navigation, opening an exact occurrence in the reader, an unsaved related form and a saved reverse link.
 
 JSON imports accept an English language name and its corresponding bare code interchangeably. Regional tags must still match exactly. Up to two independently sourced, distinct opposites can share a type when a negated form is unavailable.
+
+## Direct research delivery
+
+Ready to research has three independent controls. The starting translations and direct delivery are off for each new batch. Dictionary comparison starts on with a linked full sheet and remembers the choice. The information buttons describe the private link and the scope of the request. Direct delivery authorizes only the current batch in Research results, even if comparison is off. ChatGPT needs existing Drive editing access. The fallback is a JSON reply.
+
+Lingua checks the batch identifier, submitted sense keys and level before showing a complete return in Research and history. It checks after edits, on reopening and every minute in the foreground with automatic sync and receiving enabled. A manual sync also receives results. Each row in Research results contains the batch, original headword and one JSON document with that word. Use one row per word and stay within the first 5,000 result rows and the existing bounded Sheets download. The last 100 history events are retained. Keep a copy of research if clearing the waiting list. The sheet retains delivered batches.
+
+Review and import to commit changes, including changes to existing translations. A reciprocal correction requires an exact saved Thai headword and English meaning with supporting evidence. No related headword is created automatically. Dictionary and Lingua archive have three extra columns AH–AJ for related entries, usage distinctions and research notes. The hidden family and sense keys now occupy AK–AL. Sort complete rows only.

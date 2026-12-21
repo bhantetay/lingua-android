@@ -6,6 +6,7 @@ import java.net.URI;
 final class ReviewFields {
     private ReviewFields() {}
     static final String[][] SENSE_GROUPS={
+        {"Dictionary comparison","usageDistinction","relatedEntries","researchNotes"},
         {"Usage & grammar","usage","grammar","equivalence","literalMeaning"},
         {IdeaComparison.TITLE,"breakdown"},
         {"Word forms and family","family"},

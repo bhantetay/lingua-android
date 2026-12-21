@@ -28,7 +28,7 @@ final class ResearchSheets {
     static JSONObject pilot(String token,String id,JSONObject payload)throws Exception{
         if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}|"))throw new IOException();
         String path=id.isEmpty()?"?fields=spreadsheetId":"/"+id+(payload==null?
-            "/values/Dictionary%21A1%3AAI1501?valueRenderOption=FORMULA":"/values:batchUpdate");
+            "/values/Dictionary%21A1%3AAL1501?valueRenderOption=FORMULA":"/values:batchUpdate");
         return send("https://sheets.googleapis.com/v4/spreadsheets"+path,token,payload);
     }
     // Preserve the verified cells before clearing a retired slot. A retry after
@@ -70,9 +70,48 @@ final class ResearchSheets {
         for(int i=1;i<retired.length();i++)if(!verified.contains(retired.getJSONArray(i).toString()))throw new IOException();
     }
     private static JSONArray archiveRows(String root,String token,JSONArray retired)throws Exception{
-        JSONArray rows=send(root+"/values/%27Lingua%20archive%27%21A1%3AAI?valueRenderOption=FORMULA",token,null).getJSONArray("values");
+        JSONArray rows=send(root+"/values/%27Lingua%20archive%27%21A1%3AAL?valueRenderOption=FORMULA",token,null).getJSONArray("values");
         if(!rows.getJSONArray(0).toString().equals(retired.getJSONArray(0).toString()))throw new DictionarySync.Conflict();
         return rows;
+    }
+    static void prepareWorkbook(String token,String id)throws Exception{
+        if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
+        String root="https://sheets.googleapis.com/v4/spreadsheets/"+id;
+        JSONArray tabs=send(root+"?fields=sheets(properties(sheetId,title,gridProperties(columnCount)))",token,null).getJSONArray("sheets");
+        boolean results=false;
+        JSONArray requests=new JSONArray();
+        for(int i=0;i<tabs.length();i++){
+            JSONObject tab=tabs.getJSONObject(i).getJSONObject("properties");
+            String title=tab.getString("title");
+            if(title.equals(ResearchDelivery.TAB))results=true;
+            if(!title.equals("Dictionary")&&!title.equals("Lingua archive"))continue;
+            if(tab.getJSONObject("gridProperties").getInt("columnCount")!=35)continue;
+            String path=title.equals("Dictionary")?"Dictionary":"%27Lingua%20archive%27";
+            JSONArray header=send(root+"/values/"+path+"%21A1%3AAI1?valueRenderOption=FORMULA",token,null).getJSONArray("values");
+            DictionarySync.upgrade(header);
+            int sheet=tab.getInt("sheetId");
+            JSONObject range=new JSONObject().put("sheetId",sheet).put("dimension","COLUMNS").put("startIndex",33).put("endIndex",36);
+            requests.put(new JSONObject().put("insertDimension",new JSONObject().put("range",range).put("inheritFromBefore",true)));
+            requests.put(headings(sheet,33,Arrays.copyOfRange(DictionarySync.HEADER,33,36)));
+        }
+        if(!results){
+            int sheet=new Random().nextInt(Integer.MAX_VALUE);
+            JSONObject grid=new JSONObject().put("columnCount",3).put("rowCount",5001).put("frozenRowCount",1);
+            JSONObject props=new JSONObject().put("sheetId",sheet).put("title",ResearchDelivery.TAB).put("gridProperties",grid);
+            requests.put(new JSONObject().put("addSheet",new JSONObject().put("properties",props)));
+            requests.put(headings(sheet,0,ResearchDelivery.HEADER));
+        }
+        if(requests.length()>0)send(root+":batchUpdate",token,new JSONObject().put("requests",requests));
+    }
+    private static JSONObject headings(int sheet,int col,String[] names)throws Exception{
+        JSONArray cells=new JSONArray();
+        for(String name:names)cells.put(new JSONObject().put("userEnteredValue",new JSONObject().put("stringValue",name)));
+        return new JSONObject().put("updateCells",new JSONObject().put("start",new JSONObject().put("sheetId",sheet)
+            .put("rowIndex",0).put("columnIndex",col)).put("rows",new JSONArray().put(new JSONObject().put("values",cells))).put("fields","userEnteredValue"));
+    }
+    static JSONArray delivery(String token,String id)throws Exception{
+        ResearchSheets sheet=new ResearchSheets("https://docs.google.com/spreadsheets/d/"+id+"/edit",token);
+        return sheet.request("/values/%27Research%20results%27%21A1%3AC5001?valueRenderOption=FORMULA",null).getJSONArray("values");
     }
     static void appendDictionary(String token,String id,JSONArray rows,int start)throws Exception{
         if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();

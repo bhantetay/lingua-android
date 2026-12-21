@@ -11,11 +11,26 @@ final class DictionarySync {
         "Distinctions","Antonyms","Etymology","Region","Research",
         "Part of speech","Qualifier","Regional usage","Central Thai","References","Origin source",
         "Example 2","Reading 2","Translation 2","Source 2","Example 3","Reading 3","Translation 3","Source 3",
-        "Equivalence","Breakdown","Family ID","Sense ID"};
+        "Equivalence","Breakdown","Related entries","Usage distinctions","Research notes","Family ID","Sense ID"};
     static final String[] FIELDS={"word","pronunciation","meaning","usage","definition","grammar","example",
         "exampleReading","exampleTranslation","exampleSource","family","literalMeaning","distinction","antonyms",
         "etymology","region","research","role","qualifier","regionalUsage","centralThai","references","originSource",
-        "example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown"};
+        "example2","reading2","translation2","source2","example3","reading3","translation3","source3","equivalence","breakdown","relatedEntries","usageDistinction","researchNotes"};
+    static JSONArray upgrade(JSONArray rows)throws Exception{
+        if(rows.length()==0||rows.getJSONArray(0).length()!=35)return rows;
+        JSONArray upgraded=new JSONArray().put(new JSONArray(Arrays.asList(HEADER)));
+        for(int i=0;i<rows.length();i++){
+            JSONArray old=rows.getJSONArray(i),row=new JSONArray();
+            if(old.length()!=35)throw new Conflict();
+            for(int c=0;c<35;c++){
+                if(i==0&&!old.getString(c).equals(HEADER[c<33?c:c+3]))throw new Conflict();
+                if(c==33)row.put("").put("").put("");
+                row.put(old.getString(c));
+            }
+            if(i>0)upgraded.put(row);
+        }
+        return upgraded;
+    }
     static boolean shared(int c){return c<2||c==14||c==15||(c>=19&&c<=22);}
     static JSONArray all(JSONArray entries)throws Exception{
         JSONArray ids=new JSONArray();
@@ -51,7 +66,7 @@ final class DictionarySync {
         }
         return ids;
     }
-    private static boolean thaiEnglish(JSONObject e){
+    static boolean thaiEnglish(JSONObject e){
         return e.optString("source").matches("(?i)thai|th(-TH)?")&&e.optString("target").matches("(?i)english|en(-[A-Z]{2})?");
     }
     // Only join explicit Thai relatives, never similar English glosses or substrings.
