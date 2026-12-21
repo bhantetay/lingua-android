@@ -298,7 +298,12 @@ final class ResearchFile {
         Set<Integer> completed=new HashSet<>();
         if(!removed.isEmpty()&&removed.size()==group.size())throw new IOException("Removal needs a verified remaining meaning.");
         List<String> remaining=new ArrayList<>();
-        for(int i=0;i<meanings.size();i++)if(!removed.contains(i)){
+        List<Integer> order=new ArrayList<>();
+        for(int i=0;i<meanings.size();i++)if(!removed.contains(i))order.add(i);
+        // Only reorder a complete word. Unsubmitted senses keep their positions.
+        if(group.size()==meanings.size()&&group.get(1).has("replyOrder"))
+            order.sort(Comparator.comparingInt(i->group.get(i+1).optInt("replyOrder")));
+        for(int i:order){
             String meaning=meanings.get(i);
             if(details.has(meaning))throw new IOException("Check duplicate meanings.");
             remaining.add(meaning);

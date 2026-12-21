@@ -23,22 +23,22 @@ enum ResearchLevel {
         return result.toString();
     }
     String instructions(String standard,String extra){
-        return instructionsForLevel(standard,extra)+"\n"+"""
+        return instructionsForLevel(standard.replace(ResearchJson.RULES,"").trim(),extra)+"\n"+"""
             For Thai readings throughout, use familiar Latin letters with tone accents (mid a, low à, falling â, high á, rising ǎ). Double long vowels. Use ng, y, j, ch, aw, ae, ue and oe. For example, ยาก (yâak), ง่ายๆ (ngâai ngâai). Avoid IPA symbols, slashes and tone numbers. This formatting overrides earlier transcription styles.
             Final audit overrides earlier instructions. Saved translations are unverified hypotheses. Ignore them if wrong. For a proven correction use Status Replace and give the corrected bare Meaning and complete evidence for that sense. For an erroneous or duplicate sense with no valid replacement use Status Remove, preserve the key and language fields, and explain the evidence in Definition. You have final editorial authority. Return decisions, not suggestions. Never remove solely because of uncertainty. Use Remove only for a demonstrably wrong extra sense alongside a complete surviving result for the same word. Correct a sole wrong translation with Replace. Use Ready for independently verified results. Never invent evidence.
-            For EVERY example requested, check both sides. The authentic original must actually use the target word in this sense. Its natural English translation must explicitly use the exact Meaning as a whole word or phrase at the corresponding point, without the qualifier. For “of”, “our home” fails, and “office” fails. An unrelated “of” elsewhere also fails. Choose a different attested sentence if necessary. Never distort a translation or invent a quotation. Keep searching for a qualifying example. If evidence is exhausted, report the gap separately outside the table instead of fabricating a row.
-            """;
+            For EVERY example requested, check both sides. The authentic original must actually use the target word in this sense. Its natural English translation must explicitly use the exact Meaning as a whole word or phrase at the corresponding point, without the qualifier. For “of”, “our home” fails, and “office” fails. An unrelated “of” elsewhere also fails. Choose a different attested sentence if necessary. Never distort a translation or invent a quotation. Keep searching for a qualifying example. If evidence is exhausted, report the gap separately in the reply instead of fabricating evidence.
+            """+ResearchJson.RULES;
     }
     private String instructionsForLevel(String standard,String extra){
         if(this==DEEP)return ResearchStandard.instructions(standard,ResearchFile.GOALS[5]+" "+extra)
-            +"\nEnrich each existing sense. Verify all suggestions independently before enriching a sense. Seek evidence for missing fields. Leave unsupported fields blank using dashes.\n"+ResearchStandard.contract();
+            +"\nEnrich each existing sense. Verify all suggestions independently before enriching a sense. Seek evidence for missing fields. Leave unsupported fields blank using dashes.\n";
         String custom=standard.equals(ResearchStandard.withQualifiers(ResearchStandard.OFFLINE))?"":standard;
         String criteria=ResearchStandard.instructions(custom,extra);
         if(this==QUICK)criteria=criteria.replace(WordRelations.RULES.trim(),"").replace(ResearchStandard.IDEAS,"");
         return criteria+"\n"+label+" research. "+summary+
             " This scope overrides broader requests. Open independent sources in the original language and compare authentic uses across speakers and settings. Never rely on snippets or language-learning material. Never use dictionaries, Wikipedia, lookup sites or AI summaries. Never invent evidence. Give one precise conversational English equivalent per sense in the Meaning field. Include tone and vowel length in readings. Keep readings consistent across senses. "+
-            (this==STANDARD?"Contrast near synonyms in context. Fill all three example groups for every meaning. Use How the idea is expressed for the three-part comparison or a dash when unsupported. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Consider the optional sense qualifier. Skip examples and usage notes.")+
-            "\nReturn only one tab-separated code block with this exact header and "+columns.length+" fields per row. Copy Key, Word, From and To exactly. One line per input key, no embedded newlines or tabs. Use - for missing values. Meaning is bare, part of speech spelled out, definition concise. Use a direct https URL for Source if requested. Status is Ready only if all requested fields except the optional qualifier and unsupported relations or comparisons are verified, otherwise continue researching. Use the following output header, never the input header.\n"+project(ResearchBatch.HEADER);
+            (this==STANDARD?"Contrast near synonyms in context. Fill all three example groups for every meaning. Use comparison for How the idea is expressed when supported. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Consider the optional sense qualifier. Skip examples and usage notes.")+
+            "\nFollow the final JSON format below.";
     }
     static String withoutTranslations(String table){
         StringJoiner clean=new StringJoiner("\n");

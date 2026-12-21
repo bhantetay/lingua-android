@@ -1584,7 +1584,7 @@ public class MainActivity extends Activity {
                     add(form,preview);divider(form);gap(form,14);
                     java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),hints.isChecked()?table:independent);
 
-                    add(form,text("Copy the prompt into ChatGPT, then bring the table back to Paste research results.",Design.BODY,muted,false));
+                    add(form,text("Copy the prompt into ChatGPT, then paste the whole reply back into Lingua.",Design.BODY,muted,false));
                     add(form,link("Share prompt",()->{
                         Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,prompt.get());
                         startActivity(Intent.createChooser(share,"Share research prompt"));recordBatch(table,"Share opened",0);
@@ -1659,7 +1659,9 @@ public class MainActivity extends Activity {
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
             try{
-                ResearchBatch.Result result=ResearchBatch.review(raw,new JSONArray(snapshot));
+                String previous=prefs.getString("researchUndo",null);
+                ResearchBatch.Result result=ResearchBatch.review(raw,new JSONArray(snapshot),
+                    previous!=null&&researchHash(snapshot).equals(prefs.getString("researchAfter",""))?new JSONArray(previous):null);
                 runOnUiThread(()->{
                     if(body!=origin||!researchCurrent(snapshot))return;
                     reviewResearch(snapshot,result);
@@ -1668,7 +1670,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(body!=origin||!researchCurrent(snapshot))return;
                     if(pasted&&raw.length()<=ResearchBatch.SHARE_LIMIT)pasteResearch(raw);
-                    toast(e.getClass()==IOException.class?e.getMessage():"Check the results and try again.");
+                    toast(e instanceof IOException?e.getMessage():"Copy the complete reply, including the closing braces.");
                 });
             }
         });
@@ -1701,8 +1703,8 @@ public class MainActivity extends Activity {
             skipped>0||!result.pending.isEmpty()?"Selected changes saved.":"Your dictionary is up to date.";
         TextView subtitle=text(note,13,muted,false);subtitle.setGravity(Gravity.CENTER);add(col,subtitle);gap(col,24);
         LinearLayout counts=horizontal();counts.setGravity(Gravity.TOP);
-        int[] totals={created.size(),revised.size(),result.issues.size()};
-        String[] labels={"New entries","Updated","Issues"};
+        int[] totals=saved?new int[]{created.size(),revised.size(),result.issues.size()}:new int[]{0,result.imported.size()+result.unchanged.size(),result.issues.size()};
+        String[] labels=saved?new String[]{"New entries","Updated","Issues"}:new String[]{"Ready","Already saved","Needs attention"};
         for(int n=0;n<3;n++){
             LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);
             TextView number=text(""+totals[n],28,n==0&&totals[n]>0?green:ink,true);
@@ -1712,6 +1714,7 @@ public class MainActivity extends Activity {
         add(col,counts);gap(col,22);divider(col);
         reportSection(col,"New entries",created.size(),true,i->reportRow(created.get(i)));
         reportSection(col,"Updated entries",revised.size(),created.isEmpty(),i->reportRow(revised.get(i)));
+        if(!result.issues.isEmpty())fixResearch(col,result);
         reportSection(col,"Needs attention",result.issues.size(),!saved,i->{
             ResearchBatch.Issue issue=result.issues.get(i);LinearLayout row=vertical();
             issueDetails(row,issue);
@@ -1724,7 +1727,7 @@ public class MainActivity extends Activity {
             add(row,text(vocab.optJSONObject(p.index).optString("word"),Design.WORD,ink,false));
             add(row,text(p.meaning,14,muted,false));gap(row,12);divider(row);return row;
         });
-        reportSection(col,"Unchanged",result.unchanged.size(),!saved&&result.issues.isEmpty()&&result.pending.isEmpty(),i->reportRow(result.unchanged.get(i)));
+        alreadySaved(col,result);
         if(skipped>0)add(col,text("Not selected · "+skipped,13,muted,false));
         divider(body);LinearLayout footer=horizontal();footer.setPadding(d(20),d(8),d(20),d(8));
         if(saved)weight(footer,link("View in Saved",()->{
@@ -2278,7 +2281,7 @@ public class MainActivity extends Activity {
                 }else{
                     String raw;
                     try(InputStream in=getContentResolver().openInputStream(uri)){raw=read(in,ResearchFile.LIMIT);}
-                    if(ResearchBatch.isTable(raw)){
+                    if(ResearchBatch.isTable(raw)||ResearchJson.looksLike(raw)){
                         runOnUiThread(()->{if(researchCurrent(snapshot))reviewBatch(raw);});
                         return;
                     }
@@ -2300,10 +2303,56 @@ public class MainActivity extends Activity {
     }
     private void reviewResearch(String snapshot,ResearchBatch.Result result){
         if(result.changes.isEmpty())researchReport(result,Collections.emptyList(),Collections.emptyList(),0);
-        else new ResearchReview(snapshot,result).show();
+        else{
+            LinearLayout col=studioForm();
+            int ready=result.changes.size();
+            int green=Color.parseColor(dark?"#49C984":"#087743");
+            LinearLayout counts=horizontal();counts.setGravity(Gravity.TOP);
+            int[] totals={ready,result.imported.size()+result.unchanged.size(),result.issues.size()};
+            String[] labels={"Ready","Already saved","Needs attention"};
+            for(int i=0;i<3;i++){
+                LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);
+                TextView n=text(""+totals[i],28,i==0?green:ink,true);
+                n.setGravity(Gravity.CENTER);add(cell,n);gap(cell,4);
+                TextView label=text(labels[i],Design.LABEL,muted,false);
+                label.setGravity(Gravity.CENTER);add(cell,label);weight(counts,cell);
+            }
+            gap(col,12);add(col,counts);gap(col,22);divider(col);
+            Dialog[] summary=new Dialog[1];
+            Runnable review=()->{if(researchCurrent(snapshot)){ResearchReview screen=new ResearchReview(snapshot,result);screen.received=summary[0];screen.show();}};
+            toolRow(col,"book-open","Review words",true,review);
+            if(!result.issues.isEmpty()){
+                toolRow(col,"search","Needs attention",true,()->researchIssues(result.issues,0));
+                fixResearch(col,result);
+            }
+            alreadySaved(col,result);
+            if(!result.pending.isEmpty())add(col,text(result.pending.size()+" meanings still awaiting results",13,muted,false));
+            gap(col,16);
+            add(col,text("Only ready words will be saved. Review them to choose a smaller selection.",13,muted,false));
+            summary[0]=formSheet("Research received",col,ready==1?"Import 1 word":"Import "+ready+" words",dialog->{
+                if(!researchCurrent(snapshot))return;
+                Set<Integer> all=new HashSet<>();
+                for(ResearchFile.Proposal item:result.changes)all.add(item.index);
+                dialog.dismiss();applyResearch(snapshot,result,all);
+            });
+        }
+    }
+    private void alreadySaved(LinearLayout col,ResearchBatch.Result result){
+        List<Integer> ids=new ArrayList<>(result.imported);
+        ids.addAll(result.unchanged);
+        reportSection(col,"Already saved",ids.size(),false,i->reportRow(ids.get(i)));
+    }
+    private void fixResearch(LinearLayout col,ResearchBatch.Result result){
+        add(col,link("Fix with ChatGPT",()->{
+            String instructions=result.repair();
+            if(instructions.length()>ResearchBatch.SHARE_LIMIT){toast("Choose a smaller batch.");return;}
+            copyBatch(instructions,"Correction prompt copied");
+            toast("Paste into the same ChatGPT conversation");
+        }));
     }
 
     private final class ResearchReview {
+        Dialog received;
         final Dialog dialog=new Dialog(MainActivity.this);
         final List<ResearchFile.Proposal> changes;
         final Set<Integer> selected=new HashSet<>();
@@ -2327,6 +2376,7 @@ public class MainActivity extends Activity {
             apply=action("Apply",true,()->{
                 if(selected.isEmpty())return;
                 dialog.dismiss();
+                if(received!=null)received.dismiss();
                 applyResearch(snapshot,result,new HashSet<>(selected));
             });
         }
@@ -2580,6 +2630,7 @@ public class MainActivity extends Activity {
                     e.put("meaning",next).put("preferredMeaning",first).put("researchStatus","Research received");
                     e.put("dictionarySource",WordSenses.mergeSources(e.optString("dictionarySource"),"External research"));
                     e.remove("meaningReviewStatus");e.remove("meaningReviewEvidence");e.remove("meaningReviewModel");
+                    result.remember(change.index,e);
                     if(change.index>=originalSize){
                         created.add(updated.length());
                         updated.put(e.put("addedAt",System.currentTimeMillis()));

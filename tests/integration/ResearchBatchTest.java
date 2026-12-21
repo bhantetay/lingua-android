@@ -172,6 +172,9 @@ public class ResearchBatchTest {
         assert ResearchFile.detail(refreshed,"read").getString("example").equals(standard[23]);
         assert ResearchFile.detail(refreshed,"read").getString("example2").equals(standard[9]);
         checkKhong(standard);
+        JSONObject applied=new JSONObject(base.toString()).put("researchStatus","Research received");
+        ResearchBatch.Result replay=ResearchBatch.review(compact,new JSONArray().put(applied),entries);
+        assert replay.imported.size()==1&&replay.issues.isEmpty()&&replay.changes.isEmpty();
         String[] expanded=cells.clone();
         expanded[0]=ResearchBatch.key(base,ResearchFile.revision(base),0);
         expanded[25]="read";expanded[29]="read";expanded[4]="read";expanded[5]="Noun";expanded[6]="replacement";expanded[8]="new";
