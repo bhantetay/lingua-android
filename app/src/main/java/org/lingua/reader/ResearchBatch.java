@@ -248,6 +248,18 @@ final class ResearchBatch {
                     throw new IOException("Use Ready, Replace or Remove.");
                 if(match.slot>100)throw new IOException("Too many meanings for this word.");
                 if(group.rows.containsKey(match.slot))throw new IOException("Repeated row. Keep one result per key.");
+                if(json){
+                    JSONObject saved=entries.getJSONObject(match.index);
+                    for(int i=2;i<=3;i++){
+                        String language=saved.optString(i==2?"source":"target");
+                        String code=TranslationPolicy.locale(language).getLanguage();
+                        // Accept a bare code for its English display name only, never strip a regional tag.
+                        if(!code.isEmpty()&&Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).equalsIgnoreCase(language)
+                                &&code.equalsIgnoreCase(v[i]))v[i]=language;
+                        else if(language.matches("[a-zA-Z]{2,3}")&&
+                                Locale.forLanguageTag(language).getDisplayLanguage(Locale.ENGLISH).equalsIgnoreCase(v[i]))v[i]=language;
+                    }
+                }
                 JSONObject decoded=decode(v,entries.getJSONObject(match.index),match);
                 if(json)decoded.put("replyOrder",group.rows.size());
                 group.rows.put(match.slot,decoded);

@@ -21,6 +21,20 @@ public class ResearchJsonTest {
         JSONObject old=new JSONObject().put("word","อ่าน").put("meaning","study").put("source","th").put("target","en").put("researchId","1");
         JSONObject other=new JSONObject(old.toString()).put("word","ทดสอบ").put("researchId","2");
         JSONArray entries=new JSONArray().put(old).put(other);
+        JSONObject named=new JSONObject(old.toString()).put("source","Thai").put("target","English");
+        JSONObject coded=word(named);
+        JSONObject opposite=new JSONObject().put("type","Opposite").put("original","a").put("reading","a")
+            .put("english","one").put("distinction","first").put("source","https://example.org/a");
+        JSONArray opposites=new JSONArray().put(opposite).put(new JSONObject(opposite.toString()).put("original","b"));
+        coded.getJSONArray("meanings").getJSONObject(0).put("antonyms",opposites);
+        JSONObject reply=new JSONObject().put("words",new JSONArray().put(coded));
+        JSONArray namedEntries=new JSONArray().put(named);
+        assert ResearchBatch.review(reply.toString(),namedEntries).changes.size()==1;
+        coded.put("from","fr");
+        assert ResearchBatch.review(reply.toString(),namedEntries).changes.isEmpty();
+        coded.put("from","th");
+        opposites.put(opposite);
+        assert ResearchBatch.review(reply.toString(),namedEntries).changes.isEmpty();
         JSONObject first=word(old),second=word(other);
         JSONArray meanings=first.getJSONArray("meanings");
         String key=meanings.getJSONObject(0).getString("key");

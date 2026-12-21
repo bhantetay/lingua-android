@@ -217,3 +217,5 @@ Open a saved dictionary entry and choose **In your books**. Lingua checks local 
 **Vocabulary connections** groups research by family, similar words and opposites. Open a saved word with its arrow, or use the plus button to review an unsaved form before saving. Direct links preserve the research sense, pronunciation, usage distinction and source. Links from other saved words require an explicit matching form in the same language pair. Older unstructured notes remain readable. Shared English translations alone never establish a link. Back returns to the previous entry. Revisiting an open entry unwinds the intervening sheets.
 
 Device checks include a repeated word, long and short paragraphs, a missing match, passage speech, back navigation, opening an exact occurrence in the reader, an unsaved related form and a saved reverse link.
+
+JSON imports accept an English language name and its corresponding bare code interchangeably. Regional tags must still match exactly. Up to two independently sourced, distinct opposites can share a type when a negated form is unavailable.

@@ -21,7 +21,7 @@ final class WordRelations {
     static List<WordRelations> parse(String key,String text)throws IOException{
         List<WordRelations> rows=new ArrayList<>();
         if(text.isEmpty()||text.equals("-"))return rows;
-        Set<String> seen=new HashSet<>(),roles=new HashSet<>();
+        Set<String> seen=new HashSet<>();
         for(String record:text.split("\\|\\|",-1)){
             String[] fields=record.split("~",-1);
             if(fields.length!=6)throw new IOException("Each related word needs six fields and a source.");
@@ -38,8 +38,8 @@ final class WordRelations {
                 throw new IOException("Repeated related word.");
             if(key.equals("distinction")&&(!item.role.equals("Synonym")||rows.size()>=3))
                 throw new IOException("Include up to three distinct synonyms.");
-            if(key.equals("antonyms")&&(!roles.add(item.role)||!(item.role.equals("Negative")||item.role.equals("Opposite"))))
-                throw new IOException("Check the two types of opposite.");
+            if(key.equals("antonyms")&&(rows.size()>=2||!(item.role.equals("Negative")||item.role.equals("Opposite"))))
+                throw new IOException("Use up to two distinct antonyms labelled Negative or Opposite.");
             rows.add(item);
         }
         return rows;
@@ -51,7 +51,7 @@ final class WordRelations {
             WordRelations item=parse(key,record).get(0);
             if(current.stream().anyMatch(r->r.word.equals(item.word)&&(!key.equals("family")||r.role.equals(item.role))))continue;
             if(key.equals("distinction")&&current.size()>=3)break;
-            if(key.equals("antonyms")&&current.stream().anyMatch(r->r.role.equals(item.role)))continue;
+            if(key.equals("antonyms")&&current.size()>=2)break;
             merged+=" || "+record.trim();
             current.add(item);
         }
