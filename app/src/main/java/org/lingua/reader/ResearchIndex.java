@@ -11,12 +11,18 @@ final class ResearchIndex {
     final List<Map<Integer,List<String>>> byScope=new ArrayList<>();
     final Map<Integer,List<ResearchProgress.Word>> groups=new HashMap<>();
     final int total;
+    final StudyProfile profile;
 
     boolean matches(String vocabulary,String history){
         return snapshot.equals(vocabulary)&&events.equals(history);
     }
 
     ResearchIndex(String snapshot,String events,Function<JSONObject,String> identity)throws Exception{
+        this(snapshot,events,identity,null);
+    }
+
+    ResearchIndex(String snapshot,String events,Function<JSONObject,String> identity,StudyProfile profile)throws Exception{
+        this.profile=profile;
         this.snapshot=snapshot;this.events=events;
         JSONArray entries=new JSONArray(snapshot);
         pending=ResearchProgress.pending(new JSONArray(events));
@@ -24,7 +30,7 @@ final class ResearchIndex {
         for(int k=0;k<4;k++)byScope.add(new LinkedHashMap<>());
         for(int i=0;i<entries.length();i++){
             if(Thread.currentThread().isInterrupted())throw new InterruptedException();
-            JSONObject entry=entries.optJSONObject(i);if(entry==null)continue;
+            JSONObject entry=entries.optJSONObject(i);if(entry==null||(profile!=null&&!profile.includes(entry)))continue;
             List<String> senses=ResearchFile.senses(entry);if(senses.isEmpty())senses.add("");
             ResearchProgress.Word word=words.computeIfAbsent(identity.apply(entry),unused->new ResearchProgress.Word());
             String rev=entry.has("researchId")&&!pending.isEmpty()?ResearchFile.revision(entry):null;

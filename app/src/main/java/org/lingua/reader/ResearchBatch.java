@@ -260,7 +260,8 @@ final class ResearchBatch {
                         String language=saved.optString(i==2?"source":"target");
                         String code=TranslationPolicy.locale(language).getLanguage();
                         // Accept a bare code for its English display name only, never strip a regional tag.
-                        if(!code.isEmpty()&&Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).equalsIgnoreCase(language)
+                        if(("pi".equals(code)||"si".equals(code))&&StudyProfile.code(language).equals(StudyProfile.code(v[i])))v[i]=language;
+                        else if(!code.isEmpty()&&Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).equalsIgnoreCase(language)
                                 &&code.equalsIgnoreCase(v[i]))v[i]=language;
                         else if(language.matches("[a-zA-Z]{2,3}")&&
                                 Locale.forLanguageTag(language).getDisplayLanguage(Locale.ENGLISH).equalsIgnoreCase(v[i]))v[i]=language;

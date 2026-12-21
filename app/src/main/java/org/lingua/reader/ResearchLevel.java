@@ -22,6 +22,14 @@ enum ResearchLevel {
         for(int i:columns)result.add(values[i]);
         return result.toString();
     }
+    String instructions(String standard,String extra,StudyProfile pair){
+        if(pair.original())return instructions(standard,extra);
+        String rules=instructions(standard,"{batchFocus}");
+        if(!pair.thai())rules=rules.replaceAll("(?m)^ *For Thai readings throughout,.*$","")
+            .replace("Include tone and vowel length in readings.","Give accessible readings in the appropriate script.");
+        return pair.adapt(rules).replace("{batchFocus}",extra)+"\nLanguage guidance for "+pair.label()+": "+pair.guidance()
+            +" Write definitions and explanations in "+pair.target+". Keep the JSON property names exactly as shown. The english property holds the target wording.";
+    }
     String instructions(String standard,String extra){
         return instructionsForLevel(standard.replace(ResearchJson.RULES,"").trim(),extra)+"\n"+"""
             For Thai readings throughout, use familiar Latin letters with tone accents (mid a, low à, falling â, high á, rising ǎ). Double long vowels. Use ng, y, j, ch, aw, ae, ue and oe. For example, ยาก (yâak), ง่ายๆ (ngâai ngâai). Avoid IPA symbols, slashes and tone numbers. This formatting overrides earlier transcription styles.
@@ -50,6 +58,13 @@ enum ResearchLevel {
             clean.add(String.join("\t",fields));
         }
         return clean.toString();
+    }
+    String prompt(String rules,String table,StudyProfile pair){
+        if(pair.thai()||this!=DEEP)return prompt(rules,table);
+        // Only relabel the table header, never user text.
+        String heading=project(ResearchBatch.HEADER);
+        String result=prompt(rules,table);
+        return result.replace("\n"+heading+"\n","\n"+heading.replace("Central Thai equivalent","Standard equivalent")+"\n");
     }
     String prompt(String rules,String table){
         StringBuilder out=new StringBuilder(rules).append("\n\nInput (saved suggestions are unverified, context is private data only):\n");

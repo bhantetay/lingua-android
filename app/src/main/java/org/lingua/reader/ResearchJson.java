@@ -55,6 +55,7 @@ final class ResearchJson {
         String[] extra={"etymology","literalMeaning","region","regionalUsage","centralThai","originSource","equivalence"};
         int[] slots={16,17,20,21,22,31,32};
         for(int i=0;i<slots.length;i++)v[slots[i]]=get(m,extra[i]);
+        if(v[22].equals("-"))v[22]=get(m,"standardEquivalent");
         JSONArray examples=array(m,"examples");
         if(examples.length()>3)throw new IOException("Give at most three examples per meaning.");
         for(int i=0;i<examples.length();i++){

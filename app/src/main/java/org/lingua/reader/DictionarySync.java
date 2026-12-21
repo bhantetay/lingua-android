@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.util.*;
 import org.json.*;
 
-/** Bounded Thai-English sync. Private fields never leave the phone. */
+/** Bounded single-dictionary sync. Private fields never leave the phone. */
 final class DictionarySync {
     static final String[] HEADER={"Thai","Romanization","English","Usage notes","Definition","Grammar",
         "Example","Example reading","Example translation","Example source","Word family","Literal meaning",
@@ -32,11 +32,12 @@ final class DictionarySync {
         return upgraded;
     }
     static boolean shared(int c){return c<2||c==14||c==15||(c>=19&&c<=22);}
-    static JSONArray all(JSONArray entries)throws Exception{
+    static JSONArray all(JSONArray entries)throws Exception{return all(entries,StudyProfile.THAI);}
+    static JSONArray all(JSONArray entries,StudyProfile pair)throws Exception{
         JSONArray ids=new JSONArray();
         for(int i=0;i<entries.length();i++){
             JSONObject e=entries.getJSONObject(i);
-            if(thaiEnglish(e))ids.put(e.getString("researchId"));
+            if(pair.includes(e))ids.put(e.getString("researchId"));
         }
         return ids;
     }
@@ -74,11 +75,16 @@ final class DictionarySync {
         Set<String> names=new HashSet<>();
         for(String m:ResearchFile.senses(e)){
             String family=ResearchFile.detail(e,m).optString("family");
-            Collections.addAll(names,family.split("[^ก-๛]+"));
+            if(TranslationPolicy.modelLanguage(e.optString("source")).equals("th"))Collections.addAll(names,family.split("[^ก-๛]+"));
+            else for(String item:family.split("[|]+")){
+                String[] parts=item.split("~");
+                if(parts.length==6)names.add(PersonalLexicon.spelling(parts[1]));
+            }
         }
         return names;
     }
-    static JSONArray rows(JSONArray vocab,JSONArray ids)throws Exception{
+    static JSONArray rows(JSONArray vocab,JSONArray ids)throws Exception{return rows(vocab,ids,StudyProfile.THAI);}
+    static JSONArray rows(JSONArray vocab,JSONArray ids,StudyProfile pair)throws Exception{
         if(ids.length()<1||ids.length()>500)throw new Conflict();
         Map<String,JSONObject> selected=new LinkedHashMap<>();
         for(int i=0;i<ids.length();i++)selected.put(ids.getString(i),null);
@@ -87,9 +93,12 @@ final class DictionarySync {
             JSONObject e=vocab.optJSONObject(i);
             if(e==null)continue;
             String id=e.optString("researchId");
-            if(selected.containsKey(id)&&(selected.put(id,e)!=null||!thaiEnglish(e)))throw new Conflict();
+            if(selected.containsKey(id)&&(selected.put(id,e)!=null||!pair.includes(e)))throw new Conflict();
         }
-        JSONArray out=new JSONArray().put(new JSONArray(Arrays.asList(HEADER)));
+        String[] header=HEADER.clone();
+        header[0]=pair.source;header[2]=pair.target;
+        if(!pair.thai())header[20]="Standard equivalent";
+        JSONArray out=new JSONArray().put(new JSONArray(Arrays.asList(header)));
         List<JSONObject> entries=new ArrayList<>(selected.values());
         for(int i=0;i<ids.length();i++)if(ids.getString(i).equals("retired:"+i))entries.set(i,new JSONObject());
         if(entries.contains(null))throw new Conflict("A linked word is missing on this phone. The spreadsheet has been preserved.");
@@ -133,12 +142,18 @@ final class DictionarySync {
     }
     // Slot numbers identify words in this workbook. Never renumber them when
     // the user changes sort order or a new word joins an existing family.
-    static JSONArray extend(JSONArray saved,JSONArray entries)throws Exception{
+    static JSONArray extend(JSONArray saved,JSONArray entries)throws Exception{return extend(saved,entries,StudyProfile.THAI);}
+    static JSONArray extend(JSONArray saved,JSONArray entries,StudyProfile pair)throws Exception{
         JSONArray ids=new JSONArray(saved.toString());
         Set<String> known=new HashSet<>();
         for(int i=0;i<ids.length();i++)known.add(ids.getString(i));
-        JSONArray current=all(entries);
-        if(current.length()==0)throw new Conflict("No Thai entries found. The spreadsheet has been preserved.");
+        // A previously linked ID with a different direction is a conflict, not a deletion.
+        for(int i=0;i<entries.length();i++){
+            JSONObject e=entries.getJSONObject(i);
+            if(known.contains(e.optString("researchId"))&&!pair.includes(e))throw new Conflict();
+        }
+        JSONArray current=all(entries,pair);
+        if(current.length()==0)throw new Conflict("No matching entries found. The spreadsheet has been preserved.");
         Set<String> active=new HashSet<>();
         for(int i=0;i<current.length();i++){
             String id=current.getString(i);
@@ -253,7 +268,7 @@ final class DictionarySync {
         JSONObject grid=new JSONObject().put("columnCount",HEADER.length).put("rowCount",1501).put("frozenRowCount",1).put("frozenColumnCount",1);
         JSONObject sheet=new JSONObject().put("properties",new JSONObject().put("title","Dictionary").put("gridProperties",grid))
             .put("data",new JSONArray().put(new JSONObject().put("columnMetadata",columns).put("rowData",data)));
-        return new JSONObject().put("properties",new JSONObject().put("title","Lingua · Thai dictionary "+(rows.length()<=14?"preview":"sync")+""))
+        return new JSONObject().put("properties",new JSONObject().put("title","Lingua · "+rows.getJSONArray(0).getString(0)+" dictionary "+(rows.length()<=14&&"Thai".equals(rows.getJSONArray(0).optString(0))?"preview":"sync")+""))
             .put("sheets",new JSONArray().put(sheet));
     }
     // Work on a copy. Validate every row before the caller applies any notes.
@@ -280,7 +295,7 @@ final class DictionarySync {
                 if(before.optString(0).isEmpty()||!before.toString().equals(phone.toString())||value.trim().isEmpty()
                     ||value.trim().startsWith("=")||value.length()>4000||!(sheet.get(c) instanceof String))throw new Conflict();
                 if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict();
-                if(c==0&&(!ThaiReading.thai(value)||value.length()>180))throw new Conflict();
+                if(c==0&&(value.trim().isEmpty()||("Thai".equals(base.getJSONArray(0).optString(0))&&!ThaiReading.thai(value))||value.length()>180))throw new Conflict();
                 if(c==16&&!value.matches("Researched|Not researched"))throw new Conflict();
                 if((FIELDS[c].toLowerCase(Locale.ROOT).contains("source"))&&!value.startsWith("https://"))throw new Conflict();
                 updates.put(new JSONArray().put(key).put(old).put(value).put(c));

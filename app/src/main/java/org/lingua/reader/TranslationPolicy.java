@@ -11,6 +11,8 @@ final class TranslationPolicy {
         switch (lang.toLowerCase(Locale.ROOT)) {
             case "thai": return Locale.forLanguageTag("th-TH");
             case "english": return Locale.ENGLISH;
+            case "pāli": case "pali": case "pi": return Locale.forLanguageTag("pi");
+            case "sinhalese":
             case "sinhala": return Locale.forLanguageTag("si-LK");
             case "french": return Locale.FRENCH;
             case "german": return Locale.GERMAN;

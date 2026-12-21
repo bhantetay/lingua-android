@@ -1,0 +1,100 @@
+package org.lingua.reader;
+
+import java.util.*;
+import org.json.*;
+
+/** A view of the shared vocabulary. Never renumber its entries or change their spelling. */
+final class StudyProfile {
+    final String source,target,from,to,id;
+    private static final Map<String,String> codes=new LinkedHashMap<>();
+    static final StudyProfile THAI=new StudyProfile("Thai","English");
+    static String code(String language){
+        String name=language.trim().replace('_','-');
+        synchronized(StudyProfile.class){
+            if(codes.containsKey(name))return codes.get(name);
+            String tag=PersonalLexicon.languageKey(TranslationPolicy.locale(name).toLanguageTag());
+            if("und".equals(tag))tag=name;
+            if(codes.size()<256)codes.put(name,tag);
+            return tag;
+        }
+    }
+    static String name(String code){
+        if(code.equals("pi"))return "Pāli";
+        Locale l=Locale.forLanguageTag(code);
+        String name=l.getDisplayLanguage(Locale.ENGLISH);
+        return code.contains("-")||name.isEmpty()||!code.equals(code(name))?code:name;
+    }
+    StudyProfile(String source,String target){
+        from=code(source);to=code(target);id=from+":"+to;
+        this.source=name(from);this.target=name(to);
+    }
+    boolean thai(){return from.equals("th");}
+    boolean original(){return id.equals("th:en");}
+    boolean matches(String source,String target){return from.equals(code(source))&&to.equals(code(target));}
+    boolean includes(JSONObject entry){return entry!=null&&matches(entry.optString("source"),entry.optString("target"));}
+    JSONArray entries(JSONArray all){
+        JSONArray result=new JSONArray();
+        for(int i=0;i<all.length();i++)if(includes(all.optJSONObject(i)))result.put(all.optJSONObject(i));
+        return result;
+    }
+    String lookupPrompt(){
+        return thai()?GeminiStudy.PROMPT:GeminiStudy.LEGACY_PROMPT+
+            " Also give partOfSpeech in English for this use and a short learner pronunciation for the expression only. Leave uncertain fields empty. "+
+            guidance()+" Apply only the relevant reading and sense guidance. Keep the requested structure.";
+    }
+    String label(){return source+" → "+target;}
+    String key(String name){return original()?name:"study:"+id+":"+name;}
+    String suggested(String metadata,String sample){
+        if(!metadata.trim().isEmpty()&&!metadata.equalsIgnoreCase("und"))return name(code(metadata));
+        int thai=0,sinhala=0;
+        for(int i=0;i<Math.min(sample.length(),4096);i++){
+            char c=sample.charAt(i);
+            if(c>=0x0e01&&c<=0x0e5b)thai++;
+            if(c>=0x0d80&&c<=0x0dff)sinhala++;
+        }
+        // Script is not a language. An explicit Pāli choice works in several scripts.
+        if(!from.equals("pi")){
+            if(thai>=4&&thai>sinhala)return "Thai";
+            if(sinhala>=4&&sinhala>thai)return "Sinhala";
+        }
+        return source;
+    }
+    String guidance(){
+        switch(from){
+            case "th":return "Mark Thai tones and vowel length. Distinguish classifiers, particles, regional usage and register.";
+            case "si":return "Distinguish spoken and literary Sinhala, register, case, verb forms and honorifics. Give accessible Latin readings with vowel length and retroflex distinctions. Verify Pāli and Sanskrit origins separately.";
+            case "pi":return "Preserve Pāli diacritics in Roman readings, including long vowels, retroflexes and niggahīta. Give the lemma, root when supported, case, gender, number or verb analysis and compound or sandhi breakdown as applicable. Cite attested passages with text and passage references. Distinguish canonical from commentarial usage.";
+            case "ja":return "Give contextual kana and learner romanization. Distinguish kanji readings, particles, inflection and politeness.";
+            case "es":return "Check gender, number, verb conjugation, stressed syllable, regional differences and register.";
+            case "en":return "Distinguish register, stress, inflections, phrasal verbs and regional usage.";
+            default:return "Use language-appropriate pronunciation, grammatical forms, register and regional evidence. Skip irrelevant categories.";
+        }
+    }
+    String standard(){
+        return original()?ResearchStandard.OFFLINE:
+            "Research "+label()+". "+guidance()+" Use original primary sources from several independent settings. Verify the precise sense, grammatical role, normal range and contrasts. Never use dictionaries, snippets or invented examples. Cite direct sources. For Deep research verify origins separately from literal composition and modern usage.";
+    }
+    String[] wordLabels(){
+        if(thai())return ResearchFile.NAMES;
+        String[] labels=ResearchFile.NAMES.clone();
+        labels[5]="Standard equivalent";
+        return labels;
+    }
+    String goal(int n){
+        return n==2&&!thai()?"Check attested regional or historical varieties and distinguish them from shared usage.":ResearchFile.GOALS[n];
+    }
+    String focus(int n){return n==2&&!thai()?"Regional usage":ResearchFile.TITLES[n];}
+    String filePrompt(int n,String standard){
+        return adapt(ResearchFile.prompt(n,standard).replace(ResearchFile.GOALS[n],goal(n)));
+    }
+    String adapt(String rules){
+        if(original())return rules;
+        if(!thai())rules=rules.replace("For Thai include nominalisations, genuine modifier patterns, relevant classifiers and attested aspect constructions where useful. ","")
+            .replace("Use familiar tone-marked romanisation for Thai. ","")
+            .replace("centralThai","standardEquivalent");
+        return rules.replace(label(),"{direction}").replace("Apply Thai-specific rules only to Thai, adapting grammar and readings for other languages.","")
+            .replace("Central Thai","standard variety").replace("Thai","{source}").replace("English","{target}")
+            .replace("{source}",source).replace("{target}",target).replace("{direction}",label())
+            .replace("\"from\":\"th\",\"to\":\"en\"","\"from\":\""+from+"\",\"to\":\""+to+"\"");
+    }
+}

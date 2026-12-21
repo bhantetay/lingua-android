@@ -341,7 +341,7 @@ public class MainActivity extends Activity {
     
     private LinearLayout scroll(){return scroll(new ScrollView(this));}
     private LinearLayout scroll(ScrollView s){s.setFillViewport(false);s.setClipToPadding(false);s.setVerticalScrollBarEnabled(false);LinearLayout col=vertical();col.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));col.setFocusableInTouchMode(true);col.requestFocus();s.addView(col,new ScrollView.LayoutParams(-1,-2));body.addView(s,new LinearLayout.LayoutParams(-1,0,1));return col;}
-    private void load(){books.add(new Book(SAMPLE,"A quiet morning","Thai","English",Arrays.asList(TH)));File dir=new File(getFilesDir(),"books");File[] files=dir.listFiles((f,n)->n.endsWith(".json"));if(files!=null){Arrays.sort(files);for(File f:files)try(FileInputStream in=new FileInputStream(f)){books.add(Book.read(new JSONObject(read(in,12_000_000))));}catch(Exception ignored){}}
+    private void load(){study=new StudyProfile(prefs.getString("studySource",prefs.getString("lookup:source","Thai")),prefs.getString("studyTarget",prefs.getString("lookup:target",prefs.getString("settings:target","English"))));books.add(new Book(SAMPLE,"A quiet morning","Thai","English",Arrays.asList(TH)));File dir=new File(getFilesDir(),"books");File[] files=dir.listFiles((f,n)->n.endsWith(".json"));if(files!=null){Arrays.sort(files);for(File f:files)try(FileInputStream in=new FileInputStream(f)){books.add(Book.read(new JSONObject(read(in,12_000_000))));}catch(Exception ignored){}}
         try{vocab=new JSONArray(prefs.getString("vocab","[]"));}catch(Exception ignored){}String id=prefs.getString("last",SAMPLE);for(Book b:books)if(b.id.equals(id))current=b;if(current==null)current=books.get(0);page=prefs.getInt("page:"+current.id,0);}
     private void saveBook(Book b)throws Exception{File dir=new File(getFilesDir(),"books");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Cannot create library");android.util.AtomicFile file=new android.util.AtomicFile(new File(dir,b.id+".json"));FileOutputStream out=file.startWrite();try{out.write(b.json().toString().getBytes(StandardCharsets.UTF_8));file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}}
     private void position(){SharedPreferences.Editor e=prefs.edit().putString("last",current.id);if(prefs.getBoolean("reader:bookmark",true))e.putInt("page:"+current.id,page);e.apply();}
@@ -383,7 +383,7 @@ public class MainActivity extends Activity {
     }
 
     private void openReader(){
-        if(current==null)current=books.get(0);page=Math.max(0,Math.min(page,pageCount(current)-1));final int initial=Math.max(0,Math.min(current.paragraphs.size()-1,pendingParagraph>=0?pendingParagraph:page*PAGE));pendingParagraph=-1;page=initial/PAGE;base(1);position();final int token=generation;final Book book=current;
+        if(current==null)current=books.get(0);useDictionary(current.source,current.target);page=Math.max(0,Math.min(page,pageCount(current)-1));final int initial=Math.max(0,Math.min(current.paragraphs.size()-1,pendingParagraph>=0?pendingParagraph:page*PAGE));pendingParagraph=-1;page=initial/PAGE;base(1);position();final int token=generation;final Book book=current;
         LinearLayout chrome=vertical();readerChrome=chrome;chrome.setPadding(d(Design.X3),0,d(Design.X3),d(Design.X1));LinearLayout top=horizontal();top.addView(iconButton("back","Choose a book",this::showReadShelf));space(top,8);
         LinearLayout info=vertical();TextView name=text(book.title,Design.BODY,ink,false);name.setGravity(Gravity.CENTER);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);add(info,name);TextView lang=text(parallel?book.source+" · "+book.target:book.source,11,muted,false);lang.setGravity(Gravity.CENTER);add(info,lang);weight(top,info);space(top,8);
         top.addView(iconButton("more","Reading tools",()->readerTools(book)));TextView aa=link("Aa",this::appearance);aa.setContentDescription("Reading appearance");aa.setMinimumWidth(d(48));top.addView(aa);add(chrome,top);gap(chrome,0);
@@ -686,7 +686,7 @@ public class MainActivity extends Activity {
         }
         return false;
     }
-    private void lookupSelection(Book b,int i,int a,int z){if(audioPlaying)pauseAudio();String word=b.paragraphs.get(i).substring(a,z).trim();if(word.isEmpty())return;if(prefs.getBoolean("settings:speakTap",false))speak(word,b.source);selectedIndex=i;selectedStart=a;selectedEnd=z;updateLookupHighlight();if(readerColumn!=null)readerColumn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);wordSheet(b,i,word);}
+    private void lookupSelection(Book b,int i,int a,int z){if(audioPlaying)pauseAudio();String word=b.paragraphs.get(i).substring(a,z).trim();if(word.isEmpty())return;if(prefs.getBoolean(study.key("settings:speakTap"),false))speak(word,b.source);selectedIndex=i;selectedStart=a;selectedEnd=z;updateLookupHighlight();if(readerColumn!=null)readerColumn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);wordSheet(b,i,word);}
     private void updateLookupHighlight(){for(LiveRow row:liveRows){CharSequence t=row.original.getText();if(t instanceof Spannable){Spannable sp=(Spannable)t;for(android.text.style.BackgroundColorSpan span:sp.getSpans(0,sp.length(),android.text.style.BackgroundColorSpan.class))if(!(span instanceof SpeechHighlight))sp.removeSpan(span);if(row.index==selectedIndex&&selectedStart>=0&&selectedEnd<=row.book.paragraphs.get(row.index).length())sp.setSpan(new android.text.style.BackgroundColorSpan(roleColor("Highlighting")),displayStart(row.original,selectedStart),displayEnd(row.original,selectedEnd),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}else setReaderText(row.original,row.book,row.index);}}
     private void refreshSelection(){for(LiveRow row:liveRows){setReaderText(row.original,row.book,row.index);row.original.setHighlightColor(roleColor("Highlighting"));}if(audioPlaying)paintSpeech(true);}
     private String context(Book b,int i){StringBuilder s=new StringBuilder();for(int n=Math.max(0,i-1);n<=Math.min(b.paragraphs.size()-1,i+1);n++){String p=b.paragraphs.get(n);if(p.length()>2400)p=p.substring(0,2400);s.append(n==i?"[Current] ":"[Nearby] ").append(p).append('\n');}return s.toString();}
@@ -847,7 +847,7 @@ public class MainActivity extends Activity {
     private String lastTone="";
     private boolean speechMotion;
     private void setupAudio(){
-        natural=prefs.getBoolean("audio:natural",true);audioSpeed=prefs.getFloat("audio:speed",.85f);audioPause=prefs.getInt("audio:pause",350);
+        natural=prefs.getBoolean("audio:natural",true);audioSpeed=prefs.getFloat(study.key("audio:speed"),.85f);audioPause=prefs.getInt("audio:pause",350);
         audioMode=prefs.getString("audio:mode","Original");audioRepeat=prefs.getBoolean("audio:repeat",false);
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
             @Override public void onBeginSynthesis(String id,int rate,int format,int channels){
@@ -1060,7 +1060,7 @@ public class MainActivity extends Activity {
                 boolean playing=audioPlaying;
                 if(playing)pauseAudio();
                 audioSpeed=speed;
-                prefs.edit().putFloat("audio:speed",speed).apply();
+                prefs.edit().putFloat(study.key("audio:speed"),speed).apply();
                 updateAudio();if(playing)resumeAudio();
             });
             option.setPadding(0,d(6),0,d(6));
@@ -1137,7 +1137,7 @@ public class MainActivity extends Activity {
                         sp.setSpan(new SpeechHighlight(roleColor("Highlighting")),displayStart(view,p.start+w.start),displayEnd(view,p.start+w.end),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                 }}if(old!=sp)view.setText(sp,TextView.BufferType.SPANNABLE);}}highlightedParagraph=highlight?audioParagraph:-1;}
-    private void audioSettings(){LinearLayout form=studioForm();Spinner mode=new Spinner(this);mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Original","Translation","Bilingual"}){public View getView(int pos,View v,ViewGroup parent){TextView t=(TextView)super.getView(pos,v,parent);t.setTextColor(ink);return t;}public View getDropDownView(int pos,View v,ViewGroup parent){TextView t=(TextView)super.getDropDownView(pos,v,parent);t.setTextColor(ink);t.setBackgroundColor(paper);return t;}});mode.setSelection(Math.max(0,Arrays.asList("Original","Translation","Bilingual").indexOf(audioMode)));add(form,text("Playback sequence",Design.LABEL,muted,true));add(form,mode);gap(form,8);EditText speed=studioField(form,"Speed (0.25–2.0)",""+audioSpeed,false),delay=studioField(form,"Pause between sentences (milliseconds)",""+audioPause,false);speed.setInputType(8194);delay.setInputType(2);CheckBox repeat=new CheckBox(this);repeat.setText(repeatLabel());repeat.setTextColor(ink);repeat.setChecked(audioRepeat);add(form,repeat);formSheet("Audio settings",form,dlg->{try{float s=Float.parseFloat(speed.getText().toString());int p=Integer.parseInt(delay.getText().toString());if(!Float.isFinite(s)||s<MIN_SPEED_PERCENT/100f||s>2f||p<0||p>5000)throw new IllegalArgumentException();boolean was=audioPlaying;pauseAudio();audioMode=mode.getSelectedItem().toString();audioSpeed=s;audioPause=p;audioRepeat=repeat.isChecked();prefs.edit().putString("audio:mode",audioMode).putFloat("audio:speed",s).putInt("audio:pause",p).putBoolean("audio:repeat",audioRepeat).apply();if(audioBook!=null){audioPart=0;buildSpeech();if(was)resumeAudio();}updateAudio();dlg.dismiss();if(screen==3)showSettings();}catch(Exception e){toast("Enter valid speed and pause values");}});}
+    private void audioSettings(){LinearLayout form=studioForm();Spinner mode=new Spinner(this);mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Original","Translation","Bilingual"}){public View getView(int pos,View v,ViewGroup parent){TextView t=(TextView)super.getView(pos,v,parent);t.setTextColor(ink);return t;}public View getDropDownView(int pos,View v,ViewGroup parent){TextView t=(TextView)super.getDropDownView(pos,v,parent);t.setTextColor(ink);t.setBackgroundColor(paper);return t;}});mode.setSelection(Math.max(0,Arrays.asList("Original","Translation","Bilingual").indexOf(audioMode)));add(form,text("Playback sequence",Design.LABEL,muted,true));add(form,mode);gap(form,8);EditText speed=studioField(form,"Speed (0.25–2.0)",""+audioSpeed,false),delay=studioField(form,"Pause between sentences (milliseconds)",""+audioPause,false);speed.setInputType(8194);delay.setInputType(2);CheckBox repeat=new CheckBox(this);repeat.setText(repeatLabel());repeat.setTextColor(ink);repeat.setChecked(audioRepeat);add(form,repeat);formSheet("Audio settings",form,dlg->{try{float s=Float.parseFloat(speed.getText().toString());int p=Integer.parseInt(delay.getText().toString());if(!Float.isFinite(s)||s<MIN_SPEED_PERCENT/100f||s>2f||p<0||p>5000)throw new IllegalArgumentException();boolean was=audioPlaying;pauseAudio();audioMode=mode.getSelectedItem().toString();audioSpeed=s;audioPause=p;audioRepeat=repeat.isChecked();prefs.edit().putString("audio:mode",audioMode).putFloat(study.key("audio:speed"),s).putInt("audio:pause",p).putBoolean("audio:repeat",audioRepeat).apply();if(audioBook!=null){audioPart=0;buildSpeech();if(was)resumeAudio();}updateAudio();dlg.dismiss();if(screen==3)showSettings();}catch(Exception e){toast("Enter valid speed and pause values");}});}
     private void audioMenu(Book b,int i){
         int saved=Math.max(0,Math.min(b.paragraphs.size()-1,prefs.getInt("audio:position:"+b.id,i)));
         ToolMenu menu=new ToolMenu("Listen");
@@ -1175,6 +1175,68 @@ public class MainActivity extends Activity {
         if(slide==0||!motion())return;
         for(int i=2;i<body.getChildCount();i++)enter(body.getChildAt(i),slide*10,true,145);
     }
+    private volatile StudyProfile study=StudyProfile.THAI;
+
+    private void useDictionary(String source,String target){
+        if(study.matches(source,target))return;
+        StudyProfile next=new StudyProfile(source,target);
+        study=next;
+        audioSpeed=prefs.getFloat(study.key("audio:speed"),.85f);
+        Set<String> pairs=new LinkedHashSet<>(prefs.getStringSet("studyPairs",Collections.emptySet()));
+        pairs.add(next.id);
+        prefs.edit().putStringSet("studyPairs",pairs).putString("studySource",next.source)
+            .putString("studyTarget",next.target).apply();
+        clearWordFilters();batchScope=-1;lookupQuery="";currentResearchKeys=null;
+        waitingMeanings=Collections.emptyMap();
+        mainHandler.removeCallbacks(autoPilot);
+        if(pilotPrefs().getBoolean("auto",false))mainHandler.postDelayed(autoPilot,2500);
+    }
+
+    private void switchDictionary(String source,String target){
+        useDictionary(source,target);
+        if(screen==3)showSettings();else showWords();
+    }
+
+    private int dictionarySize(){
+        int count=0;
+        for(int i=0;i<vocab.length();i++)if(study.includes(vocab.optJSONObject(i)))count++;
+        return count;
+    }
+
+    private void chooseDictionary(){
+        ToolMenu menu=new ToolMenu("Personal dictionaries");
+        Map<String,StudyProfile> choices=new LinkedHashMap<>();
+        choices.put(study.id,study);
+        choices.put(StudyProfile.THAI.id,StudyProfile.THAI);
+        for(String id:new TreeSet<>(prefs.getStringSet("studyPairs",Collections.emptySet()))){
+            String[] pair=id.split(":");
+            if(pair.length==2)choices.put(id,new StudyProfile(pair[0],pair[1]));
+        }
+        Map<String,Set<String>> counts=new HashMap<>();
+        for(int i=0;i<vocab.length();i++){
+            JSONObject entry=vocab.optJSONObject(i);if(entry==null)continue;
+            String from=entry.optString("source"),to=entry.optString("target");
+            String id=StudyProfile.code(from)+":"+StudyProfile.code(to);
+            choices.computeIfAbsent(id,k->new StudyProfile(from,to));
+            counts.computeIfAbsent(id,k->new HashSet<>()).add(PersonalLexicon.spelling(entry.optString("word")));
+        }
+        for(StudyProfile pair:choices.values()){
+            int n=counts.getOrDefault(pair.id,Collections.emptySet()).size();
+            menu.item(pair.id.equals(study.id)?"check":"book",pair.label()+"  ·  "+n+(n==1?" word":" words"),false,
+                ()->switchDictionary(pair.source,pair.target));
+        }
+        menu.group("Add a dictionary");
+        for(String source:new String[]{"Sinhala","Pāli"}){
+            if(!choices.containsKey(new StudyProfile(source,"English").id))
+                menu.item("plus",source+" → English",false,()->switchDictionary(source,"English"));
+        }
+        menu.item("languages","Choose languages",true,()->pickLanguage("Language you’re learning",
+            from->pickLanguage("Translate into",to->switchDictionary(from,to))));
+        gap(menu.rows,8);
+        add(menu.rows,text("Opening a book selects its dictionary. Each dictionary has its own flashcards, research and spreadsheet.",Design.LABEL,muted,false));
+        menu.show();
+    }
+
     private void showWords(){showWords(0);}
     private void showWords(int slide){
         if(slide!=0&&screen==2&&!showingReport){
@@ -1187,15 +1249,30 @@ public class MainActivity extends Activity {
         LinearLayout top=vertical();
         top.setPadding(d(Design.INSET),d(8),d(Design.INSET),0);
         LinearLayout title=horizontal();
-        weight(title,heading(dictionaryTab==3?"Research":"Dictionary"));
-        if(dictionaryTab==1)title.addView(link("Export",this::exportMenu));
+        weight(title,heading(dictionaryTab==3?"Research":dictionaryTab==1?"Personal dictionary":"Dictionary"));
+        if(dictionaryTab==1)title.addView(iconButton("download","Export dictionary",this::exportMenu));
         if(dictionaryTab==3)title.addView(iconButton("history","Research history",()->{
             if(currentResearchKeys!=null)researchHistory(currentResearchKeys);
         }));
         if(dictionaryTab!=3)title.addView(iconButton("more","Dictionary tools",this::personalTools));
         add(top,title);
+        TextView languages=link(study.label()+"  ▾",this::chooseDictionary);
+        languages.setContentDescription("Switch personal dictionary, "+study.label());
+        languages.setTextSize(Design.LABEL);
+        languages.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        languages.setPadding(0,0,0,0);
+        LinearLayout pair=horizontal();weight(pair,languages);
+        if(dictionaryTab==0){
+            ImageView swap=new ImageView(this);
+            swap.setImageResource(R.drawable.dictionary_swap);
+            swap.setColorFilter(muted);swap.setScaleType(ImageView.ScaleType.CENTER);
+            swap.setContentDescription("Swap languages");
+            touch(swap,Color.TRANSPARENT,Design.RADIUS,()->switchDictionary(study.target,study.source));
+            pair.addView(swap,new LinearLayout.LayoutParams(d(48),d(48)));
+        }
+        add(top,pair);
         LinearLayout tabs=horizontal();
-        String[] names={"Look up","Saved","Flashcards","Research"};
+        String[] names={"Look up","Personal","Flashcards","Research"};
         for(int i:new int[]{0,1,3,2}){
             final int index=i;
             TextView tab=link(names[i],()->{
@@ -1224,13 +1301,13 @@ public class MainActivity extends Activity {
         ArrayList<Integer> indices=new ArrayList<>();
         for(int i=0;i<vocab.length();i++){
             JSONObject e=vocab.optJSONObject(i);
-            if(e!=null&&(scope==0||"Needs research".equals(e.optString("researchStatus"))))indices.add(i);
+            if(study.includes(e)&&(scope==0||"Needs research".equals(e.optString("researchStatus"))))indices.add(i);
         }
         return indices;
     }
     private int batchScope=-1;
     private JSONArray batchHistory(){
-        try{return new JSONArray(prefs.getString("batchHistory","[]"));}catch(JSONException e){return new JSONArray();}
+        try{return new JSONArray(prefs.getString(study.key("batchHistory"),"[]"));}catch(JSONException e){return new JSONArray();}
     }
     private void promptOption(LinearLayout form,CheckBox box,String description){
         LinearLayout row=horizontal();
@@ -1251,9 +1328,9 @@ public class MainActivity extends Activity {
         }catch(JSONException e){toast("Could not record the batch");}
     }
     private void receiveDelivery(String token,String id,SharedPreferences state){
-        if(!state.getBoolean("notes",false)||!prefs.getBoolean("fullSync",false))return;
+        if(state!=pilotPrefs()||!state.getBoolean("notes",false)||!fullSync())return;
         try{
-            JSONArray requests=new JSONArray(prefs.getString("batchHistory","[]"));
+            JSONArray requests=new JSONArray(prefs.getString(study.key("batchHistory"),"[]"));
             JSONArray inbox=null;
             for(int i=requests.length()-1;i>=0;i--){
                 JSONObject event=requests.getJSONObject(i);
@@ -1285,7 +1362,7 @@ public class MainActivity extends Activity {
                             current.put("received",true).put("action","Research received from Google Sheets")
                                 .put("when",System.currentTimeMillis()).put("count",result.changes.size());
                             state.edit().putString("reply."+batch,raw).apply();
-                            prefs.edit().putString("batchHistory",history.toString()).apply();
+                            prefs.edit().putString(study.key("batchHistory"),history.toString()).apply();
                             toast("Research received from Google Sheets · Open Research");
                             if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)showWords();
                         }catch(JSONException ignored){toast("Check research history");}
@@ -1320,7 +1397,7 @@ public class MainActivity extends Activity {
                 JSONObject e=history.getJSONObject(i);
                 if(batch.equals(e.optString("delivery")))e.put("closed",true);
             }
-            prefs.edit().putString("batchHistory",history.toString()).apply();
+            prefs.edit().putString(study.key("batchHistory"),history.toString()).apply();
             pilotPrefs().edit().remove("reply."+batch).apply();
         }catch(JSONException ignored){toast("Check research history");}
     }
@@ -1340,7 +1417,7 @@ public class MainActivity extends Activity {
                 if(expired!=null&&expired.has("delivery"))pilotPrefs().edit().remove("reply."+expired.optString("delivery")).apply();
                 history.remove(0);
             }
-            prefs.edit().putString("batchHistory",history.toString()).apply();
+            prefs.edit().putString(study.key("batchHistory"),history.toString()).apply();
             if(table!=null&&screen==2&&dictionaryTab==3){batchScope=-1;showWords();}
         }catch(JSONException e){toast("Could not record batch");}
     }
@@ -1362,7 +1439,7 @@ public class MainActivity extends Activity {
             }
             if(open>0)add(form,link("Stop waiting for results ("+open+")",()->{
                 try{event.put("closed",true);}catch(JSONException e){return;}
-                prefs.edit().putString("batchHistory",history.toString()).apply();
+                prefs.edit().putString(study.key("batchHistory"),history.toString()).apply();
                 dialog[0].dismiss();showWords();toast("Batch released");
             }));
             gap(form,12);divider(form);
@@ -1375,9 +1452,10 @@ public class MainActivity extends Activity {
     private volatile ResearchIndex lastIndex;
 
     private void requestIndex(LinearLayout origin,int slide){
-        String snapshot=prefs.getString("vocab","[]"),events=prefs.getString("batchHistory","[]");
+        StudyProfile pair=study;
+        String snapshot=prefs.getString("vocab","[]"),events=prefs.getString(study.key("batchHistory"),"[]");
         ResearchIndex ready=lastIndex;
-        if(ready!=null&&ready.matches(snapshot,events)){
+        if(ready!=null&&ready.profile==pair&&ready.matches(snapshot,events)){
             if(origin!=null)displayIndex(ready,slide);
             return;
         }
@@ -1393,13 +1471,13 @@ public class MainActivity extends Activity {
             try{
                 // A rapid switch may already have queued the exact same work.
                 ResearchIndex cached=lastIndex;
-                if(cached==null||!cached.matches(snapshot,events))
-                    lastIndex=new ResearchIndex(snapshot,events,this::identity);
+                if(cached==null||cached.profile!=pair||!cached.matches(snapshot,events))
+                    lastIndex=new ResearchIndex(snapshot,events,this::identity,pair);
                 ResearchIndex result=lastIndex;
                 if(origin!=null)runOnUiThread(()->{
-                    if(body!=origin||isFinishing()||isDestroyed())return;
+                    if(pair!=study||body!=origin||isFinishing()||isDestroyed())return;
                     if(origin.getChildCount()>2)origin.removeViewAt(2);
-                    if(!researchCurrent(snapshot)||!events.equals(prefs.getString("batchHistory","[]"))){
+                    if(!researchCurrent(snapshot)||!events.equals(prefs.getString(study.key("batchHistory"),"[]"))){
                         requestIndex(origin,slide);return;
                     }
                     displayIndex(result,slide);
@@ -1438,10 +1516,10 @@ public class MainActivity extends Activity {
                         String updated=history.toString();
                         runOnUiThread(()->{
                             if(body!=origin||isFinishing()||isDestroyed())return;
-                            if(!events.equals(prefs.getString("batchHistory","[]"))){
+                            if(!events.equals(prefs.getString(study.key("batchHistory"),"[]"))){
                                 showWords();toast("The list changed. Please check it again.");return;
                             }
-                            prefs.edit().putString("batchHistory",updated).apply();
+                            prefs.edit().putString(study.key("batchHistory"),updated).apply();
                             showWords();toast("Awaiting results cleared");
                         });
                     }catch(JSONException ex){runOnUiThread(()->{if(body==origin)toast("Could not clear the list");});}
@@ -1481,7 +1559,7 @@ public class MainActivity extends Activity {
         toolRow(col,"table-2","Import from Google Sheets",true,()->sheetConnection(null));
         gap(col,8);divider(col);gap(col,8);
         toolRow(col,"table-2","Dictionary sync",true,this::dictionarySync);
-        if(prefs.getBoolean("fullSync",false)&&!pilotPrefs().getString("id","").isEmpty()){
+        if(fullSync()&&!pilotPrefs().getString("id","").isEmpty()){
             TextView status=text(pilotPrefs().getString("status","Waiting for verification"),Design.LABEL,muted,false);
             status.setPadding(d(32),0,0,d(8));
             syncCaption=new java.lang.ref.WeakReference<>(status);
@@ -1655,18 +1733,18 @@ public class MainActivity extends Activity {
                     instruction.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2000)});
                     add(form,instruction);
                     add(form,link("Choose a focus",()->researchFocus("Research focus",n->{
-                        instruction.setText(ResearchFile.GOALS[n]);
+                        instruction.setText(study.goal(n));
                         if(n>=2)levels.getChildAt(ResearchLevel.DEEP.ordinal()).performClick();
                         else if(level[0]==ResearchLevel.QUICK)levels.getChildAt(ResearchLevel.STANDARD.ordinal()).performClick();
                     })));
                     CheckBox hints=studyCheck("Include saved translations",false);
                     divider(form);
                     promptOption(form,hints,"Include saved meanings and qualifiers in the starting list. Leave this off for an independent first translation.");
-                    String dictionaryId=prefs.getBoolean("fullSync",false)?pilotPrefs().getString("id",""):"";
+                    String dictionaryId=fullSync()?pilotPrefs().getString("id",""):"";
                     boolean linked=!dictionaryId.isEmpty();
-                    CheckBox compare=studyCheck("Check against my dictionary",linked&&prefs.getBoolean("compareDictionary",true));
+                    CheckBox compare=studyCheck("Check against my dictionary",linked&&prefs.getBoolean(study.key("compareDictionary"),true));
                     compare.setEnabled(linked);
-                    compare.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("compareDictionary",on).apply());
+                    compare.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean(study.key("compareDictionary"),on).apply());
                     promptOption(form,compare,"After drafting, ChatGPT searches your linked sheet for matching words and translations. It may then see saved meanings. This shares a private link without changing permissions.");
                     CheckBox direct=studyCheck("Save results directly to Google Sheets",false);
                     direct.setEnabled(linked);
@@ -1676,7 +1754,7 @@ public class MainActivity extends Activity {
                     else if(!pilotPrefs().getBoolean("auto",false)||!pilotPrefs().getBoolean("notes",false))
                         add(form,text("Turn on automatic sync and Receive edits from Sheets to receive results automatically.",Design.LABEL,muted,false));
                     divider(form);
-                    java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim())
+                    java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim(),study)
                         +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. Use distinct attested senses, matching grammar and context. Never infer a duplicate from hidden translations.")
                         +ResearchDelivery.options(compare.isChecked(),direct.isChecked(),dictionaryId,batch);
 
@@ -1708,7 +1786,7 @@ public class MainActivity extends Activity {
                         preview.setVisibility(open?View.VISIBLE:View.GONE);
                     });
                     add(form,preview);divider(form);gap(form,14);
-                    java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),hints.isChecked()?table:independent);
+                    java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),hints.isChecked()?table:independent,study);
 
                     TextView nextStep=text("Copy the prompt into ChatGPT, then paste the whole reply back into Lingua.",Design.BODY,muted,false);
                     String pasteStep=nextStep.getText().toString();
@@ -1790,9 +1868,9 @@ public class MainActivity extends Activity {
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
             try{
-                String previous=prefs.getString("researchUndo",null);
+                String previous=prefs.getString(study.key("researchUndo"),null);
                 ResearchBatch.Result result=ResearchBatch.review(raw,new JSONArray(snapshot),
-                    previous!=null&&researchHash(snapshot).equals(prefs.getString("researchAfter",""))?new JSONArray(previous):null);
+                    previous!=null&&researchHash(snapshot).equals(prefs.getString(study.key("researchAfter"),""))?new JSONArray(previous):null);
                 runOnUiThread(()->{
                     if(body!=origin||!researchCurrent(snapshot))return;
                     result.delivery=delivery;
@@ -1871,7 +1949,7 @@ public class MainActivity extends Activity {
         alreadySaved(col,result);
         if(skipped>0)add(col,text("Not selected · "+skipped,13,muted,false));
         divider(body);LinearLayout footer=horizontal();footer.setPadding(d(20),d(8),d(20),d(8));
-        if(saved)weight(footer,link("View in Saved",()->{
+        if(saved)weight(footer,link("View in Personal",()->{
             justImported=new ArrayList<>(created);justImported.addAll(revised);dictionaryTab=1;showWords();
         }));
         weight(footer,action("Done",true,this::showWords));add(body,footer);
@@ -1954,19 +2032,19 @@ public class MainActivity extends Activity {
         page[0]=formSheet("Needs attention",form,"Done",Dialog::dismiss);
     }
     private String researchStandard(){
-        return ResearchStandard.withQualifiers(prefs.getString("researchStandardV2",ResearchStandard.OFFLINE));
+        return ResearchStandard.withQualifiers(prefs.getString(study.key("researchStandardV2"),study.standard()));
     }
     private void previewStandard(String standard,boolean updating){
         LinearLayout form=studioForm();
         if(updating){
-            add(form,text("Review these instructions before using them in future prompts. Your saved words and custom prompts stay unchanged.",Design.BODY,muted,false));
+            add(form,text("Review these instructions before using them in future prompts. Your personal dictionary and custom prompts stay unchanged.",Design.BODY,muted,false));
             gap(form,16);
         }
-        TextView body=text(standard,Design.BODY,ink,false);
+        TextView body=text(study.adapt(standard),Design.BODY,ink,false);
         body.setLineSpacing(d(3),1);body.setTextIsSelectable(true);add(form,body);
         formSheet(updating?"Review update":"Research instructions",form,updating?"Use this standard":"Done",d->{
             if(updating){
-                prefs.edit().putString("researchStandardV2",standard).apply();
+                prefs.edit().putString(study.key("researchStandardV2"),standard).apply();
                 toast("Research prompt saved for offline use");
             }
             d.dismiss();
@@ -1974,7 +2052,7 @@ public class MainActivity extends Activity {
     }
     private void researchStandardSettings(){
         ToolMenu menu=new ToolMenu("Research prompt");
-        boolean custom=!researchStandard().equals(ResearchStandard.withQualifiers(ResearchStandard.OFFLINE));
+        boolean custom=!researchStandard().equals(ResearchStandard.withQualifiers(study.standard()));
         menu.group(custom?"Custom instructions":"Built-in instructions");
         menu.item("file-text","Read current prompt",true,()->previewStandard(researchStandard(),false));
         menu.group("Update instructions");
@@ -1990,15 +2068,18 @@ public class MainActivity extends Activity {
                 }catch(IOException e){input.setError(e.getMessage());}
             });
         });
-        if(custom)menu.item("rotate-ccw","Restore built-in prompt",true,()->previewStandard(ResearchStandard.OFFLINE,true));
+        if(custom)menu.item("rotate-ccw","Restore built-in prompt",true,()->previewStandard(study.standard(),true));
         gap(menu.rows,12);
         add(menu.rows,text("Changes apply to future batches. Lingua adds the return format automatically.",13,muted,false));
         menu.show();
     }
     private java.lang.ref.WeakReference<TextView> syncCaption=new java.lang.ref.WeakReference<>(null);
     private boolean pilotBusy,pilotManual,pilotDirty;
+    private StudyProfile syncStudy;
+    private SharedPreferences syncState;
     private static final int SYNC_AUTH=6104;
-    private SharedPreferences pilotPrefs(){return getSharedPreferences(prefs.getBoolean("fullSync",false)?"fullDictionary":"expandedPilot",MODE_PRIVATE);}
+    private boolean fullSync(){return !study.original()||prefs.getBoolean("fullSync",false);}
+    private SharedPreferences pilotPrefs(){return getSharedPreferences(android.net.Uri.encode(study.key(fullSync()?"fullDictionary":"expandedPilot")),MODE_PRIVATE);}
     private final Runnable autoPilot=new Runnable(){
         public void run(){
             mainHandler.removeCallbacks(this);
@@ -2008,7 +2089,7 @@ public class MainActivity extends Activity {
         }
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener pilotListener=(store,key)->{
-        if("vocab".equals(key)||"batchHistory".equals(key))requestIndex(null,0);
+        if("vocab".equals(key)||study.key("batchHistory").equals(key))requestIndex(null,0);
         if("vocab".equals(key)){
             if(pilotBusy)pilotDirty=true;
             if(!pilotPrefs().getBoolean("auto",false))return;
@@ -2023,11 +2104,12 @@ public class MainActivity extends Activity {
         SharedPreferences state=pilotPrefs();
         String id=state.getString("id","");
         if(id.isEmpty()){
+            if(dictionarySize()==0){toast("Save a word in "+study.label()+" before linking a spreadsheet.");return;}
             if(ensureResearchIds())preparePilot(false);
             return;
         }
         LinearLayout form=studioForm();
-        add(form,sectionTitle(prefs.getBoolean("fullSync",false)?"Thai dictionary":"Five-word test"));
+        add(form,sectionTitle(fullSync()?study.label():"Five-word test"));
         gap(form,6);
         add(form,text(state.getString("status","Waiting for verification"),Design.BODY,muted,false));
         long time=state.getLong("verified",0);
@@ -2041,8 +2123,8 @@ public class MainActivity extends Activity {
             mainHandler.removeCallbacks(autoPilot);
             if(on)mainHandler.postDelayed(autoPilot,1500);
         });
-        add(form,text("Checks after edits, on reopening and every minute while Lingua is open. Review changes to words and meanings before applying them.",Design.LABEL,muted,false));
-        if(prefs.getBoolean("fullSync",false))add(form,text("New Thai–English words are added to this spreadsheet automatically when sync is on.",Design.LABEL,muted,false));
+        add(form,text("Checks after edits, on reopening and every minute while this dictionary is active. Review changes to words and meanings before applying them.",Design.LABEL,muted,false));
+        if(fullSync())add(form,text("New words in "+study.label()+" are added to this spreadsheet automatically when sync is on.",Design.LABEL,muted,false));
         CheckBox incoming=studyCheck("Receive edits from Sheets",state.getBoolean("notes",false));
         add(form,incoming);
         incoming.setOnCheckedChangeListener((b,on)->state.edit().putBoolean("notes",on).apply());
@@ -2051,23 +2133,23 @@ public class MainActivity extends Activity {
             if(pilotBusy){toast("Wait for sync to finish");return;}
             try{
                 JSONArray ids=new JSONArray(state.getString("ids","[]"));
-                if(!DictionarySync.aligned(DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),DictionarySync.rows(vocab,ids),ids.length()).toString().equals(state.getString("undoBase","")))throw new Exception();
+                if(!DictionarySync.aligned(DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),DictionarySync.rows(vocab,ids,study),ids.length()).toString().equals(state.getString("undoBase","")))throw new Exception();
                 JSONArray copy=new JSONArray(vocab.toString());
                 DictionarySync.applyNotes(copy,ids,new JSONArray(state.getString("undoNotes","[]")),true);
-                DictionarySync.rows(copy,ids);
+                DictionarySync.rows(copy,ids,study);
                 installSyncCopy(copy,"Undo spreadsheet edit");
                 state.edit().remove("undoNotes").remove("undoBase").apply();
                 saveReviews();sheet.dismiss();toast("Previous fields restored");
             }catch(Exception ex){toast("Entries changed since the import");}
         }));
-        if(!prefs.getBoolean("fullSync",false)&&time>0)add(form,link("Sync whole Thai dictionary",()->{
+        if(!fullSync()&&time>0)add(form,link("Sync whole Thai dictionary",()->{
             if(pilotBusy)return;
             sheet.dismiss();
             if(ensureResearchIds())preparePilot(false,true);
         }));
         add(form,link("Disconnect spreadsheet",()->{
             if(pilotBusy){toast("Wait for this check to finish");return;}
-            state.edit().clear().apply();prefs.edit().remove("fullSync").apply();sheet.dismiss();toast("Disconnected · Spreadsheet kept in Drive");
+            state.edit().clear().apply();if(study.original())prefs.edit().remove("fullSync").apply();sheet.dismiss();toast("Disconnected · Spreadsheet kept in Drive");
         }));
     }
     private void installSyncCopy(JSONArray copy,String reason)throws Exception{
@@ -2088,24 +2170,25 @@ public class MainActivity extends Activity {
         SharedPreferences state=pilotPrefs();
         boolean create=expand||state.getString("id","").isEmpty();
         if(automatic&&create)return;
-        boolean growing=!create&&prefs.getBoolean("fullSync",false);
+        boolean growing=!create&&fullSync();
         if(growing&&!ensureResearchIds())return;
         pilotDirty=false;pilotBusy=true;pilotManual=!automatic;pilotOrigin=body;
+        StudyProfile pair=study;syncState=state;boolean full=fullSync();
         String snapshot=prefs.getString("vocab","[]");
         LinearLayout origin=body;
         io.execute(()->{
             try{
                 JSONArray entries=new JSONArray(snapshot);
                 String prior=getSharedPreferences("dictionarySync",MODE_PRIVATE).getString("ids","");
-                JSONArray ids=(expand||(create&&prefs.getBoolean("fullSync",false)))?DictionarySync.all(entries):create?(prior.isEmpty()?DictionarySync.choose(entries):new JSONArray(prior)):new JSONArray(state.getString("ids","[]"));
-                if(create&&!expand&&!prefs.getBoolean("fullSync",false)&&ids.length()!=5)throw new Exception();
-                JSONArray selection=growing?DictionarySync.extend(ids,entries):ids;
+                JSONArray ids=(expand||(create&&full))?DictionarySync.all(entries,pair):create?(prior.isEmpty()?DictionarySync.choose(entries):new JSONArray(prior)):new JSONArray(state.getString("ids","[]"));
+                if(create&&!expand&&!full&&ids.length()!=5)throw new Exception();
+                JSONArray selection=growing?DictionarySync.extend(ids,entries,pair):ids;
                 JSONArray rows=DictionarySync.aligned(create?new JSONArray():DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),
-                    DictionarySync.rows(entries,selection),ids.length());
+                    DictionarySync.rows(entries,selection,pair),ids.length());
                 boolean unchanged=rows.toString().equals(state.getString("base",""));
                 runOnUiThread(()->{
                     pilotBusy=false;
-                    if(!foreground||isDestroyed()||isFinishing()||(!automatic&&origin!=body))return;
+                    if(pair!=study||!foreground||isDestroyed()||isFinishing()||(!automatic&&origin!=body))return;
                     if(automatic&&(!state.getBoolean("auto",false)||(unchanged&&!state.getBoolean("notes",false))))return;
                     if(!snapshot.equals(prefs.getString("vocab","[]"))){
                         if(!automatic)toast("Dictionary changed · Try again");
@@ -2113,9 +2196,9 @@ public class MainActivity extends Activity {
                     }
                     if(!create){authorizePilot(selection,rows,!automatic);return;}
                     LinearLayout form=studioForm();
-                    add(form,sectionTitle(ids.length()+" Thai words · "+(rows.length()-1)+" meanings"));
+                    add(form,sectionTitle(ids.length()+" "+pair.source+" words · "+(rows.length()-1)+" meanings"));
                     gap(form,8);
-                    add(form,text("Create a separate Google spreadsheet. Each meaning gets a row with its reading, English translation, examples and research. Private notes, book excerpts and pictures stay here.",Design.BODY,muted,false));
+                    add(form,text("Create a separate Google spreadsheet. Each meaning gets a row with its reading, translation, examples and research. Private notes, book excerpts and pictures stay here.",Design.BODY,muted,false));
                     gap(form,12);
                     String last="";
                     for(int i=1;i<rows.length();i++){
@@ -2128,26 +2211,27 @@ public class MainActivity extends Activity {
                     }
                     gap(form,12);
                     add(form,text("Two-way sync includes research details. Word and meaning changes need approval. You can pause sync at any time.",Design.LABEL,muted,false));
-                    formSheet("Dictionary sync",form,expand?"Create dictionary sheet":"Create test sheet",d->{
+                    formSheet("Dictionary sync",form,(expand||full)?"Create dictionary sheet":"Create test sheet",d->{
                         d.dismiss();
-                        if(!pilotBusy&&(expand||!state.contains("id"))&&snapshot.equals(prefs.getString("vocab","[]"))){
+                        if(pair==study&&!pilotBusy&&(expand||!state.contains("id"))&&snapshot.equals(prefs.getString("vocab","[]"))){
                             if(expand)prefs.edit().putBoolean("fullSync",true).apply();
                             authorizePilot(ids,rows,true);
                         }
                         else dictionarySync();
                     });
                 });
-            }catch(Exception ex){runOnUiThread(()->pilotEnd(ex instanceof DictionarySync.Conflict?ex.getMessage():create?"Five distinct saved Thai words are needed.":"Could not prepare the linked dictionary.",false));}
+            }catch(Exception ex){runOnUiThread(()->pilotEnd(ex instanceof DictionarySync.Conflict?ex.getMessage():create&&!full?"Five distinct saved Thai words are needed.":"Could not prepare the linked dictionary.",false));}
         });
     }
     private void authorizePilot(JSONArray ids,JSONArray rows,boolean manual){
         if(pilotBusy)return;
         pilotBusy=true;pilotManual=manual;pilotSelection=ids;pilotRows=rows;
+        syncStudy=study;syncState=pilotPrefs();
         if(manual)toast("Connecting to Google Sheets…");
         AuthorizationRequest request=AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(
             new com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/drive.file"))).build();
         Identity.getAuthorizationClient(this).authorize(request).addOnSuccessListener(result->{
-            if(isDestroyed()||isFinishing()||!foreground){pilotBusy=false;return;}
+            if(syncStudy!=study||isDestroyed()||isFinishing()||!foreground){pilotBusy=false;return;}
             try{
                 if(!result.hasResolution())pilotAccess(result.getAccessToken());
                 else if(manual)startIntentSenderForResult(result.getPendingIntent().getIntentSender(),SYNC_AUTH,null,0,0,0);
@@ -2176,7 +2260,9 @@ public class MainActivity extends Activity {
     }
     private void pilotAccess(String token){
         if(!pilotBusy||pilotRows==null||isDestroyed())return;
-        SharedPreferences state=pilotPrefs();
+        if(syncStudy!=study){pilotBusy=false;return;}
+        SharedPreferences state=syncState;
+        StudyProfile pair=syncStudy;
         JSONArray rows=pilotRows,ids=pilotSelection;
         boolean manual=pilotManual;
         io.execute(()->{
@@ -2216,14 +2302,14 @@ public class MainActivity extends Activity {
                     if(edits.length()>0){
                         String original=prefs.getString("vocab","[]");
                         JSONArray copy=new JSONArray(original);
-                        if(!DictionarySync.aligned(base,DictionarySync.rows(copy,ids),ids.length()).toString().equals(rows.toString()))throw new DictionarySync.Conflict();
+                        if(!DictionarySync.aligned(base,DictionarySync.rows(copy,ids,pair),ids.length()).toString().equals(rows.toString()))throw new DictionarySync.Conflict();
                         DictionarySync.applyNotes(copy,ids,edits,false);
-                        String merged=DictionarySync.aligned(base,DictionarySync.rows(copy,ids),ids.length()).toString();
+                        String merged=DictionarySync.aligned(base,DictionarySync.rows(copy,ids,pair),ids.length()).toString();
                         StringBuilder review=new StringBuilder();
                         for(int k=0;k<edits.length();k++){
                             JSONArray change=edits.getJSONArray(k);
                             int c=change.getInt(3);
-                            if(c==0||c==2||c==17||c==18)review.append(DictionarySync.HEADER[c]).append(" · ").append(change.getString(1)).append(" → ").append(change.getString(2)).append("\n");
+                            if(c==0||c==2||c==17||c==18)review.append(rows.getJSONArray(0).getString(c)).append(" · ").append(change.getString(1)).append(" → ").append(change.getString(2)).append("\n");
                         }
                         JSONArray observed=new JSONArray(rows.toString());
                         Map<String,JSONArray> keyed=new HashMap<>();
@@ -2235,7 +2321,7 @@ public class MainActivity extends Activity {
                         DictionarySync.changes(observed,new JSONArray(merged),remote);
                         Runnable accept=()->{
                             try{
-                                if(isDestroyed()||isFinishing()||!foreground||!state.getBoolean("notes",false)
+                                if(study!=pair||isDestroyed()||isFinishing()||!foreground||!state.getBoolean("notes",false)
                                     ||(!manual&&!state.getBoolean("auto",false))||!ids.toString().equals(state.getString("ids",""))
                                     ||!original.equals(prefs.getString("vocab","[]"))||!state.getString("base","").equals(base.toString()))throw new Exception();
                                 installSyncCopy(copy,"Google Sheets");
@@ -2247,6 +2333,7 @@ public class MainActivity extends Activity {
                             }catch(Exception e){pilotEnd("Entries changed · Check again",false);}
                         };
                         runOnUiThread(()->{
+                            if(study!=pair){pilotBusy=false;return;}
                             if(review.length()==0){accept.run();return;}
                             if(!manual||!foreground||isDestroyed()||pilotOrigin!=body){pilotEnd("Review changes with Sync now",false);return;}
                             LinearLayout form=studioForm();
@@ -2283,8 +2370,9 @@ public class MainActivity extends Activity {
         });
     }
     private void pilotEnd(String message,boolean success){
-        pilotPrefs().edit().putString("status",message).apply();
+        syncState.edit().putString("status",message).apply();
         pilotBusy=false;pilotRows=null;pilotSelection=null;
+        if(syncState!=pilotPrefs())return;
         if(isDestroyed()||isFinishing()||!foreground)return;
         TextView caption=syncCaption.get();
         if(caption!=null&&caption.isAttachedToWindow())caption.setText(message);
@@ -2293,13 +2381,14 @@ public class MainActivity extends Activity {
         if(pilotManual)toast(message);
         if(success&&pilotManual)dictionarySync();
     }
+    private StudyProfile pendingStudy;
     private boolean pendingStandard;
     private String pendingSheet,pendingRows;
     private static final int SHEETS_AUTH=6103;
     private void sheetConnection(String table){sheetConnection(table,false);}
     private void sheetConnection(String table,boolean updating){
         LinearLayout form=studioForm();
-        EditText url=studioField(form,"Google Sheets link",prefs.getString("researchWorkbook",""),false);
+        EditText url=studioField(form,"Google Sheets link",prefs.getString(study.key("researchWorkbook"),""),false);
         add(form,text(updating?"Read the Research prompt tab for a preview. This action does not upload any vocabulary.":table==null?"Check the Research inbox for ready rows. You choose which changes to accept.":"Send only this batch to Research inbox. Lingua creates the tab if needed and skips keys already present.",Design.BODY,ink,false));
         gap(form,12);
         add(form,text(updating?"Google will request read access to spreadsheets. Lingua reads the linked research standard.":"Google grants access to spreadsheets on your account. Lingua uses only the linked workbook. People with access to it can see the submitted words and any included excerpts.",Design.LABEL,muted,false));
@@ -2314,7 +2403,7 @@ public class MainActivity extends Activity {
             if(pendingSheet!=null){toast("Already connecting");return;}
             pendingSheet="https://docs.google.com/spreadsheets/d/"+id+"/edit";
             pendingStandard=updating;pendingRows=table;
-            prefs.edit().putString("researchWorkbook",pendingSheet).apply();d.dismiss();
+            pendingStudy=study;prefs.edit().putString(study.key("researchWorkbook"),pendingSheet).apply();d.dismiss();
             AuthorizationRequest request=AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(
                 new com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/spreadsheets"+(updating?".readonly":"")))).build();
             Identity.getAuthorizationClient(this).authorize(request).addOnSuccessListener(result->{
@@ -2333,7 +2422,8 @@ public class MainActivity extends Activity {
     }
     private void finishSheetAccess(String token){
         String link=pendingSheet,table=pendingRows;
-        if(link==null||token==null||screen!=2){sheetAuthError();return;}
+        StudyProfile pair=pendingStudy;
+        if(pair!=study||link==null||token==null||screen!=2){sheetAuthError();return;}
         boolean updating=pendingStandard;
         toast(updating?"Reading research prompt…":table==null?"Checking results…":"Sending batch…");
         io.execute(()->{
@@ -2343,7 +2433,7 @@ public class MainActivity extends Activity {
                 String result=updating?sheets.standard():table==null?sheets.read():"";
                 runOnUiThread(()->{
                     clearSheetRequest();
-                    if(isFinishing()||isDestroyed()||screen!=2)return;
+                    if(pair!=study||isFinishing()||isDestroyed()||screen!=2)return;
                     if(updating)previewStandard(result,true);
                     else if(table!=null){recordBatch(table,"Google Sheets",0);toast(sent==0?"Already in the inbox":sent+" rows verified in Sheets");}
                     else if(result.isEmpty())toast("The inbox is empty");
@@ -2360,11 +2450,11 @@ public class MainActivity extends Activity {
         menu.group("Export research");
         menu.item("words","Marked words · "+researchScope(2).size(),true,()->researchFormat(2));
         menu.item("list-filter","Filtered words · "+matchingWords().size(),true,()->researchFormat(1));
-        menu.item("book","All saved entries · "+vocab.length(),true,()->researchFormat(0));
+        menu.item("book","All saved entries · "+dictionarySize(),true,()->researchFormat(0));
         menu.group("Research tools");
         menu.item("copy","Copy a prompt",true,()->researchFocus("Research prompts",this::researchPrompt));
         menu.item("search","Find shared translations",true,this::checkGlosses);
-        if(prefs.contains("researchUndo")){
+        if(prefs.contains(study.key("researchUndo"))){
             menu.group("Recover");
             menu.item("undo-2","Undo last import",true,this::undoResearch);
         }
@@ -2375,24 +2465,25 @@ public class MainActivity extends Activity {
         actionMenu("Research file",new String[]{"table-2","file-text"},new String[]{"Google Sheets · CSV","JSON"},format->exportResearch(scope,format));
     }
     private void researchPrompt(int n){
-        LinearLayout form=studioForm();String key="researchPrompt"+n;
-        EditText field=studioField(form,"Instructions for your external assistant",ResearchStandard.withQualifiers(prefs.getString(key,ResearchFile.prompt(n,researchStandard()))),true);
-        add(form,link("Restore original",()->field.setText(ResearchFile.prompt(n,researchStandard()))));
-        formSheet(ResearchFile.TITLES[n],form,"Copy prompt",dlg->{
+        LinearLayout form=studioForm();String key=study.key("researchPrompt"+n);
+        EditText field=studioField(form,"Instructions for your external assistant",prefs.getString(key,study.filePrompt(n,researchStandard())),true);
+        add(form,link("Restore original",()->field.setText(study.filePrompt(n,researchStandard()))));
+        formSheet(study.focus(n),form,"Copy prompt",dlg->{
             String value=field.getText().toString().trim();if(value.isEmpty())return;
             getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Research",value));
             SharedPreferences.Editor edit=prefs.edit();
-            if(value.equals(ResearchFile.prompt(n,researchStandard()).trim()))edit.remove(key);else edit.putString(key,value);
+            if(value.equals(study.filePrompt(n,researchStandard()).trim()))edit.remove(key);else edit.putString(key,value);
             edit.apply();dlg.dismiss();acknowledge("Prompt copied",CompletionMark.Kind.COPY);
         });
     }
     private void checkGlosses(){
+        StudyProfile pair=study;
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
             try{
-                String report=ResearchFile.overlaps(new JSONArray(snapshot));
+                String report=ResearchFile.overlaps(pair.entries(new JSONArray(snapshot)));
                 runOnUiThread(()->{
-                    if(!researchCurrent(snapshot))return;
+                    if(pair!=study||!researchCurrent(snapshot))return;
                     LinearLayout form=studioForm();
                     add(form,text(report,Design.BODY,ink,false));
                     formSheet("Shared translations",form,"Done",Dialog::dismiss);
@@ -2462,6 +2553,9 @@ public class MainActivity extends Activity {
         });
     }
     private void reviewResearch(String snapshot,ResearchBatch.Result result){
+        for(ResearchFile.Proposal change:result.changes)if(!study.includes(change.after)){
+            toast("Switch to the matching dictionary before importing these results.");return;
+        }
         if(result.changes.isEmpty()){
             if(result.issues.isEmpty()&&result.pending.isEmpty())finishDelivery(result.delivery);
             researchReport(result,Collections.emptyList(),Collections.emptyList(),0);
@@ -2719,7 +2813,7 @@ public class MainActivity extends Activity {
                 examples(sense,entry,meaning);
                 groups(sense,ReviewFields.SENSE_GROUPS,ResearchFile.SENSE,ResearchFile.LABELS,entry,meaning);
             }
-            groups(entry,ReviewFields.WORD_GROUPS,ResearchFile.WORD,ResearchFile.NAMES,entry,preferred(entry));
+            groups(entry,ReviewFields.WORD_GROUPS,ResearchFile.WORD,study.wordLabels(),entry,preferred(entry));
         }
         void groups(JSONObject data,String[][] groups,String[] fields,String[] labels,JSONObject entry,String meaning){
             for(String[] group:groups){
@@ -2750,7 +2844,7 @@ public class MainActivity extends Activity {
                 for(int i=0;i<keys.length;i++){
                     String value=ReviewFields.exampleText(sense,keys,i);
                     if(value.isEmpty())continue;
-                    if(i==1&&isThai(entry.optString("source"))&&!prefs.getBoolean("exampleRoman",true))continue;
+                    if(i==1&&!prefs.getBoolean(study.key("exampleRoman"),true))continue;
                     if(i==3)source(example,"Source",value);
                     else{
                         gap(example,4);
@@ -2805,7 +2899,7 @@ public class MainActivity extends Activity {
                 String encoded=updated.toString(),hash=researchHash(encoded);
                 runOnUiThread(()->{
                     if(body!=origin||!researchCurrent(snapshot)){toast("Dictionary changed. Review again.");return;}
-                    prefs.edit().putString("vocab",encoded).putString("researchUndo",snapshot).putString("researchAfter",hash).apply();
+                    prefs.edit().putString("vocab",encoded).putString(study.key("researchUndo"),snapshot).putString(study.key("researchAfter"),hash).apply();
                     vocab=updated;
                     if(selected.size()==result.changes.size()&&result.issues.isEmpty())finishDelivery(result.delivery);
                     recordBatch(null,result.delivery.isEmpty()?"Entries imported":"Imported from Google Sheets",selected.size());
@@ -2815,15 +2909,15 @@ public class MainActivity extends Activity {
         });
     }
     private void undoResearch(){
-        String previous=prefs.getString("researchUndo",null),snapshot=prefs.getString("vocab","[]");
+        String previous=prefs.getString(study.key("researchUndo"),null),snapshot=prefs.getString("vocab","[]");
         if(previous==null){toast("No import to undo");return;}
         confirmSheet("Undo last import","Restore the dictionary as it was before the last research import? This works until you change a word or grade a card.","Undo import",()->io.execute(()->{
             try{
-                if(!researchHash(snapshot).equals(prefs.getString("researchAfter","")))throw new IOException();
+                if(!researchHash(snapshot).equals(prefs.getString(study.key("researchAfter"),"")))throw new IOException();
                 JSONArray restored=new JSONArray(previous);
                 runOnUiThread(()->{
                     if(!researchCurrent(snapshot)){toast("Dictionary changed");return;}
-                    vocab=restored;prefs.edit().putString("vocab",previous).remove("researchUndo").remove("researchAfter").apply();
+                    vocab=restored;prefs.edit().putString("vocab",previous).remove(study.key("researchUndo")).remove(study.key("researchAfter")).apply();
                     showWords();toast("Research import undone");
                 });
             }catch(Exception ex){runOnUiThread(()->toast("Later edits prevent undo"));}
@@ -2838,7 +2932,7 @@ public class MainActivity extends Activity {
         menu.item("notebook-pen","Research",true,this::externalResearch);
         menu.group("Lookup and pronunciation");
         menu.item("hard-drive","Offline dictionaries",true,this::dictionaryManager);
-        menu.item("audio","Thai pronunciation",true,this::thaiDictionaryMenu);
+        if(study.thai())menu.item("audio","Thai pronunciation",true,this::thaiDictionaryMenu);
         menu.item("languages","Translation provider",true,()->wordProvider(this::showWords));
         menu.group("Your data");
         menu.item("download","Export dictionary",true,this::exportMenu);
@@ -2863,8 +2957,8 @@ public class MainActivity extends Activity {
         return names;
     }
     private List<String> wordCollections(){
-        Set<String> names=new TreeSet<>(prefs.getStringSet("wordCollections",Collections.emptySet()));
-        for(int i=0;i<vocab.length();i++)names.addAll(memberships(vocab.optJSONObject(i)));
+        Set<String> names=new TreeSet<>(prefs.getStringSet(study.key("wordCollections"),Collections.emptySet()));
+        for(int i=0;i<vocab.length();i++)if(study.includes(vocab.optJSONObject(i)))names.addAll(memberships(vocab.optJSONObject(i)));
         return new ArrayList<>(names);
     }
     private void createCollection(java.util.function.Consumer<String> done){
@@ -2874,7 +2968,7 @@ public class MainActivity extends Activity {
             if(name.isEmpty()||name.length()>60){field.setError("Use 1–60 characters");return;}
             Set<String> names=new HashSet<>(wordCollections());
             for(String existing:names)if(existing.equalsIgnoreCase(name)){field.setError("Already exists");return;}
-            names.add(name);prefs.edit().putStringSet("wordCollections",names).apply();
+            names.add(name);prefs.edit().putStringSet(study.key("wordCollections"),names).apply();
             dlg.dismiss();done.accept(name);
         });
     }
@@ -2895,10 +2989,10 @@ public class MainActivity extends Activity {
                 confirmSheet("Delete collection?","All words will stay in your dictionary.","Delete",()->{
                     Set<String> keep=new HashSet<>(wordCollections());keep.remove(name);
                     for(int i=0;i<vocab.length();i++){
-                        JSONObject entry=vocab.optJSONObject(i);Set<String> tags=memberships(entry);
+                        JSONObject entry=vocab.optJSONObject(i);if(!study.includes(entry))continue;Set<String> tags=memberships(entry);
                         if(tags.remove(name))try{entry.put("wordCollections",new JSONArray(tags));}catch(JSONException e){throw new IllegalStateException(e);}
                     }
-                    prefs.edit().putStringSet("wordCollections",keep).putString("vocab",vocab.toString()).apply();
+                    prefs.edit().putStringSet(study.key("wordCollections"),keep).putString("vocab",vocab.toString()).apply();
                     if(collectionFilter.equals(name))collectionFilter="";showWords();
                 });
             });
@@ -2970,7 +3064,7 @@ public class MainActivity extends Activity {
         wordFilter="All";alphabetical=false;
     }
     private static final String[] CARD_STYLES={"Word first","Meaning first","Picture first","Word with picture","Listen first"};
-    private int practiceStyle(){return prefs.getInt("practiceStyle",0);}
+    private int practiceStyle(){return prefs.getInt(study.key("practiceStyle"),0);}
     private void showReviewHome(){
         LinearLayout col=scroll(),hero=horizontal(),summary=vertical();
         ArrayList<Integer> matches=matchingWords();
@@ -2992,7 +3086,7 @@ public class MainActivity extends Activity {
         divider(col);
         int style=practiceStyle(),count=matches.size();
         groupRow(col,"Free practice",CARD_STYLES[style],()->sheetMenu("Practice style",CARD_STYLES,style,i->{
-            prefs.edit().putInt("practiceStyle",i).apply();showWords();
+            prefs.edit().putInt(study.key("practiceStyle"),i).apply();showWords();
         }));
         divider(col);gap(col,18);
         if(style>=2){
@@ -3012,7 +3106,7 @@ public class MainActivity extends Activity {
                 add(col,action("Scheduled review · "+Math.min(20,due),false,()->reviewSession(false)));
                 add(col,text("Rate up to 20 due words to schedule your next review.",Design.LABEL,muted,false));
             }
-        }else if(vocab.length()==0)add(col,action("Look up a word",true,()->{dictionaryTab=0;lookupQuery="";showWords();}));
+        }else if(dictionarySize()==0)add(col,action("Look up a word",true,()->{dictionaryTab=0;lookupQuery="";showWords();}));
         else add(col,text("No words match. Change the filters to practise a different group.",Design.BODY,muted,false));
         gap(col,22);divider(col);
         groupRow(col,"Learning progress","",this::studyStats);
@@ -3059,10 +3153,10 @@ public class MainActivity extends Activity {
         });
     }
     private void exportMenu(){
-        if(vocab.length()==0){toast("Save a word before exporting");return;}
+        if(dictionarySize()==0){toast("Save a word before exporting");return;}
         int count=matchingWords().size();
         ToolMenu menu=new ToolMenu("Export dictionary");
-        menu.item("book","All saved entries · "+vocab.length(),true,()->exportFormat(0,vocab.length()));
+        menu.item("book","All saved entries · "+dictionarySize(),true,()->exportFormat(0,dictionarySize()));
         menu.item("list-filter","Current results · "+count,true,()->exportFormat(1,count));
         menu.item("sliders-horizontal","Choose filters",true,()->{dictionaryTab=1;showWords();savedFilters();});
         menu.show();
@@ -3082,7 +3176,7 @@ public class MainActivity extends Activity {
         boolean filtered=req==CSV_FILTERED||req==PDF_FILTERED;
         ArrayList<Integer> indices=new ArrayList<>();
         if(filtered)indices=matchingWords();
-        else for(int i=vocab.length()-1;i>=0;i--)indices.add(i);
+        else for(int i=vocab.length()-1;i>=0;i--)if(study.includes(vocab.optJSONObject(i)))indices.add(i);
         Map<String,String> titles=new HashMap<>();
         for(Book book:books)titles.put(book.id,book.title);
         ArrayList<String[]> rows=new ArrayList<>(indices.size());
@@ -3114,14 +3208,14 @@ public class MainActivity extends Activity {
     }
 
     private void savedFilters(){
-        ToolMenu menu=new ToolMenu(dictionaryTab==2?"Practice filters":dictionaryTab==3?"Research filters":"Saved words");
+        ToolMenu menu=new ToolMenu(dictionaryTab==2?"Practice filters":dictionaryTab==3?"Research filters":"Personal dictionary");
         menu.item("search","Search words",true,()->filterAction(8));
         menu.item("arrow-up-down",alphabetical?"Sort by newest":"Sort alphabetically",false,()->filterAction(0));
         menu.group("Filter by");
-        String[] labels={"Language","Book","Part of speech","Date added","Learning","Collection","Research"};
-        String[] values={savedLanguage,savedBookLabel(),savedPart,dateLabel(),wordFilter,collectionFilter,ResearchProgress.label(researchFilter)};
+        String[] labels={"Book","Part of speech","Date added","Learning","Collection","Research"};
+        String[] values={savedBookLabel(),savedPart,dateLabel(),wordFilter,collectionFilter,ResearchProgress.label(researchFilter)};
         for(int i=0;i<labels.length;i++){
-            int index=i+1;
+            int index=i+2;
             groupRow(menu.rows,labels[i],values[i].isEmpty()?"All":values[i],()->{menu.dialog.dismiss();filterAction(index);});
         }
         divider(menu.rows);
@@ -3131,26 +3225,16 @@ public class MainActivity extends Activity {
     }
     private void filterAction(int n){
             if(n==0){alphabetical=!alphabetical;showWords();}
-            if(n==1){
-                TreeSet<String> languages=new TreeSet<>();
-                for(int i=0;i<vocab.length();i++){
-                    JSONObject j=vocab.optJSONObject(i);
-                    if(j!=null)languages.add(j.optString("source"));
-                }
-                ArrayList<String> options=new ArrayList<>(languages);
-                options.add(0,"All languages");
-                sheetMenu("Source language",options.toArray(new String[0]),savedLanguage.isEmpty()?0:options.indexOf(savedLanguage),k->{savedLanguage=k==0?"":options.get(k);showWords();});
-            }
             if(n==2){
                 ArrayList<String> options=new ArrayList<>();
                 options.add("All books");options.add("No linked book");
                 int bookIndex=savedBook.isEmpty()?0:1;
-                for(Book b:books){if(b.id.equals(savedBook))bookIndex=options.size();options.add(b.title);}
-                sheetMenu("Book",options.toArray(new String[0]),bookIndex,k->{savedBook=k==0?"":k==1?"-":books.get(k-2).id;showWords();});
+                ArrayList<Book> filtered=new ArrayList<>();for(Book b:books){if(!study.matches(b.source,b.target))continue;filtered.add(b);if(b.id.equals(savedBook))bookIndex=options.size();options.add(b.title);}
+                sheetMenu("Book",options.toArray(new String[0]),bookIndex,k->{savedBook=k==0?"":k==1?"-":filtered.get(k-2).id;showWords();});
             }
             if(n==3){
                 TreeSet<String> parts=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-                for(int i=0;i<vocab.length();i++)if(vocab.optJSONObject(i)!=null)parts.add(wordClass(vocab.optJSONObject(i)));
+                for(int i=0;i<vocab.length();i++)if(study.includes(vocab.optJSONObject(i)))parts.add(wordClass(vocab.optJSONObject(i)));
                 ArrayList<String> labels=new ArrayList<>(parts);labels.add(0,"All words");
                 sheetMenu("Part of speech",labels.toArray(new String[0]),savedPart.isEmpty()?0:labels.indexOf(savedPart),k->{savedPart=k==0?"":labels.get(k);showWords();});
             }
@@ -3271,7 +3355,7 @@ public class MainActivity extends Activity {
 
     private final class LookupScreen {
         final int token=generation;
-        final String source=prefs.getString("lookup:source","Thai"), target=prefs.getString("lookup:target","English");
+        final String source=study.source,target=study.target;
         final String src=locale(source).getLanguage(),dst=locale(target).getLanguage();
         final String historyKey="lookup:recent:"+src+":"+dst;
         final Map<String,String> starter=DictionarySearch.starter(DICT,src,dst);
@@ -3280,27 +3364,8 @@ public class MainActivity extends Activity {
         Runnable pending;
         volatile int revision;
 
-        void changePair(String from,String to){
-            prefs.edit().putString("lookup:source",from).putString("lookup:target",to).apply();
-            lookupQuery="";
-            showWords();
-        }
-
         void show(){
-            LinearLayout col=scroll(),pair=horizontal();
-            TextView from=link(source,()->pickLanguage("Look up in",s->changePair(s,target)));
-            TextView to=link(target,()->pickLanguage("Translate into",s->changePair(source,s)));
-            from.setTextSize(Design.BODY);to.setTextSize(Design.BODY);
-            weight(pair,from);
-            ImageView swap=new ImageView(MainActivity.this);
-            swap.setImageResource(R.drawable.dictionary_swap);
-            swap.setColorFilter(muted);
-            swap.setScaleType(ImageView.ScaleType.CENTER);
-            swap.setContentDescription("Swap languages");
-            touch(swap,Color.TRANSPARENT,Design.RADIUS,()->changePair(target,source));
-            pair.addView(swap,new LinearLayout.LayoutParams(d(48),d(48)));
-            weight(pair,to);
-            add(col,pair);
+            LinearLayout col=scroll();
             gap(col,6);
             LinearLayout bar=horizontal();
             search.setContentDescription("Search "+source+" words and phrases");
@@ -3374,6 +3439,10 @@ public class MainActivity extends Activity {
             }
             int daily=(Calendar.getInstance().get(Calendar.DAY_OF_YEAR)-1)%DictionarySearch.EXAMPLES.length;
             gap(results,22);
+            if(starter.isEmpty()&&recent().isEmpty()){
+                add(results,text("Look up a word in "+source+" or tap one in a book to save it here.",Design.BODY,muted,false));
+                gap(results,12);groupRow(results,"Offline dictionaries","Manage",MainActivity.this::dictionaryManager);return;
+            }
             if(!starter.isEmpty()){
                 boolean reverse=src.equals("en");
                 String[] e=DictionarySearch.EXAMPLES[daily];
@@ -3581,7 +3650,7 @@ public class MainActivity extends Activity {
             controls.addView(link("All saved",this::showWords));add(col,controls);divider(col);
             VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);list.replaceRows(entries);return;
         }
-        EditText search=shelfSearch("Search saved words",wordQuery);
+        EditText search=shelfSearch("Search personal dictionary",wordQuery);
         search.setContentDescription("Search vocabulary");
         weight(controls,clearableSearch(search));
         controls.addView(iconButton("sliders-horizontal","Sort and filter saved words",this::savedFilters));
@@ -3667,7 +3736,8 @@ public class MainActivity extends Activity {
             case 5:
                 category(col,"Word lookup");
                 option(col,"Offline dictionaries","",this::dictionaryManager);
-                option(col,"Thai reading assistance","",this::thaiSettings);
+                option(col,"Personal dictionary",study.label(),this::chooseDictionary);
+                if(study.thai())option(col,"Thai reading assistance","",this::thaiSettings);
                 choice(col,"Panel height","settings:height","Standard","Compact","Standard","Expanded");
                 flag(col,"Show saved meanings first","Open your entry before the selected word action.","settings:personal",!geminiOnTap());
                 flag(col,"Show AI shortcut","Offer translation alongside local definitions.","settings:shortcut",true);break;
@@ -3785,6 +3855,7 @@ public class MainActivity extends Activity {
         setupAudio();
     }
     private void speechOptions(LinearLayout col){
+        option(col,"Personal dictionary",study.label(),this::chooseDictionary);
         category(col,"Voice");
         List<TextToSpeech.EngineInfo> engines=tts.getEngines();
         String[] labels=new String[engines.size()+1];labels[0]="System default";String name=labels[0];
@@ -3805,9 +3876,9 @@ public class MainActivity extends Activity {
         speechSlider(col,true);speechSlider(col,false);
         option(col,"Sequence, pauses & repeat","",this::audioSettings);
         category(col,"In the reader");
-        flag(col,"Paragraph pronunciation","Show a speaker beside each paragraph.","settings:speakText",true);
-        flag(col,"Translation pronunciation","Show a play button for translated paragraphs.","settings:speakTarget",false);
-        flag(col,"Auto-pronunciation","Speak each word you tap.","settings:speakTap",false);
+        flag(col,"Paragraph pronunciation","Show a speaker beside each paragraph.",study.key("settings:speakText"),true);
+        flag(col,"Translation pronunciation","Show a play button for translated paragraphs.",study.key("settings:speakTarget"),false);
+        flag(col,"Auto-pronunciation","Speak each word you tap.",study.key("settings:speakTap"),false);
     }
     private void chooseSpeechVoice(){
         if(!ttsReady){toast("Speech engine is not ready");return;}
@@ -3846,7 +3917,7 @@ public class MainActivity extends Activity {
             public void onProgressChanged(SeekBar v,int p,boolean user){
                 value.setText(speed?String.format(Locale.ROOT,"%.2f×",(p+MIN_SPEED_PERCENT)/100f):p+"%");
                 if(!user)return;
-                if(speed){audioSpeed=(p+MIN_SPEED_PERCENT)/100f;prefs.edit().putFloat("audio:speed",audioSpeed).apply();}
+                if(speed){audioSpeed=(p+MIN_SPEED_PERCENT)/100f;prefs.edit().putFloat(study.key("audio:speed"),audioSpeed).apply();}
                 else prefs.edit().putInt("settings:volume",p).apply();
             }
         };
@@ -3879,8 +3950,9 @@ public class MainActivity extends Activity {
     }
     private void translatorOptions(LinearLayout col){
         category(col,"Languages & access");
-        option(col,"Translation language",prefs.getString("settings:target","English"),()->pickLanguage("Dictionary and new books",s->{
-            prefs.edit().putString("lookup:target",s).putString("settings:target",s).apply();showSettings();
+        option(col,"Personal dictionary",study.label(),this::chooseDictionary);
+        option(col,"Translation language",study.target,()->pickLanguage("Dictionary and new books",s->{
+            useDictionary(study.source,s);prefs.edit().putString("settings:target",s).apply();showSettings();
         }));
         note(col,"Existing books keep their language pair.");
         int keys=0;for(String provider:Ai.PROVIDERS)if(!providerProfile(provider).key.isEmpty())keys++;
@@ -3936,7 +4008,9 @@ public class MainActivity extends Activity {
     private List<StudioAction> orderedActions(boolean enabledOnly){
         Map<String,StudioAction> actions=new LinkedHashMap<>();
         for(int i=0;i<STUDIO_ACTIONS.length;i++){
-            String name=STUDIO_ACTIONS[i];actions.put(name,new StudioAction(name,name,STUDIO_PROMPTS[i],null));
+            String name=STUDIO_ACTIONS[i];
+            if(!study.thai()&&"Thai tones & particles".equals(name))continue;
+            actions.put(name,new StudioAction(name,name,STUDIO_PROMPTS[i],null));
         }
         JSONArray custom=customActions();
         for(int i=0;i<custom.length();i++){
@@ -3946,7 +4020,7 @@ public class MainActivity extends Activity {
         }
         List<StudioAction> ordered=new ArrayList<>();
         try{
-            JSONArray order=new JSONArray(prefs.getString("settings:order","[]"));
+            JSONArray order=new JSONArray(prefs.getString(study.key("settings:order"),"[]"));
             for(int i=0;i<order.length();i++){StudioAction a=actions.remove(order.optString(i));if(a!=null)ordered.add(a);}
         }catch(JSONException ignored){}
         ordered.addAll(actions.values());
@@ -3957,7 +4031,7 @@ public class MainActivity extends Activity {
         if(dest<0||dest>=actions.size()||dest==actions.indexOf(action))return;
         actions.remove(action);actions.add(dest,action);JSONArray ids=new JSONArray();
         for(StudioAction item:actions)ids.put(item.id);
-        prefs.edit().putString("settings:order",ids.toString()).apply();showSettings();
+        prefs.edit().putString(study.key("settings:order"),ids.toString()).apply();showSettings();
     }
     private void actionOptions(LinearLayout col){
         note(col,"Choose actions for the reader’s AI menu. Drag a handle or tap it to move an action.");
@@ -4132,7 +4206,7 @@ public class MainActivity extends Activity {
             return;
         }
         if(req>=190&&req<=196){if(result==RESULT_OK&&data!=null&&data.getData()!=null)researchResult(req,data.getData());return;}if(req>=CSV_ALL&&req<=PDF_FILTERED){if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportWords(req,data.getData());return;}if(req==DICT_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importDictionaryResult(data.getData());return;}if(req>=EXPORT_BACKUP&&req<=IMPORT_WORDS){if(result==RESULT_OK&&data!=null&&data.getData()!=null)portableResult(req,data.getData());return;}if(req==INSTALL_ACCESS){if(getPackageManager().canRequestPackageInstalls())launchInstaller();else toast("Installation permission not granted. You can still download in your browser.");return;}if(req==FULL_BOOK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importWholeBook(data.getData());return;}if(req==BOOK_TEXT||req==BOOK_COVER){if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleBookFile(req,data.getData());return;}if(req==FONT_IMPORT||req==WALLPAPER_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importAppearance(req,data.getData());return;}if(req!=IMPORT||result!=RESULT_OK||data==null||data.getData()==null)return;android.net.Uri uri=data.getData();String title="Imported text";try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){if(cursor!=null&&cursor.moveToFirst()){int i=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)title=cursor.getString(i).replaceFirst("(?i)\\.txt$","");}}catch(Exception ignored){}final String fileTitle=title;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");String content=read(in,2_000_000).replace("\uFEFF","").trim();if(content.isEmpty())throw new IOException("File is empty");runOnUiThread(()->importDialog(fileTitle,content));}catch(Exception e){runOnUiThread(()->toast(e.getMessage()));}});}
-    private void importDialog(String title,String content){LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(10));EditText name=field("Book title",title),source=field("Source language (name or BCP-47 tag)","Thai"),target=field("Translation language","English");add(form,name);gap(form,8);add(form,source);gap(form,8);add(form,target);alert().setTitle("Add to your library").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Import",(a,b)->{String n=name.getText().toString().trim(),s=source.getText().toString().trim(),t=target.getText().toString().trim();if(n.isEmpty()||s.isEmpty()||t.isEmpty()){toast("All fields are required");return;}ArrayList<String> p=new ArrayList<>();for(String chunk:content.split("\\r?\\n+")){String z=chunk.trim();if(!z.isEmpty())splitParagraph(p,z,locale(s));}if(p.isEmpty()){toast("No text found");return;}Book book=new Book(UUID.randomUUID().toString(),n,s,t,p);try{saveBook(book);books.add(book);showLibrary();}catch(Exception e){toast("Could not save book");}}).show();}
+    private void importDialog(String title,String content){LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(10));EditText name=field("Book title",title),source=field("Source language (name or BCP-47 tag)",study.suggested("",content)),target=field("Translation language",study.target);add(form,name);gap(form,8);add(form,source);gap(form,8);add(form,target);alert().setTitle("Add to your library").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Import",(a,b)->{String n=name.getText().toString().trim(),s=source.getText().toString().trim(),t=target.getText().toString().trim();if(n.isEmpty()||s.isEmpty()||t.isEmpty()){toast("All fields are required");return;}ArrayList<String> p=new ArrayList<>();for(String chunk:content.split("\\r?\\n+")){String z=chunk.trim();if(!z.isEmpty())splitParagraph(p,z,locale(s));}if(p.isEmpty()){toast("No text found");return;}Book book=new Book(UUID.randomUUID().toString(),n,s,t,p);try{saveBook(book);books.add(book);showLibrary();}catch(Exception e){toast("Could not save book");}}).show();}
     private void splitParagraph(ArrayList<String> out,String value,Locale loc){
         if(value.length()<=1800){out.add(value);return;}
         BreakIterator it=BreakIterator.getWordInstance(loc);it.setText(value);int start=0;
@@ -4346,13 +4420,13 @@ public class MainActivity extends Activity {
         if(!has){r.translation.setTextSize(Design.LABEL);if(!r.manuallyShown)r.translation.setVisibility(View.GONE);else r.translation.setVisibility(View.VISIBLE);}
         if(r.readingLine!=null){boolean show=isThai(r.book.source)&&prefs.getBoolean("thai:readingLine",false)&&r.original.getVisibility()==View.VISIBLE;r.readingLine.setVisibility(show?View.VISIBLE:View.GONE);if(show){String line=pronunciationLine(r.book,r.index);if(!line.contentEquals(r.readingLine.getText()))r.readingLine.setText(line);r.readingLine.setTextColor(roleColor("Translation"));}}if(r.chapter!=null)r.chapter.setTextColor(roleColor("Text"));
         r.original.setHighlightColor(roleColor("Highlighting"));boolean menus=!prefs.getBoolean("reader:hideMarginMenus",true);
-        r.audio.setVisibility(prefs.getBoolean("settings:speakText",true)?View.VISIBLE:View.GONE);
-        r.targetAudio.setVisibility(has&&prefs.getBoolean("settings:speakTarget",false)?View.VISIBLE:View.GONE);
+        r.audio.setVisibility(prefs.getBoolean(study.key("settings:speakText"),true)?View.VISIBLE:View.GONE);
+        r.targetAudio.setVisibility(has&&prefs.getBoolean(study.key("settings:speakTarget"),false)?View.VISIBLE:View.GONE);
         r.translate.setVisibility(prefs.getBoolean("reader:hideGemini",false)?View.GONE:View.VISIBLE);
         r.inline.setVisibility(r.inlineOpen?View.VISIBLE:View.GONE);
         if(r.inlineOpen){
             r.translation.setVisibility(View.GONE);r.attribution.setVisibility(View.GONE);
-            r.targetAudio.setVisibility(r.inlineReady&&prefs.getBoolean("settings:speakTarget",false)?View.VISIBLE:View.GONE);
+            r.targetAudio.setVisibility(r.inlineReady&&prefs.getBoolean(study.key("settings:speakTarget"),false)?View.VISIBLE:View.GONE);
             styleReading(r.inline,r.book.target,true);
             if(!r.inlineReady)r.inline.setTextSize(13);
         }
@@ -4548,10 +4622,10 @@ public class MainActivity extends Activity {
         menu.item("skip-back","Restart reading",false,()->restartBook(b));
         menu.show();
     }
-    private void beginBook(){draft=new BookDraft();draft.target=prefs.getString("settings:target","English");if(prefs.getBoolean("reader:original",true))draft.separator="Line break";draft.folder=showAllFolders?"":libraryFolder;draft.chapters.add(new ChapterDraft());showComposer();}
+    private void beginBook(){draft=new BookDraft();draft.source=study.source;draft.target=study.target;if(prefs.getBoolean("reader:original",true))draft.separator="Line break";draft.folder=showAllFolders?"":libraryFolder;draft.chapters.add(new ChapterDraft());showComposer();}
     private void watchField(EditText e,java.util.function.Consumer<String> change){e.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){change.accept(s.toString());}public void afterTextChanged(Editable e){}});}
     private void formField(LinearLayout col,String title,String value,java.util.function.Consumer<String> change){add(col,text(title,Design.LABEL,muted,true));gap(col,Design.X1);EditText e=field(title,value);watchField(e,change);add(col,e);gap(col,12);}
-    private void pickLanguage(String title,java.util.function.Consumer<String> apply){ArrayList<String> names=new ArrayList<>();TreeMap<String,String> tags=new TreeMap<>();for(String code:Locale.getISOLanguages()){Locale l=Locale.forLanguageTag(code);String name=l.getDisplayLanguage(Locale.ENGLISH);if(!name.isEmpty())tags.put(name,code);}names.addAll(tags.keySet());LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(12));EditText search=field("Search languages","");add(form,search);ListView list=new ListView(this);form.addView(list,new LinearLayout.LayoutParams(-1,d(340)));ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,new ArrayList<>(names)){@Override public View getView(int position,View convertView,android.view.ViewGroup parent){TextView row=(TextView)super.getView(position,convertView,parent);row.setTextColor(ink);row.setTextSize(Design.BODY);row.setMinHeight(d(Design.TOUCH));return row;}};list.setAdapter(adapter);Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(18),0,d(8),0);weight(header,sectionTitle(title));header.addView(iconButton("close","Cancel",dialog::dismiss));add(shell,header);divider(shell);form.removeView(list);form.addView(list,new LinearLayout.LayoutParams(-1,0,1));shell.addView(form,new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);watchField(search,q->adapter.getFilter().filter(q));list.setOnItemClickListener((p,v,pos,id)->{String n=adapter.getItem(pos);dialog.dismiss();apply.accept(n);});showSheet(dialog,panelHeight(.72f));if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+    private void pickLanguage(String title,java.util.function.Consumer<String> apply){ArrayList<String> names=new ArrayList<>();TreeMap<String,String> tags=new TreeMap<>();for(String code:Locale.getISOLanguages()){Locale l=Locale.forLanguageTag(code);String name=l.getDisplayLanguage(Locale.ENGLISH);if(!name.isEmpty())tags.put(name,code);}tags.values().remove("pi");tags.put("Pāli","pi");names.addAll(tags.keySet());LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(12));EditText search=field("Search languages","");add(form,search);ListView list=new ListView(this);form.addView(list,new LinearLayout.LayoutParams(-1,d(340)));ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,new ArrayList<>(names)){@Override public View getView(int position,View convertView,android.view.ViewGroup parent){TextView row=(TextView)super.getView(position,convertView,parent);row.setTextColor(ink);row.setTextSize(Design.BODY);row.setMinHeight(d(Design.TOUCH));return row;}};list.setAdapter(adapter);Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(18),0,d(8),0);weight(header,sectionTitle(title));header.addView(iconButton("close","Cancel",dialog::dismiss));add(shell,header);divider(shell);form.removeView(list);form.addView(list,new LinearLayout.LayoutParams(-1,0,1));shell.addView(form,new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);watchField(search,q->adapter.getFilter().filter(q.equalsIgnoreCase("pali")?"Pāli":q));list.setOnItemClickListener((p,v,pos,id)->{String n=adapter.getItem(pos);dialog.dismiss();apply.accept(n);});showSheet(dialog,panelHeight(.72f));if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
     private void pickOption(String title,String[] values,java.util.function.Consumer<String> apply){sheetMenu(title,values,i->apply.accept(values[i]));}
     private void showComposer(){if(draft==null){showLibrary();return;}base(4);LinearLayout col=scroll();topTitle(col,"New book","Cancel",this::cancelDraft);
         LinearLayout metadata=group();gap(metadata,Design.X3);formField(metadata,"Book title",draft.title,v->draft.title=v);formField(metadata,"Author",draft.author,v->draft.author=v);groupRow(metadata,"Cover image",draft.cover.isEmpty()?"Add":"Change",()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,BOOK_COVER);});add(col,metadata);gap(col,Design.X5);
@@ -4582,7 +4656,7 @@ public class MainActivity extends Activity {
     private String displayName(android.net.Uri u){try(android.database.Cursor c=getContentResolver().query(u,null,null,null,null)){if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)return c.getString(i);}}catch(Exception ignored){}return "Imported book";}
     private void importWholeBook(android.net.Uri uri){String name=displayName(uri),mime=getContentResolver().getType(uri);if(name.toLowerCase(Locale.ROOT).endsWith(".txt")||(mime!=null&&mime.startsWith("text/plain"))){pickOption("Text encoding",ENCODINGS,e->loadWholeBook(uri,name,mime,e));}else loadWholeBook(uri,name,mime,"UTF-8");}
     private void loadWholeBook(android.net.Uri uri,String name,String mime,String encoding){ProgressDialog progress=new ProgressDialog(this,dark?R.style.LinguaDialogDark:R.style.LinguaDialogLight);progress.setMessage("Reading book…");progress.setCancelable(false);progress.show();io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){BookFormats.Result r=BookFormats.parse(this,in,name,mime,encoding);BookDraft b=fromImported(r);runOnUiThread(()->{progress.dismiss();draft=b;showComposer();});}catch(Exception e){runOnUiThread(()->{progress.dismiss();toast("Import failed: "+e.getMessage());});}});}
-    private BookDraft fromImported(BookFormats.Result r){BookDraft b=new BookDraft();b.title=r.title;b.author=r.author;b.source=r.language.isEmpty()?"Thai":Locale.forLanguageTag(r.language).getDisplayLanguage(Locale.ENGLISH);if(b.source.isEmpty())b.source="Thai";b.target=prefs.getString("settings:target","English");b.separator=prefs.getBoolean("reader:original",true)?"Line break":"End of sentence";for(BookFormats.Chapter c:r.chapters){ChapterDraft d=new ChapterDraft();d.title=c.title;d.original=c.text;b.chapters.add(d);}if(r.cover!=null){File file=new File(getFilesDir(),"cover-"+UUID.randomUUID()+".jpg");try{BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(r.cover,0,r.cover.length,opts);opts.inSampleSize=1;while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>1000)opts.inSampleSize*=2;opts.inJustDecodeBounds=false;Bitmap bitmap=BitmapFactory.decodeByteArray(r.cover,0,r.cover.length,opts);if(bitmap!=null){try(FileOutputStream out=new FileOutputStream(file)){bitmap.compress(Bitmap.CompressFormat.JPEG,88,out);}bitmap.recycle();b.cover=file.getName();}}catch(Exception ignored){file.delete();}}return b;}
+    private BookDraft fromImported(BookFormats.Result r){BookDraft b=new BookDraft();b.title=r.title;b.author=r.author;StudyProfile pair=study;b.source=pair.suggested(r.language,r.chapters.isEmpty()?"":r.chapters.get(0).text);b.target=pair.target;b.separator=prefs.getBoolean("reader:original",true)?"Line break":"End of sentence";for(BookFormats.Chapter c:r.chapters){ChapterDraft d=new ChapterDraft();d.title=c.title;d.original=c.text;b.chapters.add(d);}if(r.cover!=null){File file=new File(getFilesDir(),"cover-"+UUID.randomUUID()+".jpg");try{BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(r.cover,0,r.cover.length,opts);opts.inSampleSize=1;while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>1000)opts.inSampleSize*=2;opts.inJustDecodeBounds=false;Bitmap bitmap=BitmapFactory.decodeByteArray(r.cover,0,r.cover.length,opts);if(bitmap!=null){try(FileOutputStream out=new FileOutputStream(file)){bitmap.compress(Bitmap.CompressFormat.JPEG,88,out);}bitmap.recycle();b.cover=file.getName();}}catch(Exception ignored){file.delete();}}return b;}
     private String catalogLang="th",catalogQuery="";private int catalogRequest=0;
     private void showCatalogue(){base(5);LinearLayout col=scroll();topTitle(col,"Free books","Library",this::showLibrary);add(col,text("Original Thai practice texts",16,ink,true));add(col,link("A walk by the river · Thai / English",()->starterBook(0)));add(col,link("At the market · Thai / English",()->starterBook(1)));gap(col,16);add(col,text("Project Gutenberg · Public-domain catalogue",14,muted,false));gap(col,6);add(col,text("Copyright status is based on US law; check local rights. Thai availability may be limited.",13,muted,false));gap(col,12);EditText search=field("Search title or author",catalogQuery);watchField(search,q->catalogQuery=q);add(col,search);gap(col,8);add(col,action("Language: "+(catalogLang.isEmpty()?"All":Locale.forLanguageTag(catalogLang).getDisplayLanguage(Locale.ENGLISH)),false,()->sheetMenu("Catalogue language",new String[]{"Thai","All languages","Choose language"},i->{if(i==2)pickLanguage("Catalogue language",v->{catalogLang=locale(v).getLanguage();showCatalogue();});else{catalogLang=i==0?"th":"";showCatalogue();}})));gap(col,8);LinearLayout results=vertical();add(col,action("Search catalogue",true,()->searchCatalogue(results,"")));gap(col,12);add(col,results);searchCatalogue(results,"");}
     private void searchCatalogue(LinearLayout results,String next){int request=++catalogRequest;String lang=catalogLang,q=catalogQuery;results.removeAllViews();add(results,text("Loading books…",15,muted,false));io.execute(()->{try{JSONObject data=next.isEmpty()?OnlineBooks.catalogue(lang,q):OnlineBooks.json(next,"");JSONArray arr=data.getJSONArray("results");String more=data.optString("next","");runOnUiThread(()->{if(screen!=5||request!=catalogRequest)return;results.removeAllViews();int available=0;for(int i=0;i<arr.length();i++){JSONObject book=arr.optJSONObject(i);if(book==null||book.optBoolean("copyright",true))continue;String url=OnlineBooks.epubUrl(book);if(url.isEmpty())continue;available++;String title=book.optString("title","Untitled"),author="";JSONArray authors=book.optJSONArray("authors");if(authors!=null&&authors.length()>0&&authors.optJSONObject(0)!=null)author=authors.optJSONObject(0).optString("name");LinearLayout card=vertical();card.setBackground(shape(paper,Design.GROUP));card.setPadding(d(Design.X4),d(Design.X3),d(Design.X4),0);add(card,text(title,Design.EMPHASIS,ink,true));add(card,text(author,Design.LABEL,muted,false));add(card,link("Import EPUB",()->downloadCatalogue(book)));add(results,card);gap(results,8);}if(available==0)add(results,text("No downloadable books on this page. Try another language or search.",15,muted,false));if(more.startsWith("https://gutendex.com/"))add(results,action("Next page",false,()->searchCatalogue(results,more)));});}catch(Exception e){runOnUiThread(()->{if(screen!=5||request!=catalogRequest)return;results.removeAllViews();add(results,text("Catalogue unavailable: "+e.getMessage(),15,muted,false));add(results,action("Retry",false,()->searchCatalogue(results,next)));});}});}
@@ -4777,8 +4851,8 @@ public class MainActivity extends Activity {
     private void choosePreferred(JSONObject j){List<String> meanings=PersonalLexicon.meanings(j.optString("meaning"));if(meanings.isEmpty())return;sheetMenu("Preferred meaning",meanings.toArray(new String[0]),n->{try{String next=PersonalLexicon.promote(j.optString("meaning"),meanings.get(n));recordRevision(j,next,"Changed preferred sense");j.put("meaning",next).put("preferredMeaning",meanings.get(n));saveReviews();showWords();}catch(Exception e){toast("Could not update preferred meaning");}});}
     private void showMeaningHistory(JSONObject j){LinearLayout form=studioForm();add(form,text(preferred(j),18,ink,false));JSONArray history=j.optJSONArray("meaningHistory");if(history==null||history.length()==0)add(form,text("No earlier revisions recorded.",13,muted,false));else for(int n=history.length()-1;n>=0;n--){JSONObject h=history.optJSONObject(n);if(h==null)continue;divider(form);add(form,text(new java.text.SimpleDateFormat("d MMM yyyy, HH:mm",Locale.getDefault()).format(new Date(h.optLong("at")))+" · "+h.optString("reason"),11,muted,false));add(form,text(h.optString("meaning"),14,ink,false));if(!h.optString("evidence").isEmpty())add(form,text(h.optString("model")+"\n"+h.optString("evidence"),11,muted,false));gap(form,8);}String sources=j.optString("meaningReviewEvidence");if(!sources.isEmpty()){divider(form);add(form,text("Last approved review · "+j.optString("meaningReviewModel"),12,muted,false));add(form,text(sources,12,muted,false));}Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(16),0,d(8),0);weight(header,text("Meaning history",16,ink,false));header.addView(inspectorIcon("close","Close",dialog::dismiss));add(shell,header);divider(shell);shell.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);showSheet(dialog,panelHeight(.65f));}
 
-    private void duplicateHeadwords(){HashMap<String,Integer> counts=new HashMap<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(j!=null)counts.merge(identity(j),1,Integer::sum);}ArrayList<JSONObject> duplicates=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(j!=null&&counts.getOrDefault(identity(j),0)>1){duplicates.add(j);labels.add(j.optString("word")+" · "+j.optString("source")+" → "+j.optString("target")+"\n"+clip(j.optString("meaning"),120));}}if(duplicates.isEmpty()){toast("No duplicate headwords found");return;}sheetMenu("Duplicate entries · choose one to inspect",labels.toArray(new String[0]),n->editEntry(null,-1,"","","","",duplicates.get(n),this::showWords));}
-    private void bulkMeaningReview(){ArrayList<JSONObject> queue=new ArrayList<>();HashMap<String,Integer> counts=new HashMap<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(j!=null)counts.merge(identity(j),1,Integer::sum);}for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(j!=null&&counts.getOrDefault(identity(j),0)==1&&(dictionaryTab!=1||wordQuery.trim().isEmpty()||(j.optString("word")+"\n"+j.optString("meaning")).toLowerCase(Locale.ROOT).contains(wordQuery.trim().toLowerCase(Locale.ROOT))))queue.add(j);}if(queue.isEmpty()){toast("No matching unique saved words. Check duplicates in dictionary tools.");return;}bulkMeaningAt(queue,0);}
+    private void duplicateHeadwords(){HashMap<String,Integer> counts=new HashMap<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(study.includes(j))counts.merge(identity(j),1,Integer::sum);}ArrayList<JSONObject> duplicates=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(study.includes(j)&&counts.getOrDefault(identity(j),0)>1){duplicates.add(j);labels.add(j.optString("word")+" · "+j.optString("source")+" → "+j.optString("target")+"\n"+clip(j.optString("meaning"),120));}}if(duplicates.isEmpty()){toast("No duplicate headwords found");return;}sheetMenu("Duplicate entries · choose one to inspect",labels.toArray(new String[0]),n->editEntry(null,-1,"","","","",duplicates.get(n),this::showWords));}
+    private void bulkMeaningReview(){ArrayList<JSONObject> queue=new ArrayList<>();HashMap<String,Integer> counts=new HashMap<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(study.includes(j))counts.merge(identity(j),1,Integer::sum);}for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(study.includes(j)&&counts.getOrDefault(identity(j),0)==1&&(dictionaryTab!=1||wordQuery.trim().isEmpty()||(j.optString("word")+"\n"+j.optString("meaning")).toLowerCase(Locale.ROOT).contains(wordQuery.trim().toLowerCase(Locale.ROOT))))queue.add(j);}if(queue.isEmpty()){toast("No matching unique saved words. Check duplicates in dictionary tools.");return;}bulkMeaningAt(queue,0);}
     private void bulkMeaningAt(ArrayList<JSONObject> queue,int index){if(index>=queue.size()){showWords();toast("Meaning review complete");return;}JSONObject j=queue.get(index);meaningReview(j.optString("source"),j.optString("target"),j.optString("word"),j.optString("context"),"",this::showWords,()->bulkMeaningAt(queue,index+1));}
     // Separate, explicitly initiated evidence collection and AI inference. No automatic saving.
     private void meaningReview(String source,String target,String word,String passage,String parallelText,Runnable changed,Runnable next){
@@ -5099,7 +5173,7 @@ public class MainActivity extends Activity {
         View grip=dragHandle(shell,this::closeDictionary);grip.setMinimumHeight(d(24));add(shell,grip);
         final LinearLayout fixed=vertical();fixed.setPadding(d(10),0,d(10),0);
         List<StudioAction> enabled=orderedActions(true);
-        if(!prefs.contains("settings:order")){
+        if(!prefs.contains(study.key("settings:order"))){
             List<String> lead=Arrays.asList("Translation","Explanation","Definitions","Examples");
             enabled.sort(Comparator.comparingInt(a->lead.contains(a.id)?lead.indexOf(a.id):lead.size()));
         }
@@ -5150,7 +5224,8 @@ public class MainActivity extends Activity {
         java.util.function.Supplier<String> studySection=()->GeminiStudy.section(chosen[0].provider,active[0].id,dst);
         java.util.function.Function<String,String> bundleKey=instruction->QuickLookup.key(locale(b.source).toLanguageTag(),locale(b.target).toLanguageTag(),
             word,chosen[0].provider,chosen[0].model,"study1\n"+instruction,aiPassage.get(),wide[0])+".";
-        java.util.function.Supplier<String> studyKey=()->bundleKey.apply(GeminiStudy.PROMPT);
+        String studyPrompt=new StudyProfile(b.source,b.target).lookupPrompt();
+        java.util.function.Supplier<String> studyKey=()->bundleKey.apply(studyPrompt);
         Runnable[] reload={null};
         LinearLayout head=horizontal(),identity=vertical();
         lookupHeading(identity,word,b.source,saved);
@@ -5422,7 +5497,7 @@ public class MainActivity extends Activity {
                 io.execute(()->{
                     if(detached.get()||Thread.currentThread().isInterrupted())return;
                     try{
-                        String raw=Ai.ask(profile,b.source,b.target,word,excerpt,GeminiStudy.PROMPT);
+                        String raw=Ai.ask(profile,b.source,b.target,word,excerpt,studyPrompt);
                         GeminiStudy reply=GeminiStudy.parse(raw,word,excerpt);
                         runOnUiThread(()->finish(key,reply,""));
                     }catch(Exception error){
@@ -5508,7 +5583,7 @@ public class MainActivity extends Activity {
             boolean combined=!studySection.get().isEmpty();
             collecting[0]=combined;
             if(combined)manualProfile[0]=c;
-            String instruction=combined?GeminiStudy.PROMPT:fast?QuickLookup.instruction(active[0].id,prompt[0]):requestPrompt.get();
+            String instruction=combined?studyPrompt:fast?QuickLookup.instruction(active[0].id,prompt[0]):requestPrompt.get();
             String key=combined?studyKey.get():lookupKey.get(),excerpt=aiPassage.get();
             FreeStream stream=fast?new FreeStream(c.model,(model,chunk)->runOnUiThread(()->{
                 if(dictionaryFrame!=shell||token!=sequence.get()||!busy[0])return;
@@ -5788,7 +5863,7 @@ public class MainActivity extends Activity {
         for(int iField=2;iField<ResearchFile.WORD.length;iField++){
             String key=ResearchFile.WORD[iField],value=old==null?"":old.optString(key);
             if(iField>=3&&iField<=5&&!isThai(source)&&value.isEmpty())continue;
-            studyFields.put(key,studioField(details,ResearchFile.NAMES[iField],value,true));
+            studyFields.put(key,studioField(details,study.wordLabels()[iField],value,true));
         }
         CheckBox learned=new CheckBox(this);learned.setText("Learned");learned.setTextColor(ink);learned.setChecked(prefs.getBoolean("learned:"+locale(source).toLanguageTag()+":"+(old==null?word:old.optString("word")),false));add(details,learned);
         final EditText thaiManual;if(isThai(source)){String manualValue=old==null?"":old.optString("thaiReading");ThaiReading.Reading ref=thaiReference(old==null?word:old.optString("word"));thaiManual=studioField(details,"Thai reading (optional correction)",manualValue,false);if(ref!=null)add(details,text("Reference format: "+ref.manual,Design.CAPTION,muted,false));add(details,link("Choose a reference reading",()->{List<ThaiReading.Reading> readings=thaiAlternatives(w.getText().toString());if(readings.isEmpty()){ThaiReading.Reading fallback=ThaiReading.starter(w.getText().toString());if(fallback==null){toast("Listen to the word and enter a checked reading in the correction field.");return;}readings=Collections.singletonList(fallback);}final List<ThaiReading.Reading> choices=readings;String[] labels=new String[choices.size()];for(int n=0;n<labels.length;n++)labels[n]=choices.get(n).roman+" · "+choices.get(n).tones;sheetMenu("Choose reading for this context",labels,n->thaiManual.setText(choices.get(n).manual));}));add(details,text("One syllable per space, followed by :M mid, :L low, :F falling, :H high or :R rising. Double long vowels. Only enter a reading you have checked. Leave blank to use the dictionary. The separate pronunciation field is a note, not a verified reading.",Design.CAPTION,muted,false));}else thaiManual=null;
@@ -5826,10 +5901,10 @@ public class MainActivity extends Activity {
             if(n==3)meaningReview(j.optString("source"),j.optString("target"),j.optString("word"),j.optString("context"),"",this::showWords,null);if(n==4)choosePreferred(j);if(n==5)showMeaningHistory(j);if(n==0)editEntry(null,-1,"","","","",j,this::showWords);if(n==1){prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply();showWords();}if(n==10)alert().setMessage("Delete this dictionary entry?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(x,y)->{vocab.remove(index);prefs.edit().putString("vocab",vocab.toString()).apply();showWords();}).show();
         };
         menu.item("pencil","Edit entry",true,()->choose.accept(0));
-        if(isThai(j.optString("source"))){
-            boolean roman=prefs.getBoolean("exampleRoman",true);
+        {
+            boolean roman=prefs.getBoolean(study.key("exampleRoman"),true);
             menu.item("languages",roman?"Hide example romanisation":"Show example romanisation",false,()->{
-                prefs.edit().putBoolean("exampleRoman",!roman).apply();openSaved(j);
+                prefs.edit().putBoolean(study.key("exampleRoman"),!roman).apply();openSaved(j);
             });
         }
         menu.item("image","Visual reference",true,()->choosePictureSense(j));
@@ -5882,7 +5957,7 @@ public class MainActivity extends Activity {
             if(i==0)menu.group("Meaning and usage");
             if(i==2)menu.group("Deep research");
             int index=i;
-            menu.item(icons[i],ResearchFile.TITLES[i],false,()->select.accept(index));
+            menu.item(icons[i],study.focus(i),false,()->select.accept(index));
         }
         menu.show();
     }
@@ -5993,7 +6068,7 @@ public class MainActivity extends Activity {
     private String wordFilter="All",wordQuery="";private int wordLimit=60;private Runnable wordSearchPending;
     private boolean isLearned(JSONObject j){return prefs.getBoolean("learned:"+locale(j.optString("source")).toLanguageTag()+":"+j.optString("word"),false);}
     private ReviewSchedule.State reviewState(JSONObject j){return new ReviewSchedule.State(j.optInt("reviewInterval"),j.optInt("reviewCount"),j.optInt("reviewLapses"),j.optLong("reviewDue"));}
-    private int dueCount(){int n=0;long now=System.currentTimeMillis();for(int i=0;i<vocab.length();i++){JSONObject j=vocab.optJSONObject(i);if(j!=null&&ReviewSchedule.due(reviewState(j),now))n++;}return n;}
+    private int dueCount(){int n=0;long now=System.currentTimeMillis();for(int i=0;i<vocab.length();i++){JSONObject j=vocab.optJSONObject(i);if(study.includes(j)&&ReviewSchedule.due(reviewState(j),now))n++;}return n;}
     private void saveReviews(){prefs.edit().putString("vocab",vocab.toString()).apply();}
     private void reviewSession(boolean practice){
         ArrayList<JSONObject> session=new ArrayList<>();long now=System.currentTimeMillis();
@@ -6088,10 +6163,10 @@ public class MainActivity extends Activity {
         JSONObject detail=ResearchFile.detail(entry,primary);
         for(String key:new String[]{"family","distinction","antonyms"})relations(extra,key,detail.optString(key),entry,primary,false);
         for(int n=1;n<ResearchFile.SENSE.length;n++)if(!WordRelations.field(ResearchFile.SENSE[n])&&!ResearchFile.SENSE[n].equals("breakdown")&&!detail.optString(ResearchFile.SENSE[n]).isEmpty()&&
-            !(isThai(source)&&!prefs.getBoolean("exampleRoman",true)&&Arrays.asList("exampleReading","reading2","reading3").contains(ResearchFile.SENSE[n])))
+            !(!prefs.getBoolean(study.key("exampleRoman"),true)&&Arrays.asList("exampleReading","reading2","reading3").contains(ResearchFile.SENSE[n])))
             add(extra,linguistic(ResearchFile.LABELS[n]+" · "+detail.optString(ResearchFile.SENSE[n]),Design.BODY,ink,entry,primary));
         for(int n=2;n<ResearchFile.WORD.length;n++)if(!entry.optString(ResearchFile.WORD[n]).isEmpty())
-            add(extra,text(ResearchFile.NAMES[n]+" · "+entry.optString(ResearchFile.WORD[n]),Design.LABEL,muted,false));
+            add(extra,text(study.wordLabels()[n]+" · "+entry.optString(ResearchFile.WORD[n]),Design.LABEL,muted,false));
         if(isThai(source))addThaiDetail(extra,token,entry);
         if(!entry.optString("notes").isEmpty())add(extra,text(entry.optString("notes"),Design.BODY,ink,false));
         String meta=entryMeta(entry);
@@ -6163,8 +6238,8 @@ public class MainActivity extends Activity {
                 gap(empty,24);
                 empty.addView(dictionaryArt(),new LinearLayout.LayoutParams(d(96),d(84)));
                 gap(empty,12);
-                boolean first=vocab.length()==0;
-                empty.addView(sectionTitle(first?"Your saved words":"No matching words"));
+                boolean first=dictionarySize()==0;
+                empty.addView(sectionTitle(first?"Your personal dictionary":"No matching words"));
                 gap(empty,6);
                 TextView hint=text(first?"Tap the bookmark beside a meaning to keep it here.":"Try a different search or clear your filters.",Design.BODY,muted,false);
                 hint.setGravity(Gravity.CENTER);add(empty,hint);
@@ -6299,7 +6374,7 @@ public class MainActivity extends Activity {
         JSONObject detail=ResearchFile.detail(entry,meaning);
         String[] keys=ReviewFields.EXAMPLES[n];
         for(int k=0;k<3;k++){
-            if(k==1&&isThai(entry.optString("source"))&&!prefs.getBoolean("exampleRoman",true))continue;
+            if(k==1&&!prefs.getBoolean(study.key("exampleRoman"),true))continue;
             String value=ReviewFields.exampleText(detail,keys,k);if(value.isEmpty())continue;
             gap(parent,k==0?14:4);
             add(parent,linguistic(value,k==0?Design.SECTION:k==1?Design.LABEL:Design.BODY,k==1?muted:ink,entry,meaning));
@@ -6412,7 +6487,7 @@ public class MainActivity extends Activity {
             for(int k=2;k<ResearchFile.WORD.length;k++){
                 String value=entry.optString(ResearchFile.WORD[k]);
                 if(k>=6)entrySource(research,value);
-                else entryNote(research,ResearchFile.NAMES[k],value,entry,meaning);
+                else entryNote(research,study.wordLabels()[k],value,entry,meaning);
             }
             if(isThai(entry.optString("source"))){
                 String original=entry.optString("pronunciation").trim();
@@ -7157,7 +7232,7 @@ public class MainActivity extends Activity {
     private ArrayList<Integer> matchingWords(){
         Set<String> bookIds=new HashSet<>();
         if(savedBook.equals("-"))for(Book book:books)bookIds.add(book.id);
-        ArrayList<Integer> matches=new ArrayList<>();long now=System.currentTimeMillis();String q=wordQuery.trim().toLowerCase(Locale.ROOT);for(int i=vocab.length()-1;i>=0;i--){JSONObject j=vocab.optJSONObject(i);if(j==null)continue;ReviewSchedule.State state=reviewState(j);if(!savedLanguage.isEmpty()&&!savedLanguage.equals(j.optString("source")))continue;
+        ArrayList<Integer> matches=new ArrayList<>();long now=System.currentTimeMillis();String q=wordQuery.trim().toLowerCase(Locale.ROOT);for(int i=vocab.length()-1;i>=0;i--){JSONObject j=vocab.optJSONObject(i);if(!study.includes(j))continue;ReviewSchedule.State state=reviewState(j);if(!savedLanguage.isEmpty()&&!savedLanguage.equals(j.optString("source")))continue;
         if(!collectionFilter.isEmpty()&&!memberships(j).contains(collectionFilter))continue;
         if(!researchFilter.isEmpty()){
             if(researchFilter.equals("Research received")){
@@ -7172,7 +7247,7 @@ public class MainActivity extends Activity {
         }
         if(wordFilter.equals("Due")&&!ReviewSchedule.due(state,now)||wordFilter.equals("Learned")&&!isLearned(j)||wordFilter.equals("Learning")&&isLearned(j))continue;if(!q.isEmpty()&&!(j.optString("word")+"\n"+j.optString("meaning")+"\n"+j.optString("notes")+"\n"+j.optString("pronunciation")+"\n"+thaiSearch(j)+"\n"+j.optString("source")).toLowerCase(Locale.ROOT).contains(q))continue;matches.add(i);}
         if(alphabetical){
-            java.text.Collator order=java.text.Collator.getInstance(locale(savedLanguage.isEmpty()?"Thai":savedLanguage));
+            java.text.Collator order=java.text.Collator.getInstance(locale(savedLanguage.isEmpty()?study.source:savedLanguage));
             matches.sort((a,b)->order.compare(vocab.optJSONObject(a).optString("word"),vocab.optJSONObject(b).optString("word")));
         }
         return matches;
@@ -7180,14 +7255,14 @@ public class MainActivity extends Activity {
     private void wordRows(VocabularyAdapter list,TextView count){
         ArrayList<Integer> matches=matchingWords();
         Set<String> all=new HashSet<>(),shown=new HashSet<>();
-        for(int i=0;i<vocab.length();i++)if(vocab.optJSONObject(i)!=null)all.add(identity(vocab.optJSONObject(i)));
+        for(int i=0;i<vocab.length();i++)if(study.includes(vocab.optJSONObject(i)))all.add(identity(vocab.optJSONObject(i)));
         if(matches.size()==vocab.length())shown=all;
         else for(int i:matches)shown.add(identity(vocab.optJSONObject(i)));
         count.setText((shown.size()==all.size()?all.size()+(all.size()==1?" saved word":" saved words"):shown.size()+" of "+all.size()+" saved")+
             (collectionFilter.isEmpty()?"":" · "+collectionFilter)+(researchFilter.isEmpty()?"":" · "+ResearchProgress.label(researchFilter))+(savedPart.isEmpty()?"":" · "+savedPart)+(dateFrom.isEmpty()?"":" · "+dateLabel())+(savedLanguage.isEmpty()?"":" · "+savedLanguage)+(savedBook.isEmpty()?"":" · "+savedBookLabel()));list.replaceRows(matches);}
     private int statsOrigin=2;
     private void backFromStats(){if(statsOrigin==3)showSettings();else showWords();}
-    private void studyStats(){statsOrigin=screen==3?3:2;base(7);LinearLayout col=scroll();topTitle(col,"Progress",statsOrigin==3?"Settings":"Dictionary",this::backFromStats);int learned=0,established=0,newWords=0,today=0;long reviews=0;Calendar c=Calendar.getInstance();c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);for(int i=0;i<vocab.length();i++){JSONObject j=vocab.optJSONObject(i);if(j==null)continue;ReviewSchedule.State r=reviewState(j);reviews+=r.reviews;if(r.reviews==0)newWords++;if(r.interval>=21)established++;if(isLearned(j))learned++;if(j.optLong("reviewLast")>=c.getTimeInMillis())today++;}groupTitle(col,"Vocabulary");LinearLayout summary=group();statRow(summary,"Saved words",vocab.length());statRow(summary,"Marked learned",learned);statRow(summary,"New cards",newWords);statRow(summary,"Established cards",established);statRow(summary,"Due now",dueCount());statRow(summary,"Words reviewed today",today);statRow(summary,"Lifetime review answers",reviews);add(col,summary);gap(col,24);groupTitle(col,"Reading position");LinearLayout reading=group();for(Book b:books){int last=Math.min(b.paragraphs.size(),Math.max(0,prefs.getInt("paragraph:"+b.id,-1)+1));BitSet reached=reached(b.id);statRow(reading,b.title,last+" / "+b.paragraphs.size()+" · "+reached.cardinality()+" visited");}add(col,reading);gap(col,8);add(col,text("Visited counts are distinct reading anchors recorded since this update, not proof of comprehension or completion.",Design.CAPTION,muted,false));}
+    private void studyStats(){statsOrigin=screen==3?3:2;base(7);LinearLayout col=scroll();topTitle(col,"Progress",statsOrigin==3?"Settings":"Dictionary",this::backFromStats);int learned=0,established=0,newWords=0,today=0;long reviews=0;Calendar c=Calendar.getInstance();c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);for(int i=0;i<vocab.length();i++){JSONObject j=vocab.optJSONObject(i);if(!study.includes(j))continue;ReviewSchedule.State r=reviewState(j);reviews+=r.reviews;if(r.reviews==0)newWords++;if(r.interval>=21)established++;if(isLearned(j))learned++;if(j.optLong("reviewLast")>=c.getTimeInMillis())today++;}groupTitle(col,"Vocabulary");LinearLayout summary=group();statRow(summary,"Personal dictionary",dictionarySize());statRow(summary,"Marked learned",learned);statRow(summary,"New cards",newWords);statRow(summary,"Established cards",established);statRow(summary,"Due now",dueCount());statRow(summary,"Words reviewed today",today);statRow(summary,"Lifetime review answers",reviews);add(col,summary);gap(col,24);groupTitle(col,"Reading position");LinearLayout reading=group();for(Book b:books){if(!study.matches(b.source,b.target))continue;int last=Math.min(b.paragraphs.size(),Math.max(0,prefs.getInt("paragraph:"+b.id,-1)+1));BitSet reached=reached(b.id);statRow(reading,b.title,last+" / "+b.paragraphs.size()+" · "+reached.cardinality()+" visited");}add(col,reading);gap(col,8);add(col,text("Visited counts are distinct reading anchors recorded since this update, not proof of comprehension or completion.",Design.CAPTION,muted,false));}
     private void statRow(LinearLayout group,String label,Object value){if(group.getChildCount()>0)divider(group);LinearLayout row=horizontal();row.setMinimumHeight(d(Design.ROW));row.setPadding(0,d(8),0,d(8));weight(row,text(label,Design.BODY,ink,false));TextView v=text(String.valueOf(value),Design.LABEL,muted,false);v.setMaxWidth(d(155));v.setGravity(Gravity.END);row.addView(v);add(group,row);}
     private String visitedBook="";private BitSet visitedCache=new BitSet();
     private BitSet reached(String id){try{return BitSet.valueOf(android.util.Base64.decode(prefs.getString("visited:"+id,""),android.util.Base64.NO_WRAP));}catch(Exception e){return new BitSet();}}

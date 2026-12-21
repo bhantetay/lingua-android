@@ -53,12 +53,13 @@ final class ResearchDelivery {
         return seen.isEmpty()||!seen.equals(expected)?"":new JSONObject().put("words",words).toString();
     }
     static String relatedKey(JSONArray entries,JSONObject word,JSONObject m)throws Exception{
+        StudyProfile pair=new StudyProfile(word.optString("from"),word.optString("to"));
         String prior=m.optString("previousMeaning"),result=null;
         if(prior.isEmpty()||!m.optString("researchNotes").contains("https://")||
             !Arrays.asList("Ready","Replace").contains(m.optString("status")))return "";
         for(int i=0;i<entries.length();i++){
             JSONObject e=entries.getJSONObject(i);
-            if(!e.optString("word").equals(word.optString("word"))||!DictionarySync.thaiEnglish(e))continue;
+            if(!e.optString("word").equals(word.optString("word"))||!pair.includes(e))continue;
             int slot=ResearchFile.senses(e).indexOf(prior);
             if(slot<0)continue;
             if(result!=null)return "";
