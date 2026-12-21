@@ -97,6 +97,17 @@ public class ResearchSyncTest {
         assert !ResearchStandard.comparison(true,"").contains("https");
         assert ResearchStandard.comparison(true,id).contains("/"+id+"/edit");
         for(ResearchLevel l:ResearchLevel.values())assert l.instructions(ResearchStandard.OFFLINE,"").contains(ResearchStandard.CHECK);
+        JSONArray replaced=new JSONArray(entries.toString());
+        replaced.remove(0);
+        replaced.put(entry("ใหม่","new"));
+        JSONArray slots=DictionarySync.extend(full,replaced);
+        assert DictionarySync.wordCount(slots)==full.length();
+        JSONArray projected=DictionarySync.aligned(original,DictionarySync.rows(replaced,slots),full.length());
+        JSONArray archive=DictionarySync.retired(original,projected);
+        assert archive.length()==2&&archive.getJSONArray(1).getString(0).equals("ปล่อยวาง");
+        assert DictionarySync.retired(projected,projected).length()==1;
+        assert DictionarySync.extend(slots,replaced).toString().equals(slots.toString());
+        try{DictionarySync.extend(full,new JSONArray());throw new AssertionError();}catch(DictionarySync.Conflict expected){}
         entries.put(parent);
         try{DictionarySync.rows(entries,ids);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
         System.out.println("Five-word dictionary sync tests passed");

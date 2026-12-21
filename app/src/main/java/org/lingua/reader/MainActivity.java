@@ -2129,13 +2129,19 @@ public class MainActivity extends Activity {
                 JSONObject changes=DictionarySync.changes(base,rows,remote);
                 if(changes.getJSONArray("data").length()>0){
                     if(!manual&&!state.getBoolean("auto",false))throw new IOException();
-                    ResearchSheets.pilot(token,id,changes);
+                    JSONArray retired=DictionarySync.retired(base,rows);
+                    if(retired.length()>1){
+                        ResearchSheets.archive(token,id,retired);
+                        JSONArray latest=ResearchSheets.pilot(token,id,null).optJSONArray("values");
+                        changes=DictionarySync.changes(base,rows,latest);
+                    }
+                    if(changes.getJSONArray("data").length()>0)ResearchSheets.pilot(token,id,changes);
                     JSONArray check=ResearchSheets.pilot(token,id,null).optJSONArray("values");
                     DictionarySync.changes(rows,rows,check);
                 }
-                state.edit().putString("base",rows.toString()).putLong("verified",System.currentTimeMillis()).apply();
-                int meanings=DictionarySync.meaningCount(rows);
-                runOnUiThread(()->pilotEnd("Verified "+ids.length()+" words · "+meanings+" meanings",true));
+                state.edit().putString("ids",ids.toString()).putString("base",rows.toString()).putLong("verified",System.currentTimeMillis()).apply();
+                int meanings=DictionarySync.meaningCount(rows),words=DictionarySync.wordCount(ids);
+                runOnUiThread(()->pilotEnd("Verified "+words+" words · "+meanings+" meanings",true));
             }catch(DictionarySync.Conflict ex){
                 runOnUiThread(()->pilotEnd("Sync paused · The sheet or meaning list changed. Check both copies.",false));
             }catch(Exception ex){

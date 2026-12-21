@@ -76,6 +76,7 @@ final class DictionarySync {
         }
         JSONArray out=new JSONArray().put(new JSONArray(Arrays.asList(HEADER)));
         List<JSONObject> entries=new ArrayList<>(selected.values());
+        for(int i=0;i<ids.length();i++)if(ids.getString(i).equals("retired:"+i))entries.set(i,new JSONObject());
         if(entries.contains(null))throw new Conflict("A linked word is missing on this phone. The spreadsheet has been preserved.");
         int[] group=new int[ids.length()];for(int i=0;i<group.length;i++)group[i]=i;
         List<Set<String>> names=new ArrayList<>();
@@ -89,7 +90,7 @@ final class DictionarySync {
         }
         Set<String> words=new HashSet<>();
         for(int g=0;g<ids.length();g++)for(int n=0;n<ids.length();n++){
-            if(group[n]!=g)continue;
+            if(group[n]!=g||ids.getString(n).equals("retired:"+n))continue;
             JSONObject e=entries.get(n);
             if(e==null||ResearchFile.senses(e).isEmpty())throw new Conflict();
             String w=PersonalLexicon.spelling(e.getString("word"));
@@ -122,7 +123,15 @@ final class DictionarySync {
         Set<String> known=new HashSet<>();
         for(int i=0;i<ids.length();i++)known.add(ids.getString(i));
         JSONArray current=all(entries);
-        for(int i=0;i<current.length();i++)if(known.add(current.getString(i)))ids.put(current.getString(i));
+        if(current.length()==0)throw new Conflict("No Thai entries found. The spreadsheet has been preserved.");
+        Set<String> active=new HashSet<>();
+        for(int i=0;i<current.length();i++){
+            String id=current.getString(i);
+            active.add(id);
+            if(known.add(id))ids.put(id);
+        }
+        // Never reuse a deleted word's key for a different entry, even with the same spelling.
+        for(int i=0;i<saved.length();i++)if(!active.contains(ids.getString(i)))ids.put(i,"retired:"+i);
         return ids;
     }
     static JSONArray aligned(JSONArray base,JSONArray local,int oldCount)throws Exception{
@@ -142,9 +151,8 @@ final class DictionarySync {
             families.put(word,family);
             JSONArray r=existing.remove(key);
             if(r==null){
-                // A retired extra sense keeps its private slot for a future expansion.
+                // A retired word or sense keeps its private slot for a future expansion.
                 // changes() still requires the remote row to match the last verified copy.
-                if(key.endsWith("-1"))throw new Conflict("A linked word is missing. Check both copies.");
                 r=new JSONArray();
                 for(int c=0;c<FIELDS.length;c++)r.put("");
                 r.put(family).put(key);
@@ -161,6 +169,19 @@ final class DictionarySync {
             ordered.put(row);
         }
         return ordered;
+    }
+    static JSONArray retired(JSONArray base,JSONArray rows)throws JSONException{
+        JSONArray archive=new JSONArray().put(base.getJSONArray(0));
+        for(int i=1;i<base.length();i++){
+            if(!base.getJSONArray(i).optString(0).isEmpty()&&rows.getJSONArray(i).optString(0).isEmpty())
+                archive.put(base.getJSONArray(i));
+        }
+        return archive;
+    }
+    static int wordCount(JSONArray ids)throws JSONException{
+        int count=0;
+        for(int i=0;i<ids.length();i++)if(!ids.getString(i).equals("retired:"+i))count++;
+        return count;
     }
     static int meaningCount(JSONArray rows)throws JSONException{
         int count=0;

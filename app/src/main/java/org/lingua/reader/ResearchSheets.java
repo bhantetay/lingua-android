@@ -31,6 +31,49 @@ final class ResearchSheets {
             "/values/Dictionary%21A1%3AAI1501?valueRenderOption=FORMULA":"/values:batchUpdate");
         return send("https://sheets.googleapis.com/v4/spreadsheets"+path,token,payload);
     }
+    // Preserve the verified cells before clearing a retired slot. A retry after
+    // a lost response recognises the identical archived row, including its key.
+    static void archive(String token,String id,JSONArray retired)throws Exception{
+        if(retired.length()<2)return;
+        if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
+        String root="https://sheets.googleapis.com/v4/spreadsheets/"+id;
+        JSONArray tabs=send(root+"?fields=sheets(properties(sheetId,title))",token,null).getJSONArray("sheets");
+        String title="Lingua archive";
+        int tabId=-1;
+        for(int i=0;i<tabs.length();i++){
+            JSONObject tab=tabs.getJSONObject(i).getJSONObject("properties");
+            if(title.equals(tab.getString("title")))tabId=tab.getInt("sheetId");
+        }
+        if(tabId<0){
+            JSONObject sheet=DictionarySync.create(retired).getJSONArray("sheets").getJSONObject(0);
+            JSONObject props=sheet.getJSONObject("properties").put("title",title);
+            int fresh=new Random().nextInt(Integer.MAX_VALUE);
+            props.put("sheetId",fresh);
+            JSONArray requests=new JSONArray().put(new JSONObject().put("addSheet",new JSONObject().put("properties",props)))
+                .put(new JSONObject().put("appendCells",new JSONObject().put("sheetId",fresh)
+                    .put("rows",sheet.getJSONArray("data").getJSONObject(0).getJSONArray("rowData")).put("fields","userEnteredValue,userEnteredFormat")));
+            send(root+":batchUpdate",token,new JSONObject().put("requests",requests));
+        }else{
+            JSONArray prior=archiveRows(root,token,retired);
+            Set<String> seen=new HashSet<>();
+            for(int i=1;i<prior.length();i++)seen.add(prior.getJSONArray(i).toString());
+            JSONArray extra=new JSONArray().put(retired.getJSONArray(0));
+            for(int i=1;i<retired.length();i++)if(!seen.contains(retired.getJSONArray(i).toString()))extra.put(retired.getJSONArray(i));
+            if(extra.length()==1)return;
+            JSONObject append=new JSONObject().put("sheetId",tabId).put("rows",DictionarySync.formatted(extra,1))
+                .put("fields","userEnteredValue,userEnteredFormat");
+            send(root+":batchUpdate",token,new JSONObject().put("requests",new JSONArray().put(new JSONObject().put("appendCells",append))));
+        }
+        JSONArray result=archiveRows(root,token,retired);
+        Set<String> verified=new HashSet<>();
+        for(int i=1;i<result.length();i++)verified.add(result.getJSONArray(i).toString());
+        for(int i=1;i<retired.length();i++)if(!verified.contains(retired.getJSONArray(i).toString()))throw new IOException();
+    }
+    private static JSONArray archiveRows(String root,String token,JSONArray retired)throws Exception{
+        JSONArray rows=send(root+"/values/%27Lingua%20archive%27%21A1%3AAI?valueRenderOption=FORMULA",token,null).getJSONArray("values");
+        if(!rows.getJSONArray(0).toString().equals(retired.getJSONArray(0).toString()))throw new DictionarySync.Conflict();
+        return rows;
+    }
     static void appendDictionary(String token,String id,JSONArray rows,int start)throws Exception{
         if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
         String root="https://sheets.googleapis.com/v4/spreadsheets/"+id;
