@@ -18,6 +18,11 @@ public class ResearchSyncTest {
         JSONArray entries=new JSONArray().put(parent).put(entry("น้ำ","water\njuice")).put(entry("ผ้า","cloth"))
             .put(entry("การปล่อยวาง","letting go")).put(entry("แต่","but")).put(entry("ยาก","difficult"));
         JSONArray ids=DictionarySync.choose(entries),base=DictionarySync.rows(entries,ids);
+        for(int field:new int[]{1,7,24,28}){
+            JSONArray bad=new JSONArray(base.toString());
+            bad.getJSONArray(3).put(field,"8");
+            try{DictionarySync.notes(base,base,bad);throw new AssertionError();}catch(DictionarySync.Conflict expected){}
+        }
         assert ids.length()==5&&base.length()==7;
         assert base.getJSONArray(0).getString(3).equals("Usage notes");
         assert base.getJSONArray(3).getString(2).equals("let go");

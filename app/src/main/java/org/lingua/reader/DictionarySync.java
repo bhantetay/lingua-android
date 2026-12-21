@@ -294,6 +294,7 @@ final class DictionarySync {
                 if(phone.getString(c).equals(value))continue;
                 if(before.optString(0).isEmpty()||!before.toString().equals(phone.toString())||value.trim().isEmpty()
                     ||value.trim().startsWith("=")||value.length()>4000||!(sheet.get(c) instanceof String))throw new Conflict();
+                if((c==1||c==7||c==24||c==28)&&ReadingQuality.invalid(sheet.optString(0),value))throw new Conflict();
                 if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict();
                 if(c==0&&(value.trim().isEmpty()||("Thai".equals(base.getJSONArray(0).optString(0))&&!ThaiReading.thai(value))||value.length()>180))throw new Conflict();
                 if(c==16&&!value.matches("Researched|Not researched"))throw new Conflict();

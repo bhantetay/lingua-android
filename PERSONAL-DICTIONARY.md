@@ -237,3 +237,11 @@ The language pair above the Dictionary tabs selects one personal dictionary. Ope
 Words remain in the original local store. Switching dictionaries leaves IDs, notes, contexts, study history and pictures in place. Personal, flashcards, filters, research batches, collection names and ordinary exports use the selected pair. A full backup still covers all languages. Undo checks the whole vocabulary snapshot and will refuse to overwrite intervening edits, including edits to another dictionary.
 
 Thai → English retains the existing sync link and saved editorial standard. Other pairs start offline. To link a separate spreadsheet, save a word first and open Research → Dictionary sync. Sync checks the active pair after edits, when selected and every minute while open. Reopening a pair catches up its changes. Language-specific prompts retain the shared evidence and three-example rules. Tones and spacing tools are shown for Thai. Speech depends on installed language support.
+
+### Selected phrases and reading checks
+
+Select up to 300 characters in a book and choose **Save to dictionary**. A new selection opens the vocabulary editor with its original paragraph and selection offset. An exact saved match opens the existing entry. Long-press text in the entry for Copy or Look up. Interactive controls and source links keep their tap actions.
+
+Entry type is editable. New selections use punctuation, spacing and reader segmentation as hints. Choose Compound or Idiom manually where appropriate. Older entries use a spelling-based default until edited. The local entry type filter is shared by the dictionary, practice and research. This does not add a Sheets column or create new entries from research.
+
+For Thai, **Check pronunciations** lists saved readings that fail basic format checks. Manual tone overrides remain first. Invalid readings use a local display fallback without bulk-changing saved data. New malformed readings are rejected during research validation or treated as a conflicting edit during sheet sync. The checks do not establish pronunciation accuracy. Example emphasis matches syllable boundaries and tone marks with limited spelling variants. Ambiguous or unmatched readings may have no emphasis.

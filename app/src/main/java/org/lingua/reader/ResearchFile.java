@@ -237,6 +237,8 @@ final class ResearchFile {
         return PersonalLexicon.identity(from.equals("und")?source:from,to.equals("und")?target:to,word);
     }
     static void validateRow(JSONObject row)throws Exception{
+        for(String key:new String[]{"pronunciation","exampleReading","reading2","reading3"})
+            if(ReadingQuality.invalid(row.optString("word"),row.optString(key)))throw new IOException("Use a pronunciation written in letters for "+key+".");
         for(String key:COLUMNS){
             if(optional(key)&&!row.has(key))row.put(key,"");
             Object value=row.opt(key);

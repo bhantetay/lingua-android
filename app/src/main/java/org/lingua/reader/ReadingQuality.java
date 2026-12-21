@@ -1,0 +1,40 @@
+package org.lingua.reader;
+
+import java.text.Normalizer;
+import java.util.*;
+import java.util.regex.*;
+
+/** Conservative checks. A plausible reading is not necessarily a verified reading. */
+final class ReadingQuality {
+    private static final Pattern UNIT=Pattern.compile("[\\p{L}\\p{M}]+");
+    private static final Pattern LETTER=Pattern.compile("[a-zA-Z\\u00c0-\\u024f\\u0250-\\u02af]");
+    static boolean invalid(String word,String value){
+        if(value.trim().isEmpty()||!ThaiReading.thai(word))return false;
+        String clean=Normalizer.normalize(value.trim(),Normalizer.Form.NFD);
+        if(!LETTER.matcher(clean).find()||clean.equalsIgnoreCase("N/A")||clean.equalsIgnoreCase("null"))return true;
+        return clean.matches("[b-df-hj-np-tv-zB-DF-HJ-NP-TV-Z]")||
+            (clean.equalsIgnoreCase("a")&&!word.startsWith("อ"));
+    }
+    static List<int[]> ranges(String text,String reading){
+        List<int[]> hits=new ArrayList<>();
+        if(reading.isEmpty()||reading.length()>300||reading.contains("/")||reading.startsWith("≈"))return hits;
+        StringJoiner pattern=new StringJoiner("[\\s‐‑-]+");
+        Matcher syllable=UNIT.matcher(reading);
+        while(syllable.find()){
+            String s=syllable.group();
+            boolean glide=s.length()>1&&(s.endsWith("i")||s.endsWith("y"))&&"aáàâǎ".indexOf(s.charAt(s.length()-2))>=0;
+            pattern.add(glide?Pattern.quote(s.substring(0,s.length()-1))+"[iy]":Pattern.quote(s));
+        }
+        if(pattern.length()==0)return hits;
+        Matcher m=Pattern.compile("(?<![\\p{L}\\p{M}])"+pattern+"(?![\\p{L}\\p{M}])",Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE).matcher(text);
+        while(m.find())hits.add(new int[]{m.start(),m.end()});
+        return hits;
+    }
+    static final String[] TYPES={"Word","Compound","Expression","Idiom","Sentence"};
+    static String type(String word,String stored){
+        if(Arrays.asList(TYPES).contains(stored))return stored;
+        String s=word.trim();
+        if(s.endsWith(".")||s.endsWith("!")||s.endsWith("?")||s.endsWith("।"))return "Sentence";
+        return s.matches("(?s).*\\s.*")?"Expression":"Word";
+    }
+}
