@@ -46,7 +46,7 @@ enum ResearchLevel {
         if(this==QUICK)criteria=criteria.replace(WordRelations.RULES.trim(),"").replace(ResearchStandard.IDEAS,"");
         return criteria+"\n"+label+" research. "+summary+
             " This scope overrides broader requests. Open independent sources in the original language and compare authentic uses across speakers and settings. Never rely on snippets or language-learning material. Never use dictionaries, Wikipedia, lookup sites or AI summaries. Never invent evidence. Give one precise conversational English equivalent per sense in the Meaning field. Include tone and vowel length in readings. Keep readings consistent across senses. "+
-            (this==STANDARD?"Contrast near synonyms in context. Fill all three example groups for every meaning. Use comparison for How the idea is expressed when supported. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Consider the optional sense qualifier. Skip examples and usage notes.")+
+            (this==STANDARD?"Contrast near synonyms in context. Fill all three example groups for every meaning. Use comparison for How the idea is expressed when supported. Only use a qualifier when it distinguishes the sense without narrowing valid usage.":"Consider the optional sense qualifier. Skip examples and usage prose. Include verified usage labels.")+
             "\nFollow the final JSON format below.";
     }
     static String withoutTranslations(String table){
@@ -114,6 +114,7 @@ enum ResearchLevel {
             row.put("breakdown","");
         String notes=detail.optString("usage");
         if(notes.isEmpty())notes=row.optString("usage");
+        else if(UsageLabels.read(notes).isEmpty())notes=UsageLabels.format(UsageLabels.read(row.optString("usage")),notes);
         for(String key:ResearchFile.SENSE)if(!detail.optString(key).isEmpty()){
             String oldValue=detail.optString(key),incoming=row.optString(key);
             if(key.equals("breakdown")&&IdeaComparison.valid(incoming)&&!IdeaComparison.valid(oldValue))continue;

@@ -253,3 +253,13 @@ The chat contract accepts a separate word object with `phraseOf`, `entryType` (C
 An evidenced `expandBase:true` replacement may correct a single-sense fragment in place, retaining its identity and history. It must contain the original spelling. Manual tone overrides and multi-sense entries prevent this shortcut. Verify the source material and review the renamed entry before import. Compound matching uses complete reader boundaries. Manual Thai boundary corrections and disabling compound assistance take priority. A saved expression can also be opened directly from Personal dictionary.
 
 The level information buttons give suggested batch sizes. Standard remains selected on opening. The Custom wheel uses the current matching pool, up to 5,000 words. Results from Sheets still require import approval. Corrected related meanings belong in the import, with the prior meaning and evidence, rather than only in notes. These changes don't retroactively research existing entries.
+
+### Usage icons
+Usage notes can begin with one or two controlled English labels, for example
+`[Formal] [Religious] Used in a ceremony.` The same per-meaning text travels
+through research JSON, backups and the existing Sheets Usage notes column.
+Unlabelled notes and unfamiliar brackets stay readable. No category is inferred
+from a source or from other meanings. Tap an icon for the explanation and
+sense note. Edit labels under Usage and examples. The Usage filter matches
+any sense and flashcards prefer the matching sense. This is an editorial
+aid, not an automatic determination of register.
