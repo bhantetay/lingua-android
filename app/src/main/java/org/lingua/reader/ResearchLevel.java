@@ -120,6 +120,10 @@ enum ResearchLevel {
         else if(UsageLabels.read(notes).isEmpty())notes=UsageLabels.format(UsageLabels.read(row.optString("usage")),notes);
         for(String key:ResearchFile.SENSE)if(!detail.optString(key).isEmpty()){
             String oldValue=detail.optString(key),incoming=row.optString(key);
+            if(key.equals("grammar")&&!GrammarUses.label(incoming).isEmpty()&&GrammarUses.label(oldValue).isEmpty()){
+                row.put(key,incoming.substring(0,incoming.indexOf(']')+1)+" "+oldValue);
+                continue;
+            }
             if(key.equals("breakdown")&&IdeaComparison.valid(incoming)&&!IdeaComparison.valid(oldValue))continue;
             if(WordRelations.field(key)&&incoming.contains("~")&&!oldValue.equals(incoming)){
                 if(!oldValue.contains("~")){

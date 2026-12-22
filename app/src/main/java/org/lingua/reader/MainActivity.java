@@ -776,7 +776,7 @@ public class MainActivity extends Activity {
             JSONObject entry=vocab.optJSONObject(n);
             if(!pair.includes(entry))continue;
             String w=entry.optString("word");
-            if(ResearchPhrases.type(entry.optString("entryType"))&&!w.isEmpty()&&w.length()<=300)known.add(w);
+            if(isExpression(entry)&&!w.isEmpty()&&w.length()<=300)known.add(w);
             else if(w.length()<=24&&ThaiSegmentation.thaiWord(w)&&entry.optString("thaiReadingWord").equals(w))known.add(w);
         }
         return known;
@@ -1971,16 +1971,30 @@ public class MainActivity extends Activity {
         }
         add(col,counts);gap(col,22);divider(col);
         if(saved){
-            int links=0,contrasts=0,corrections=0;
+            List<Integer> originals=new ArrayList<>(),related=new ArrayList<>(),expressions=new ArrayList<>(),other=new ArrayList<>();
+            List<String> functions=new ArrayList<>(),changed=new ArrayList<>(),contrasts=new ArrayList<>();
+            for(int index:created)(isExpression(vocab.optJSONObject(index))?expressions:other).add(index);
             for(ResearchFile.Proposal item:result.changes)if(revised.contains(item.index)){
-                if(result.related.contains(item.index))links++;
-                if(result.clarified.contains(item.index))contrasts++;
-                if(!item.before.optString("meaning").equals(item.after.optString("meaning")))corrections++;
+                (result.related.contains(item.index)?related:originals).add(item.index);
+                String word=item.after.optString("word");
+                if(result.clarified.contains(item.index))contrasts.add(word);
+                for(String use:GrammarUses.uses(item.after)){
+                    String label=GrammarUses.function(item.after,use);
+                    if(!label.equals(GrammarUses.function(item.before,use)))functions.add(word+"  ·  "+label+"  ·  "+use);
+                }
+                List<String> prior=ResearchFile.senses(item.before),current=ResearchFile.senses(item.after);
+                List<String> additions=new ArrayList<>(current);additions.removeAll(prior);
+                for(String sense:prior)if(!current.contains(sense))changed.add(word+"  ·  "+sense+
+                    (additions.isEmpty()?"  ·  removed":"  →  "+String.join(", ",additions)));
             }
-            if(links+contrasts+corrections>0)add(col,text(links+" related entries · "+contrasts+" distinctions · "+corrections+" changed translations",13,muted,false));
+            reportSection(col,"Original entries updated",originals.size(),created.isEmpty(),i->reportRow(originals.get(i)));
+            reportSection(col,"New expressions",expressions.size(),true,i->reportRow(expressions.get(i)));
+            reportSection(col,"Other new entries",other.size(),true,i->reportRow(other.get(i)));
+            reportSection(col,"Meanings revised or removed",changed.size(),false,i->reportLine(changed.get(i)));
+            reportSection(col,"Grammatical uses identified",functions.size(),false,i->reportLine(functions.get(i)));
+            reportSection(col,"Related entries updated",related.size(),false,i->reportRow(related.get(i)));
+            reportSection(col,"Distinctions clarified",contrasts.size(),false,i->reportLine(contrasts.get(i)));
         }
-        reportSection(col,"New entries",created.size(),true,i->reportRow(created.get(i)));
-        reportSection(col,"Updated entries",revised.size(),created.isEmpty(),i->reportRow(revised.get(i)));
         if(!result.issues.isEmpty())fixResearch(col,result);
         reportSection(col,"Needs attention",result.issues.size(),!saved,i->{
             ResearchBatch.Issue issue=result.issues.get(i);LinearLayout row=vertical();
@@ -2001,6 +2015,10 @@ public class MainActivity extends Activity {
             justImported=new ArrayList<>(created);justImported.addAll(revised);dictionaryTab=1;showWords();
         }));
         weight(footer,action("Done",true,this::showWords));add(body,footer);
+    }
+    private View reportLine(String value){
+        TextView line=text(value,Design.BODY,ink,false);
+        line.setPadding(0,d(10),0,d(10));line.setTextIsSelectable(true);return line;
     }
     private View reportRow(int index){return vocabularyRow(index,vocab.optJSONObject(index),Collections.singletonList(index));}
     private void reportSection(LinearLayout col,String name,int count,boolean open,java.util.function.IntFunction<View> build){
@@ -2874,7 +2892,7 @@ public class MainActivity extends Activity {
             for(String[] group:groups){
                 LinearLayout body=vertical();
                 for(int i=1;i<group.length;i++){
-                    String value=data.optString(group[i]);if(group[i].equals("usage"))value=UsageLabels.strip(value,null);
+                    String value=GrammarUses.display(group[i],data.optString(group[i]));
                     if(value.isEmpty())continue;
                     String label=labels[Arrays.asList(fields).indexOf(group[i])];
                     if(group[i].equals("breakdown")){ideaParts(body,entry,meaning,value);continue;}
@@ -5862,6 +5880,13 @@ public class MainActivity extends Activity {
                     for(int i=1;i<ResearchFile.SENSE.length;i++)if(!ResearchFile.SENSE[i].equals("breakdown")){
                         fields[i+1]=studioField(more,ResearchFile.LABELS[i],info.optString(ResearchFile.SENSE[i]),true);
                         if(i==2)usageEditor(more,fields[i+1]);
+                        if("grammar".equals(ResearchFile.SENSE[i])){
+                            String grammar=info.optString("grammar");
+                            fields[i+1].setText(GrammarUses.prose(grammar));
+                            EditText function=studioField(more,"Grammatical use (optional)",GrammarUses.label(grammar),false);
+                            function.setHint("For example, Permission");function.setTag("functionLabel");
+                            function.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(55)});
+                        }
                     }
                 }
                 more.setVisibility(open?View.VISIBLE:View.GONE);toggle.setText(open?"Hide usage and examples":"Usage and examples");
@@ -5897,6 +5922,11 @@ public class MainActivity extends Activity {
                         String field=row[i]==null?((JSONObject)row[0].getTag()).optString(ResearchFile.SENSE[i-1])
                             :row[i].getText().toString().trim();
                         if(i==3&&row[i]!=null)field=UsageLabels.format(usageSelection(row[i]),field);
+                        if(detailsView!=null&&"grammar".equals(ResearchFile.SENSE[i-1])){
+                            EditText function=detailsView.findViewWithTag("functionLabel");
+                            String name=function.getText().toString().replace("[","").replace("]","").trim();
+                            if(!name.isEmpty())field=("[Function: "+name+"] "+field).trim();
+                        }
                         if(!field.isEmpty())fields.put(ResearchFile.SENSE[i-1],field);
                     }
                     details.put(label,fields);values.add(label);
@@ -6320,7 +6350,7 @@ public class MainActivity extends Activity {
         for(String key:new String[]{"family","distinction","antonyms"})relations(extra,key,detail.optString(key),entry,primary,false);
         for(int n=1;n<ResearchFile.SENSE.length;n++)if((n!=2||!UsageLabels.strip(detail.optString("usage"),null).isEmpty())&&!WordRelations.field(ResearchFile.SENSE[n])&&!ResearchFile.SENSE[n].equals("breakdown")&&!detail.optString(ResearchFile.SENSE[n]).isEmpty()&&
             !(!prefs.getBoolean(study.key("exampleRoman"),true)&&Arrays.asList("exampleReading","reading2","reading3").contains(ResearchFile.SENSE[n])))
-            add(extra,linguistic(ResearchFile.LABELS[n]+" · "+(n==2?UsageLabels.strip(detail.optString("usage"),null):detail.optString(ResearchFile.SENSE[n])),Design.BODY,ink,entry,primary));
+            add(extra,linguistic(ResearchFile.LABELS[n]+" · "+GrammarUses.display(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n])),Design.BODY,ink,entry,primary));
         for(int n=2;n<ResearchFile.WORD.length;n++)if(!entry.optString(ResearchFile.WORD[n]).isEmpty())
             add(extra,text(study.wordLabels()[n]+" · "+entry.optString(ResearchFile.WORD[n]),Design.LABEL,muted,false));
         if(isThai(source))addThaiDetail(extra,token,entry);
@@ -6641,7 +6671,7 @@ public class MainActivity extends Activity {
         }
         for(String key:new String[]{"usage","grammar","equivalence"}){
             String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf(key)];
-            entryNote(key.equals("equivalence")||key.equals("distinction")?research:usage,label,key.equals("usage")?UsageLabels.strip(detail.optString(key),null):detail.optString(key),entry,meaning);
+            entryNote(key.equals("equivalence")||key.equals("distinction")?research:usage,label,GrammarUses.display(key,detail.optString(key)),entry,meaning);
         }
         for(int n=1;n<=2;n++){
             if(!detail.optString(ReviewFields.EXAMPLES[n][0]).isEmpty())noteHeading(usage,"Example "+(n+1));
@@ -7290,19 +7320,28 @@ public class MainActivity extends Activity {
         });
         rememberSheet(dialog,"",task);
     }
+    private boolean isExpression(JSONObject entry){
+        return ResearchPhrases.type(entry.optString("entryType"))||
+            (!entry.has("entryType")&&entry.optString("classification").equalsIgnoreCase("Verb construction"));
+    }
     private void phraseLinks(LinearLayout form,JSONObject entry){
         String term=entry.optString("word"),root=entry.optString("phraseOf");
         LinearLayout links=vertical();
+        StudyProfile pair=new StudyProfile(entry.optString("source"),entry.optString("target"));
         for(int n=0;n<vocab.length();n++){
             JSONObject other=vocab.optJSONObject(n);
-            if(other==null||other==entry||!study.includes(other))continue;
+            if(other==null||other==entry||!pair.includes(other))continue;
             String word=other.optString("word");
-            if(!root.isEmpty()&&word.equals(root)||other.optString("phraseOf").equals(term)||
-                (ResearchPhrases.type(other.optString("entryType"))&&word.contains(term)&&!term.equals(word))){
-                groupRow(links,word,preferred(other),()->openSaved(other));
+            if(!root.isEmpty()&&word.equals(root)){
+                groupRow(form,"Base word",word,()->openSaved(other));
+            }else if(other.optString("phraseOf").equals(term)||
+                (isExpression(other)&&!term.equals(word)&&!term.isEmpty()&&
+                (pair.thai()?word.contains(term):!EntryText.ranges(word,term,"").isEmpty()))){
+                String reading=learnerSound(other);
+                groupRow(links,word+(reading.isEmpty()?"":" · "+reading),preferred(other),()->openSaved(other));
             }
         }
-        entrySection(form,"Related expressions",links);
+        entrySection(form,"Expressions containing "+term,links);
     }
     private void fullEntry(List<Integer> records){
         if(records.isEmpty())return;
@@ -7312,7 +7351,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout form=studioForm();Dialog[] dialog=new Dialog[1];
         int total=0,n=0;
-        for(int i:records)total+=ResearchFile.senses(vocab.optJSONObject(i)).size();
+        for(int i:records)total+=GrammarUses.main(vocab.optJSONObject(i)).size();
         for(int i:records){
             JSONObject entry=vocab.optJSONObject(i);
             String word=entry.optString("word"),source=entry.optString("source");
@@ -7325,7 +7364,9 @@ public class MainActivity extends Activity {
             row.addView(iconButton("more","More options",()->{dialog[0].dismiss();if(screen!=2){closeDictionary();dictionaryTab=1;showWords();}entryMenu(i);}));
             add(form,row);entryToneFlow(form,entry);
             boolean first=true;
-            for(String meaning:ResearchFile.senses(entry)){
+            List<String> mainSenses=GrammarUses.main(entry),functions=GrammarUses.uses(entry);
+            functions.removeAll(mainSenses);
+            for(String meaning:mainSenses){
                 gap(form,16);
                 savedMeaning(form,entry,meaning,total>1?++n+".  ":"",Design.SECTION);
                 senseBody(form,entry,meaning);
@@ -7335,10 +7376,22 @@ public class MainActivity extends Activity {
                 boolean waiting=waitingMeanings.getOrDefault(i,Collections.emptyList()).contains(meaning);
                 status.addView(new Glyph(waiting?"clock":done?"circle-check":"circle-dashed",waiting||done?accent:muted),d(15),d(15));
                 space(status,6);weight(status,text(waiting?"Awaiting results":researchState(entry,meaning),Design.LABEL,muted,false));add(form,status);
-                if(first&&i==records.get(0)){
+                if(first){
                     gap(form,14);divider(form);
-                    exploreRow(form,"library",getString(R.string.explore_books),()->inBooks(entry));
-                    exploreRow(form,"files",getString(R.string.explore_links),()->connections(entry));
+                    if(i==records.get(0)){
+                        exploreRow(form,"library",getString(R.string.explore_books),()->inBooks(entry));
+                        exploreRow(form,"files",getString(R.string.explore_links),()->connections(entry));
+                    }
+                    LinearLayout grammar=vertical();
+                    for(String use:functions){
+                        LinearLayout details=vertical();
+                        savedMeaning(details,entry,use,"",Design.SECTION);
+                        senseBody(details,entry,use);
+                        pictureSection(details,entry,use,dialog);
+                        entrySections(details,entry,use,false);
+                        entrySection(grammar,GrammarUses.function(entry,use)+"  ·  "+use,details);
+                    }
+                    entrySection(form,"Grammatical uses  ·  "+functions.size(),grammar);
                     phraseLinks(form,entry);
                 }
                 pictureSection(form,entry,meaning,dialog);entrySections(form,entry,meaning,first);first=false;
@@ -7434,9 +7487,12 @@ public class MainActivity extends Activity {
         int n=0;
         for(int i:records){
             JSONObject e=vocab.optJSONObject(i);
-            for(String meaning:ResearchFile.senses(e)){
-                gap(item,5);savedMeaning(item,e,meaning,count>1?++n+".  ":"",Design.BODY);
+            List<String> visible=GrammarUses.main(e);
+            for(String meaning:visible){
+                gap(item,5);savedMeaning(item,e,meaning,visible.size()>1||records.size()>1?++n+".  ":"",Design.BODY);
             }
+            int hidden=ResearchFile.senses(e).size()-visible.size();
+            if(hidden>0)add(item,text(hidden+(hidden==1?" grammatical use":" grammatical uses"),Design.LABEL,muted,false));
         }
         if(!showingReport){
             LinearLayout status=horizontal();

@@ -343,7 +343,7 @@ final class ResearchBatch {
         }
     }
     private static JSONObject decode(String[] v,JSONObject entry,Match match)throws Exception{
-        JSONObject row=new JSONObject();
+        JSONObject row=new JSONObject().put("status",v[15]);
         for(String k:ResearchFile.COLUMNS)row.put(k,"");
         for(String k:new String[]{"word","source","target","context"})row.put(k,entry.optString(k));
         row.put("entry",entry.getString("researchId")).put("revision",match.revision).put("sense","S"+match.slot);

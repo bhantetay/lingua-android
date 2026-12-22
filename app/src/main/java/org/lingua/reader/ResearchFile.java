@@ -288,6 +288,9 @@ final class ResearchFile {
             if(add)roles.add(part);else if(!part.isEmpty())roles.set(slot,part);
             JSONObject sense=new JSONObject(detail(old,prior).toString());
             for(String k:SENSE)if(!row.optString(k).trim().isEmpty())sense.put(k,row.optString(k).trim());
+            String function=GrammarUses.function(old,prior);
+            if(!function.isEmpty()&&translation.equals(prior)&&GrammarUses.label(sense.optString("grammar")).isEmpty()&&!"Replace".equalsIgnoreCase(row.optString("status")))
+                sense.put("grammar","[Function: "+function+"] "+sense.optString("grammar"));
             String scope=row.optString("qualifier").trim();
             if(scope.equals("REMOVE"))sense.remove("qualifier");
             else if(!scope.isEmpty()&&!scope.equals("-")&&!scope.equals(sense.optString("qualifier"))){

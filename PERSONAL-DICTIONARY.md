@@ -283,3 +283,13 @@ the source image when the examples support it. A brief paraphrase can
 clarify the image in brackets. When the image would mislead, explain it
 in the comparison and keep the idiomatic equivalent as the heading.
 Existing saved entries are not automatically retranslated.
+
+### Grammatical uses and independent expressions
+A sense may start its Grammar field with `[Function: Permission]` followed
+by an explanation. Edit it via Grammatical use in Usage and examples.
+These senses retain their individual research, examples and sheet rows.
+The personal list shows lexical meanings plus a count. Expand Grammatical
+uses in the entry for the other meanings. Purely grammatical entries keep
+all senses visible. Expressions remain independent records. Research reports
+group saved changes, excluding skipped proposals. A prompt can request
+comprehensive coverage but cannot establish that every expression was found.
