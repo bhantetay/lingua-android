@@ -109,7 +109,10 @@ enum ResearchLevel {
             row.put("translation",sense);
             if(!ResearchFile.role(old,sense).isEmpty())row.put("classification","");
         }
-        for(String key:ResearchFile.WORD)if(!old.optString(key).isEmpty())row.put(key,"");
+        for(String key:ResearchFile.WORD)if(!old.optString(key).isEmpty()){
+            if(key.equals("pronunciation")&&ReadingQuality.invalid(old.optString("word"),old.optString(key)))continue;
+            row.put(key,"");
+        }
         if(!IdeaComparison.valid(row.optString("breakdown"))&&!detail.optString("example").isEmpty()&&!detail.optString("example").equals(row.optString("example")))
             row.put("breakdown","");
         String notes=detail.optString("usage");

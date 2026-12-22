@@ -91,6 +91,7 @@ final class ResearchFile {
                 for(String key:new String[]{"word","source","target","context"})row.put(key,e.optString(key));
                 for(String key:WORD)row.put(key,key.equals("classification")?role(e,translation):e.optString(key));
                 for(String key:SENSE)row.put(key,detail(e,translation).optString(key));
+                for(String field:READINGS)if(ReadingQuality.invalid(e.optString("word"),row.optString(field)))row.put(field,"");
                 row.put("qualifier",detail(e,translation).optString("qualifier"));
                 if(++size>5000||n>100)throw new IOException("Too many senses. Filter the list first.");
                 for(String key:COLUMNS){
@@ -236,8 +237,9 @@ final class ResearchFile {
         String from=TranslationPolicy.locale(source).toLanguageTag(),to=TranslationPolicy.locale(target).toLanguageTag();
         return PersonalLexicon.identity(from.equals("und")?source:from,to.equals("und")?target:to,word);
     }
+    private static final String[] READINGS={"pronunciation","exampleReading","reading2","reading3"};
     static void validateRow(JSONObject row)throws Exception{
-        for(String key:new String[]{"pronunciation","exampleReading","reading2","reading3"})
+        for(String key:READINGS)
             if(ReadingQuality.invalid(row.optString("word"),row.optString(key)))throw new IOException("Use a pronunciation written in letters for "+key+".");
         for(String key:COLUMNS){
             if(optional(key)&&!row.has(key))row.put(key,"");

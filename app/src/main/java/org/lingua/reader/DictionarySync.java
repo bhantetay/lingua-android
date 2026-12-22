@@ -31,6 +31,9 @@ final class DictionarySync {
         }
         return upgraded;
     }
+    private static boolean manual(JSONObject e){
+        return e.optString("word").equals(e.optString("thaiReadingWord"))&&!e.optString("thaiReading").trim().isEmpty();
+    }
     static boolean shared(int c){return c<2||c==14||c==15||(c>=19&&c<=22);}
     static JSONArray all(JSONArray entries)throws Exception{return all(entries,StudyProfile.THAI);}
     static JSONArray all(JSONArray entries,StudyProfile pair)throws Exception{
@@ -120,7 +123,7 @@ final class DictionarySync {
             String w=PersonalLexicon.spelling(e.getString("word"));
             if(w.isEmpty()||!words.add(w))throw new Conflict();
             String sound=e.optString("pronunciation");
-            if(w.equals(e.optString("thaiReadingWord"))&&!e.optString("thaiReading").isEmpty())sound=e.optString("thaiReading");
+            if(manual(e))sound=e.optString("thaiReading");
             int slot=0;
             for(String m:PersonalLexicon.meanings(e.optString("meaning"))){
                 JSONObject d=ResearchFile.detail(e,m);
@@ -260,7 +263,19 @@ final class DictionarySync {
         }
         return data;
     }
+    // Check at the write boundary so a malformed legacy row can still receive a repair.
+    private static void checkReading(JSONArray row,int c)throws Exception{
+        if((c==1||c==7||c==24||c==28)&&ReadingQuality.invalid(row.optString(0),row.optString(c)))
+            throw new Conflict("Invalid pronunciation. Check the reading in the dictionary or spreadsheet.");
+    }
+    static void checkNewReadings(JSONArray rows,int start)throws Exception{
+        for(int i=Math.max(1,start);i<rows.length();i++){
+            JSONArray row=rows.getJSONArray(i);
+            for(int c:new int[]{1,7,24,28})checkReading(row,c);
+        }
+    }
     static JSONObject create(JSONArray rows)throws Exception{
+        checkNewReadings(rows,1);
         JSONArray columns=new JSONArray();
         for(int i=0;i<HEADER.length;i++)columns.put(new JSONObject().put("pixelSize",i<2?155:i==2?210:305)
             .put("hiddenByUser",i>=HEADER.length-2));
@@ -294,7 +309,7 @@ final class DictionarySync {
                 if(phone.getString(c).equals(value))continue;
                 if(before.optString(0).isEmpty()||!before.toString().equals(phone.toString())||value.trim().isEmpty()
                     ||value.trim().startsWith("=")||value.length()>4000||!(sheet.get(c) instanceof String))throw new Conflict();
-                if((c==1||c==7||c==24||c==28)&&ReadingQuality.invalid(sheet.optString(0),value))throw new Conflict();
+                checkReading(sheet,c);
                 if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict();
                 if(c==0&&(value.trim().isEmpty()||("Thai".equals(base.getJSONArray(0).optString(0))&&!ThaiReading.thai(value))||value.length()>180))throw new Conflict();
                 if(c==16&&!value.matches("Researched|Not researched"))throw new Conflict();
@@ -324,7 +339,7 @@ final class DictionarySync {
             if(shared(c)){
                 String prior=sharedValues.put(id+":"+c,value);
                 if(prior!=null&&!prior.equals(value))throw new Conflict();
-                if(c==1&&e.optString("word").equals(e.optString("thaiReadingWord")))throw new Conflict();
+                if(c==1&&manual(e))throw new Conflict("A saved manual reading differs from Sheets. Check the pronunciation before syncing.");
                 e.put(FIELDS[c],value);continue;
             }
             if(c==2||c==16){
@@ -365,9 +380,11 @@ final class DictionarySync {
             JSONArray actual=remote.getJSONArray(index);
             if(actual.toString().equals(next.toString()))continue;
             if(!actual.toString().equals(old.toString()))throw new Conflict();
-            for(int c=0;c<HEADER.length-1;c++)if(!next.getString(c).equals(old.getString(c)))
+            for(int c=0;c<HEADER.length-1;c++)if(!next.getString(c).equals(old.getString(c))){
+                checkReading(next,c);
                 edits.put(new JSONObject().put("range","Dictionary!"+(c<26?"":"A")+(char)('A'+c%26)+(index+1))
                     .put("values",new JSONArray().put(new JSONArray().put(next.getString(c)))));
+            }
         }
         return new JSONObject().put("valueInputOption","RAW").put("data",edits);
     }

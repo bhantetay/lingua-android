@@ -114,6 +114,7 @@ final class ResearchSheets {
         return sheet.request("/values/%27Research%20results%27%21A1%3AC5001?valueRenderOption=FORMULA",null).getJSONArray("values");
     }
     static void appendDictionary(String token,String id,JSONArray rows,int start)throws Exception{
+        DictionarySync.checkNewReadings(rows,start);
         if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
         String root="https://sheets.googleapis.com/v4/spreadsheets/"+id;
         JSONArray tabs=send(root+"?fields=sheets(properties(sheetId,title))",token,null).getJSONArray("sheets");

@@ -263,3 +263,12 @@ from a source or from other meanings. Tap an icon for the explanation and
 sense note. Edit labels under Usage and examples. The Usage filter matches
 any sense and flashcards prefer the matching sense. This is an editorial
 aid, not an automatic determination of register.
+
+### Pronunciation repair
+Thai research rejects single-character debris and search citation markers.
+A verified incoming reading can replace a malformed legacy value during
+enrichment. Valid readings remain protected. Sync checks new rows and changed
+reading cells before writing, while still accepting corrections to legacy
+rows. An empty manual reading field does not lock the word. A nonempty
+override for the same headword remains protected. These checks detect
+malformed data, not linguistic accuracy.
