@@ -3,4 +3,8 @@
     <string name="no_book_matches">No whole-word matches in your books yet.</string>
     <string name="explore_books">In your books</string>
     <string name="explore_links">Vocabulary connections</string>
+    <plurals name="shelf_count">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
 </resources>

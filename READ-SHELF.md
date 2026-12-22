@@ -23,3 +23,9 @@ Read offers a current book, listening and progress, then recent books, bookmarks
 Bookmark here stores an independent paragraph link. Select original text and choose Save highlight to mark a passage. Highlights use original offsets across spacing modes. In Read → Bookmarks, tapping a passage returns to its paragraph. Edited paragraphs with a changed text hash are labelled and cannot open a stale range. These markers and finished flags are local preferences.
 
 Check narrow screens, enlarged type, imported artwork, short and long Thai titles, switching list/grid, returning from bookmarks, and both themes on device.
+
+## Book covers
+
+Open a book’s menu in Library and choose Add cover or Change cover. The same picker is in Book options while reading a personal book and in the new book form. Edit the proposed title and author before searching Google Images, or use Commons, an image file, the camera or a copied picture. Search is explicit. A picture tap opens a preview and only Use cover commits the choice.
+
+Fit keeps the entire picture. Fill centres it and trims the edges. The portrait JPEG is stored offline and uses the existing book backup file format. Original artwork is retained for restoration on this device. The bundled sample stores its selection locally without creating an extra book. Online image availability and resolution depend on the source.

@@ -364,8 +364,10 @@ public class MainActivity extends Activity {
     private LinearLayout scroll(){return scroll(new ScrollView(this));}
     private LinearLayout scroll(ScrollView s){s.setFillViewport(false);s.setClipToPadding(false);s.setVerticalScrollBarEnabled(false);LinearLayout col=vertical();col.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));col.setFocusableInTouchMode(true);col.requestFocus();s.addView(col,new ScrollView.LayoutParams(-1,-2));body.addView(s,new LinearLayout.LayoutParams(-1,0,1));return col;}
     private void load(){study=new StudyProfile(prefs.getString("studySource",prefs.getString("lookup:source","Thai")),prefs.getString("studyTarget",prefs.getString("lookup:target",prefs.getString("settings:target","English"))));books.add(new Book(SAMPLE,"A quiet morning","Thai","English",Arrays.asList(TH)));File dir=new File(getFilesDir(),"books");File[] files=dir.listFiles((f,n)->n.endsWith(".json"));if(files!=null){Arrays.sort(files);for(File f:files)try(FileInputStream in=new FileInputStream(f)){books.add(Book.read(new JSONObject(read(in,12_000_000))));}catch(Exception ignored){}}
+        books.get(0).cover=prefs.getString("sampleCover","");
         try{vocab=new JSONArray(prefs.getString("vocab","[]"));}catch(Exception ignored){}String id=prefs.getString("last",SAMPLE);for(Book b:books)if(b.id.equals(id))current=b;if(current==null)current=books.get(0);page=prefs.getInt("page:"+current.id,0);}
-    private void saveBook(Book b)throws Exception{File dir=new File(getFilesDir(),"books");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Cannot create library");android.util.AtomicFile file=new android.util.AtomicFile(new File(dir,b.id+".json"));FileOutputStream out=file.startWrite();try{out.write(b.json().toString().getBytes(StandardCharsets.UTF_8));file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}}
+    private void saveBook(Book b)throws Exception{saveBook(b,b.cover);}
+    private void saveBook(Book b,String coverName)throws Exception{File dir=new File(getFilesDir(),"books");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Cannot create library");android.util.AtomicFile file=new android.util.AtomicFile(new File(dir,b.id+".json"));FileOutputStream out=file.startWrite();try{out.write(b.json().put("cover",coverName).toString().getBytes(StandardCharsets.UTF_8));file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}}
     private void position(){SharedPreferences.Editor e=prefs.edit().putString("last",current.id);if(prefs.getBoolean("reader:bookmark",true))e.putInt("page:"+current.id,page);e.apply();}
     private String shelfLanguage="",shelfAuthor="";
     private int shelfStatus,readSection;
@@ -488,7 +490,7 @@ public class MainActivity extends Activity {
                 if(shelfStatus!=0&&bookState(b)!=shelfStatus)continue;
                 if(bookMatches(b,q))found.add(b);
             }
-            total.setText(found.size()+(found.size()==1?" book":" books"));
+            total.setText(getResources().getQuantityString(R.plurals.shelf_count,found.size(),found.size()));
             shelf.removeAllViews();
             if(found.isEmpty()){
                 gap(shelf,28);add(shelf,text("No matching books",Design.SECTION,ink,true));
@@ -4853,7 +4855,7 @@ public class MainActivity extends Activity {
             catch(Exception e){sheetAuthError();}
             return;
         }
-        if(req>=190&&req<=196){if(result==RESULT_OK&&data!=null&&data.getData()!=null)researchResult(req,data.getData());return;}if(req>=CSV_ALL&&req<=PDF_FILTERED){if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportWords(req,data.getData());return;}if(req==DICT_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importDictionaryResult(data.getData());return;}if(req>=EXPORT_BACKUP&&req<=IMPORT_WORDS){if(result==RESULT_OK&&data!=null&&data.getData()!=null)portableResult(req,data.getData());return;}if(req==INSTALL_ACCESS){if(getPackageManager().canRequestPackageInstalls())launchInstaller();else toast("Installation permission not granted. You can still download in your browser.");return;}if(req==FULL_BOOK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importWholeBook(data.getData());return;}if(req==BOOK_TEXT||req==BOOK_COVER){if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleBookFile(req,data.getData());return;}if(req==FONT_IMPORT||req==WALLPAPER_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importAppearance(req,data.getData());return;}if(req!=IMPORT||result!=RESULT_OK||data==null||data.getData()==null)return;android.net.Uri uri=data.getData();String title="Imported text";try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){if(cursor!=null&&cursor.moveToFirst()){int i=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)title=cursor.getString(i).replaceFirst("(?i)\\.txt$","");}}catch(Exception ignored){}final String fileTitle=title;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");String content=read(in,2_000_000).replace("\uFEFF","").trim();if(content.isEmpty())throw new IOException("File is empty");runOnUiThread(()->importDialog(fileTitle,content));}catch(Exception e){runOnUiThread(()->toast(e.getMessage()));}});}
+        if(req>=190&&req<=196){if(result==RESULT_OK&&data!=null&&data.getData()!=null)researchResult(req,data.getData());return;}if(req>=CSV_ALL&&req<=PDF_FILTERED){if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportWords(req,data.getData());return;}if(req==DICT_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importDictionaryResult(data.getData());return;}if(req>=EXPORT_BACKUP&&req<=IMPORT_WORDS){if(result==RESULT_OK&&data!=null&&data.getData()!=null)portableResult(req,data.getData());return;}if(req==INSTALL_ACCESS){if(getPackageManager().canRequestPackageInstalls())launchInstaller();else toast("Installation permission not granted. You can still download in your browser.");return;}if(req==FULL_BOOK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importWholeBook(data.getData());return;}if(req==BOOK_TEXT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleBookFile(data.getData());return;}if(req==FONT_IMPORT||req==WALLPAPER_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importAppearance(req,data.getData());return;}if(req!=IMPORT||result!=RESULT_OK||data==null||data.getData()==null)return;android.net.Uri uri=data.getData();String title="Imported text";try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){if(cursor!=null&&cursor.moveToFirst()){int i=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)title=cursor.getString(i).replaceFirst("(?i)\\.txt$","");}}catch(Exception ignored){}final String fileTitle=title;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");String content=read(in,2_000_000).replace("\uFEFF","").trim();if(content.isEmpty())throw new IOException("File is empty");runOnUiThread(()->importDialog(fileTitle,content));}catch(Exception e){runOnUiThread(()->toast(e.getMessage()));}});}
     private void importDialog(String title,String content){LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(10));EditText name=field("Book title",title),source=field("Source language (name or BCP-47 tag)",study.suggested("",content)),target=field("Translation language",study.target);add(form,name);gap(form,8);add(form,source);gap(form,8);add(form,target);alert().setTitle("Add to your library").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Import",(a,b)->{String n=name.getText().toString().trim(),s=source.getText().toString().trim(),t=target.getText().toString().trim();if(n.isEmpty()||s.isEmpty()||t.isEmpty()){toast("All fields are required");return;}ArrayList<String> p=new ArrayList<>();for(String chunk:content.split("\\r?\\n+")){String z=chunk.trim();if(!z.isEmpty())splitParagraph(p,z,locale(s));}if(p.isEmpty()){toast("No text found");return;}Book book=new Book(UUID.randomUUID().toString(),n,s,t,p);try{saveBook(book);books.add(book);showLibrary();}catch(Exception e){toast("Could not save book");}}).show();}
     private void splitParagraph(ArrayList<String> out,String value,Locale loc){
         if(value.length()<=1800){out.add(value);return;}
@@ -5224,11 +5226,11 @@ public class MainActivity extends Activity {
         },2200);
     }
     private void toast(String s){Toast.makeText(this,s==null?"Something went wrong":s,Toast.LENGTH_SHORT).show();}
-    private static final int BOOK_TEXT=21, BOOK_COVER=22;
+    private static final int BOOK_TEXT=21;
     private static final String[] SEPARATORS={"Empty line","Line break","End of sentence","Punctuation symbols","Custom regex"};
     private static final String[] ENCODINGS={"UTF-8","UTF-16","windows-874","TIS-620","windows-1252","ISO-8859-1"};
     private static class ChapterDraft {String title="", original="", translation="";}
-    private static class BookDraft {String title="",author="",source="Thai",target="English",encoding="UTF-8",separator="End of sentence",regex="\\r?\\n",folder="",cover="";ArrayList<ChapterDraft> chapters=new ArrayList<>();}
+    private static class BookDraft {final String coverKey=COVER_KEY+"draft:"+UUID.randomUUID();String title="",author="",source="Thai",target="English",encoding="UTF-8",separator="End of sentence",regex="\\r?\\n",folder="",cover="";ArrayList<ChapterDraft> chapters=new ArrayList<>();}
     private BookDraft draft;
     private ChapterDraft pendingChapter;
     private boolean pendingTranslation=false, importingBook=false;
@@ -5263,6 +5265,7 @@ public class MainActivity extends Activity {
         if(!b.chapterTitles.isEmpty())menu.item("library","Contents",true,()->{current=b;chapterMenu();});
         menu.item("download","Prepare offline",true,()->offlineMenu(b));
         menu.group("Manage book");
+        menu.item("image",b.cover.isEmpty()?"Add cover":"Change cover",true,()->chooseCover(b));
         menu.item("circle-check",bookState(b)==3?"Mark as reading":"Mark as finished",false,()->{if(bookState(b)==3)prefs.edit().remove("finished:"+b.id).putLong("opened:"+b.id,System.currentTimeMillis()).apply();
             else prefs.edit().putBoolean("finished:"+b.id,true).apply();
             showLibrary();});
@@ -5279,7 +5282,13 @@ public class MainActivity extends Activity {
     private void pickLanguage(String title,java.util.function.Consumer<String> apply){ArrayList<String> names=new ArrayList<>();TreeMap<String,String> tags=new TreeMap<>();for(String code:Locale.getISOLanguages()){Locale l=Locale.forLanguageTag(code);String name=l.getDisplayLanguage(Locale.ENGLISH);if(!name.isEmpty())tags.put(name,code);}tags.values().remove("pi");tags.put("Pāli","pi");names.addAll(tags.keySet());LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(12));EditText search=field("Search languages","");add(form,search);ListView list=new ListView(this);form.addView(list,new LinearLayout.LayoutParams(-1,d(340)));ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,new ArrayList<>(names)){@Override public View getView(int position,View convertView,android.view.ViewGroup parent){TextView row=(TextView)super.getView(position,convertView,parent);row.setTextColor(ink);row.setTextSize(Design.BODY);row.setMinHeight(d(Design.TOUCH));return row;}};list.setAdapter(adapter);Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(18),0,d(8),0);weight(header,sectionTitle(title));header.addView(iconButton("close","Cancel",dialog::dismiss));add(shell,header);divider(shell);form.removeView(list);form.addView(list,new LinearLayout.LayoutParams(-1,0,1));shell.addView(form,new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);watchField(search,q->adapter.getFilter().filter(q.equalsIgnoreCase("pali")?"Pāli":q));list.setOnItemClickListener((p,v,pos,id)->{String n=adapter.getItem(pos);dialog.dismiss();apply.accept(n);});showSheet(dialog,panelHeight(.72f));if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
     private void pickOption(String title,String[] values,java.util.function.Consumer<String> apply){sheetMenu(title,values,i->apply.accept(values[i]));}
     private void showComposer(){if(draft==null){showLibrary();return;}base(4);LinearLayout col=scroll();topTitle(col,"New book","Cancel",this::cancelDraft);
-        LinearLayout metadata=group();gap(metadata,Design.X3);formField(metadata,"Book title",draft.title,v->draft.title=v);formField(metadata,"Author",draft.author,v->draft.author=v);groupRow(metadata,"Cover image",draft.cover.isEmpty()?"Add":"Change",()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,BOOK_COVER);});add(col,metadata);gap(col,Design.X5);
+        LinearLayout metadata=group();gap(metadata,Design.X3);formField(metadata,"Book title",draft.title,v->draft.title=v);formField(metadata,"Author",draft.author,v->draft.author=v);groupRow(metadata,"Cover image",draft.cover.isEmpty()?"Add":"Change",()->chooseCover(null));
+        if(!draft.cover.isEmpty()){
+            Book preview=new Book("draft","","","",Collections.emptyList());preview.cover=draft.cover;
+            LinearLayout row=horizontal();row.setGravity(Gravity.CENTER);row.addView(cover(preview,true),d(98),d(140));
+            add(metadata,row);gap(metadata,12);
+        }
+        add(col,metadata);gap(col,Design.X5);
         groupTitle(col,"Languages");LinearLayout languages=group();groupRow(languages,"Original",draft.source,()->pickLanguage("Book language",v->{draft.source=v;showComposer();}));divider(languages);groupRow(languages,"Translation",draft.target,()->pickLanguage("Translation language",v->{draft.target=v;showComposer();}));add(col,languages);gap(col,Design.X5);
         groupTitle(col,"Import options");LinearLayout options=group();groupRow(options,"Paragraphs",draft.separator,()->pickOption("Paragraph separator",SEPARATORS,v->{draft.separator=v;showComposer();}));if(draft.separator.equals("Custom regex"))formField(options,"Separator expression (RE2)",draft.regex,v->draft.regex=v);divider(options);groupRow(options,"Encoding",draft.encoding,()->pickOption("Text encoding",ENCODINGS,v->{draft.encoding=v;showComposer();}));divider(options);groupRow(options,"Collection",draft.folder.isEmpty()?"Unfiled":draft.folder,()->chooseFolder(false,v->{draft.folder=v;showComposer();}));add(col,options);gap(col,Design.X5);
         groupTitle(col,"Chapters");for(int j=0;j<draft.chapters.size();j++){final int index=j;ChapterDraft c=draft.chapters.get(j);LinearLayout card=group();gap(card,Design.X3);formField(card,"Chapter "+(j+1),c.title,v->c.title=v);groupRow(card,"Original text",c.original.isEmpty()?"Add":c.original.length()+" chars",()->editChapter(c,false));divider(card);groupRow(card,"Import original TXT","",()->pickChapterFile(c,false));divider(card);groupRow(card,"Parallel translation",c.translation.isEmpty()?"Optional":"Added",()->editChapter(c,true));divider(card);groupRow(card,"Import translation TXT","",()->pickChapterFile(c,true));if(draft.chapters.size()>1){divider(card);groupRow(card,"Remove chapter","",()->alert().setMessage("Remove this draft chapter?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(a,b)->{draft.chapters.remove(index);showComposer();}).show());}add(col,card);gap(col,Design.X2);}
@@ -5289,7 +5298,7 @@ public class MainActivity extends Activity {
     private void cancelDraft(){alert().setTitle("Discard new book?").setNegativeButton("Keep editing",null).setPositiveButton("Discard",(a,b)->{if(draft!=null&&!draft.cover.isEmpty())new File(getFilesDir(),draft.cover).delete();draft=null;showLibrary();}).show();}
     private void editChapter(ChapterDraft c,boolean translation){EditText e=field("Paste or type text",translation?c.translation:c.original);e.setSingleLine(false);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);e.setGravity(Gravity.TOP);e.setMinLines(7);e.setMaxLines(12);alert().setTitle(translation?"Parallel translation":"Original text").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(a,b)->{if(translation)c.translation=e.getText().toString();else c.original=e.getText().toString();showComposer();}).show();}
     private void pickChapterFile(ChapterDraft c,boolean translation){pendingChapter=c;pendingTranslation=translation;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,BOOK_TEXT);}
-    private void handleBookFile(int req,android.net.Uri uri){if(draft==null)return;BookDraft active=draft;if(req==BOOK_COVER){String name="cover-"+UUID.randomUUID()+".jpg";File f=new File(getFilesDir(),name);try{BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,opt);}if(opt.outWidth<1||opt.outHeight<1)throw new IOException("Invalid image");opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>1000)opt.inSampleSize*=2;opt.inJustDecodeBounds=false;Bitmap b;try(InputStream in=getContentResolver().openInputStream(uri)){b=BitmapFactory.decodeStream(in,null,opt);}if(b==null)throw new IOException("Cannot decode image");try(FileOutputStream out=new FileOutputStream(f)){if(!b.compress(Bitmap.CompressFormat.JPEG,90,out))throw new IOException("Cannot save image");}b.recycle();if(!draft.cover.isEmpty())new File(getFilesDir(),draft.cover).delete();draft.cover=name;showComposer();}catch(Exception e){f.delete();toast("Cover import failed: "+e.getMessage());}return;}
+    private void handleBookFile(android.net.Uri uri){if(draft==null)return;BookDraft active=draft;
         ChapterDraft c=pendingChapter;boolean trans=pendingTranslation;if(c==null)return;String encoding=active.encoding;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){if(in==null)throw new IOException("Cannot open file");byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>2_000_000)throw new IOException("Text exceeds 2 MB");out.write(buf,0,n);}String value=new String(out.toByteArray(),java.nio.charset.Charset.forName(encoding)).replace("\uFEFF","");runOnUiThread(()->{if(draft!=active)return;if(trans)c.translation=value;else c.original=value;showComposer();});}catch(Exception ex){runOnUiThread(()->toast("Import failed: "+ex.getMessage()));}});}
     private ArrayList<String> chapterParts(String value,String separator,Locale lang,String regexExpression){ArrayList<String> raw=new ArrayList<>();if(separator.equals("Custom regex")){if(regexExpression.length()>300)throw new IllegalArgumentException("Separator expression exceeds 300 characters");raw.addAll(Arrays.asList(com.google.re2j.Pattern.compile(regexExpression).split(value)));}else if(separator.equals("End of sentence")){BreakIterator it=BreakIterator.getSentenceInstance(lang);it.setText(value);for(int a=it.first(),b=it.next();b!=BreakIterator.DONE;a=b,b=it.next())raw.add(value.substring(a,b));}else{String regex=separator.equals("Empty line")?"(?:\\r?\\n[\\t ]*){2,}":separator.equals("Punctuation symbols")?"(?<=[.!?。！？;；ฯ])|\\r?\\n":"\\r?\\n";raw.addAll(Arrays.asList(value.split(regex)));}ArrayList<String> result=new ArrayList<>();for(String s:raw)if(!s.trim().isEmpty())result.add(s.trim());return result;}
     private void finishBook(){if(draft==null||importingBook)return;BookDraft a=draft;if(a.title.trim().isEmpty()){toast("Enter a book title");return;}
@@ -5299,7 +5308,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<snapshot.chapters.size();i++){ChapterDraft c=snapshot.chapters.get(i);total+=(long)c.original.length()+c.translation.length();if(total>1_000_000)throw new IllegalArgumentException("Book exceeds 1 million characters");if(c.original.trim().isEmpty())throw new IllegalArgumentException("Add original text to chapter "+(i+1));ArrayList<String> p=chapterParts(c.original,snapshot.separator,locale(snapshot.source),snapshot.regex),t=chapterParts(c.translation,snapshot.separator,locale(snapshot.target),snapshot.regex);if(p.isEmpty())throw new IllegalArgumentException("No readable text in chapter "+(i+1));starts.add(paragraphs.size());titles.add(c.title.trim().isEmpty()?"Chapter "+(i+1):c.title.trim());
             if(t.isEmpty()){for(String text:p){ArrayList<String> parts=new ArrayList<>();splitParagraph(parts,text,locale(snapshot.source));for(String part:parts){paragraphs.add(part);translations.add("");}}}else{autoAligned|=p.size()!=t.size();for(ParallelAlign.Pair pair:ParallelAlign.align(p,t)){if(pair.original.length()>6000||pair.translation.length()>12000)throw new IllegalArgumentException("An aligned section is too long; split chapter "+(i+1)+" into smaller pieces");paragraphs.add(pair.original);translations.add(pair.translation);}}}
         Book book=new Book(UUID.randomUUID().toString(),snapshot.title.trim(),snapshot.source,snapshot.target,paragraphs);book.author=snapshot.author.trim();book.cover=snapshot.cover;book.translations=translations;book.chapterTitles=titles;book.chapterStarts=starts;final boolean review=autoAligned;runOnUiThread(()->{progress.dismiss();importingBook=false;if(draft!=a)return;if(review)reviewAlignment(book,snapshot.folder);else commitBook(book,snapshot.folder);});}catch(Exception e){runOnUiThread(()->{progress.dismiss();importingBook=false;toast(e.getMessage());});}});}
-    private void commitBook(Book book,String folder){try{saveBook(book);prefs.edit().putString("book:folder:"+book.id,folder).apply();books.add(book);draft=null;libraryQuery="";showAllFolders=true;showLibrary();toast("Book saved");}catch(Exception ex){toast("Could not save book: "+ex.getMessage());}}
+    private void commitBook(Book book,String folder){try{saveBook(book);prefs.edit().putString("book:folder:"+book.id,folder).apply();books.add(book);draft=null;resetShelf();toast("Book saved");}catch(Exception ex){toast("Could not save book: "+ex.getMessage());}}
     private void reviewAlignment(Book book,String folder){int[] at={0};while(at[0]<book.translations.size()-1&&book.translations.get(at[0]).isEmpty())at[0]++;LinearLayout col=vertical();col.setPadding(d(18),d(8),d(18),d(12));TextView label=text("",14,muted,true),original=text("",20,ink,false),translated=text("",16,muted,false);add(col,label);gap(col,8);add(col,original);gap(col,12);add(col,translated);ScrollView scroll=new ScrollView(this);scroll.addView(col);LinearLayout outer=vertical();outer.addView(scroll,new LinearLayout.LayoutParams(-1,d(320)));Runnable refresh=()->{int n=at[0];label.setText("Section "+(n+1)+" of "+book.paragraphs.size());original.setText(book.paragraphs.get(n));translated.setText(book.translations.get(n));scroll.scrollTo(0,0);};LinearLayout controls=horizontal();weight(controls,action("Previous",false,()->{at[0]=Math.max(0,at[0]-1);refresh.run();}));weight(controls,action("Next",false,()->{at[0]=Math.min(book.paragraphs.size()-1,at[0]+1);refresh.run();}));add(outer,controls);refresh.run();alert().setTitle("Review automatic alignment").setMessage("Sections are matched by order and relative length, not meaning. Verify before saving.").setView(outer).setNegativeButton("Back to edit",null).setPositiveButton("Accept and save",(x,y)->commitBook(book,folder)).show();}
     private void chapterMenu(){if(current==null)return;Book b=current;if(b.chapterTitles.isEmpty()){toast("This book has no chapter list");return;}int at=Math.max(0,prefs.getInt("page:"+b.id,0))*PAGE;String[] labels=new String[b.chapterTitles.size()];for(int n=0;n<labels.length;n++){int start=b.chapterStarts.get(n),end=n+1<labels.length?b.chapterStarts.get(n+1):b.paragraphs.size();labels[n]=b.chapterTitles.get(n)+" · "+(start/PAGE+1)+(at+PAGE>start&&at<end?"  • Current page":"");}sheetMenu("Contents",labels,i->jumpParagraph(b.chapterStarts.get(i)));}
     private static final int FULL_BOOK=55;
@@ -6754,6 +6763,7 @@ public class MainActivity extends Activity {
         if(b.id.equals(SAMPLE))menu.item("skip-back","Restart reading",false,()->restartBook(b));
         else menu.item("book","Book options",true,()->{
             ToolMenu options=new ToolMenu("Book options");
+            options.item("image",b.cover.isEmpty()?"Add cover":"Change cover",true,()->chooseCover(b));
             options.item("pencil","Edit book details",true,()->editBookDetails(b));
             options.item("pencil","Edit paragraph",true,()->chooseEditParagraph(b));
             options.item("skip-back","Restart reading",false,()->restartBook(b));options.show();
@@ -7300,10 +7310,145 @@ public class MainActivity extends Activity {
         if(!PictureShareActivity.allowed(this,uri)){toast("Share the image itself or choose a downloaded picture");return;}
         loadPicture(googleSense,uri,null,googleSheet);
     }
+    private static final String COVER_KEY="jacket:";
+    private Book coverBook(String key){
+        for(Book book:books)if(key.equals(COVER_KEY+book.id))return book;
+        return null;
+    }
+    private boolean coverDraft(String key){
+        return screen==4&&draft!=null&&key.equals(draft.coverKey);
+    }
+    private void chooseCover(Book book){
+        boolean creating=book==null;
+        if(creating&&draft==null)return;
+        String key=creating?draft.coverKey:COVER_KEY+book.id;
+        String title=creating?draft.title:book.title,author=creating?draft.author:book.author;
+        String source=creating?draft.source:book.source,name=creating?draft.cover:book.cover;
+        ToolMenu menu=new ToolMenu("Book cover");
+        menu.group("Find a picture");
+        menu.item("search","Google Images",true,()->{
+            LinearLayout form=studioForm();
+            EditText query=studioField(form,"Search words",CoverLayout.terms(title,author),false);
+            add(form,text("Only these search words will be sent to Google.",Design.LABEL,muted,false));
+            formSheet("Find a cover",form,"Search",dialog->{
+                try{
+                    String address=ImageSearch.google(query.getText().toString());
+                    dialog.dismiss();
+                    googlePicker(key,address,()->openUrl(address));
+                }catch(IllegalArgumentException invalid){query.setError("Enter 1 to 180 characters");}
+            });
+        });
+        menu.item("search","Wikimedia Commons",true,()->findPicture(key,title,source));
+        menu.group("Your pictures");
+        menu.item("image","Choose from device",true,()->pickPicture(key,false));
+        menu.item("camera","Take a photo",true,()->pickPicture(key,true));
+        menu.item("clipboard-paste","Paste picture",false,()->pastePicture(key));
+        String original=creating?"":prefs.getString("firstCover:"+book.id,"");
+        if(!name.isEmpty()||!original.isEmpty()){
+            menu.group("Current cover");
+            String url=prefs.getString("coverSource:"+name,"");
+            if(!url.isEmpty()&&!ReviewFields.sourceHost(url).isEmpty())
+                menu.item("info","Image source",true,()->openUrl(url));
+            String reset=original.isEmpty()||name.equals(original)?"Use illustrated cover":"Restore original cover";
+            menu.item("rotate-ccw",reset,true,()->confirmSheet(reset+"?",
+                "Your book and reading position will stay the same.","Restore",()->
+                saveCover(key,null,false,name.equals(original)?"":original,"")));
+        }
+        menu.show();
+    }
+    private void previewCover(String key,Bitmap image,String source,String credit,Dialog... origin){
+        Book book=coverBook(key);
+        if(book==null&&!coverDraft(key))return;
+        LinearLayout form=studioForm(),frame=horizontal();
+        frame.setGravity(Gravity.CENTER);gap(form,8);
+        ImageView view=new ImageView(this);
+        view.setBackgroundColor(0xff22262d);view.setImageBitmap(image);
+        view.setContentDescription("Book cover preview");
+        frame.addView(view,d(154),d(220));add(form,frame);gap(form,12);
+        LinearLayout controls=horizontal();
+        TextView fit=link("Fit",()->{}),fill=link("Fill",()->{});
+        weight(controls,fit);weight(controls,fill);add(form,controls);divider(form);
+        TextView hint=text("",Design.LABEL,muted,false);gap(form,10);add(form,hint);
+        boolean[] crop={false};
+        java.util.function.Consumer<Boolean> display=value->{
+            crop[0]=value;styleTab(fit,!value);styleTab(fill,value);
+            view.setScaleType(value?ImageView.ScaleType.CENTER_CROP:ImageView.ScaleType.FIT_CENTER);
+            hint.setText(value?"Fill the cover and trim the edges.":"Keep the whole picture in view.");
+        };
+        fit.setOnClickListener(v->display.accept(false));fill.setOnClickListener(v->display.accept(true));
+        display.accept(false);
+        gap(form,6);
+        int w=image.getWidth(),h=image.getHeight();
+        add(form,text(w+" × "+h+" px"+(Math.min(w,h)<320?"  ·  Small image":""),Design.CAPTION,muted,false));
+        if(!credit.isEmpty()){gap(form,6);add(form,text(credit,Design.CAPTION,muted,false));entrySource(form,source);}
+        formSheet("Preview cover",form,"Use cover",dialog->{
+            dialog.dismiss();
+            for(Dialog parent:origin)if(parent!=null)parent.dismiss();
+            saveCover(key,image,crop[0],"",source);
+        });
+    }
+    private void saveCover(String key,Bitmap image,boolean fill,String restore,String source){
+        Book book=coverBook(key);
+        if(book==null&&!coverDraft(key))return;
+        String previous=book==null?draft.cover:book.cover;
+        String name=image==null?restore:"cover-"+UUID.randomUUID()+".jpg";
+        if(!name.isEmpty()&&!name.matches("cover-[0-9a-fA-F-]{36}[.]jpg"))return;
+        if(book!=null&&!SAMPLE.equals(book.id)&&!book.id.matches("[a-fA-F0-9-]{36}")){
+            toast("This book cannot be edited");return;
+        }
+        ProgressDialog progress=new ProgressDialog(this,dark?R.style.LinguaDialogDark:R.style.LinguaDialogLight);
+        progress.setMessage("Saving cover…");progress.setCancelable(false);progress.show();
+        pictureIo.execute(()->{
+            File file=new File(getFilesDir(),name);
+            try{
+                if(image!=null){
+                    CoverLayout c=new CoverLayout(image.getWidth(),image.getHeight(),fill);
+                    Bitmap jpeg=Bitmap.createBitmap(c.width,c.height,Bitmap.Config.ARGB_8888);
+                    Canvas canvas=new Canvas(jpeg);canvas.drawColor(0xff22262d);
+                    canvas.drawBitmap(image,null,new RectF(c.left,c.top,c.right,c.bottom),new Paint(Paint.FILTER_BITMAP_FLAG));
+                    try(FileOutputStream out=new FileOutputStream(file)){
+                        if(!jpeg.compress(Bitmap.CompressFormat.JPEG,92,out))throw new IOException();
+                    }finally{jpeg.recycle();}
+                }else if(!name.isEmpty()&&!file.isFile())throw new IOException();
+                if(book!=null&&!SAMPLE.equals(book.id))saveBook(book,name);
+                runOnUiThread(()->{
+                    if(!alivePicture(progress)||(book==null&&!coverDraft(key))){
+                        if(image!=null&&(book==null||SAMPLE.equals(book.id)))file.delete();
+                        return;
+                    }
+                    progress.dismiss();
+                    if(book==null){
+                        draft.cover=name;
+                    }else{
+                        book.cover=name;
+                        if(SAMPLE.equals(book.id))prefs.edit().putString("sampleCover",name).apply();
+                    }
+                    if(source.startsWith("https://commons.wikimedia.org/")&&source.length()<=2048)
+                        prefs.edit().putString("coverSource:"+name,source).apply();
+                    if(book!=null&&!prefs.contains("firstCover:"+book.id))
+                        prefs.edit().putString("firstCover:"+book.id,previous).apply();
+                    if(!previous.isEmpty()&&!name.equals(previous)&&previous.matches("cover-[0-9a-fA-F-]{36}[.]jpg")
+                            &&(book==null||!previous.equals(prefs.getString("firstCover:"+book.id,"")))){
+                        boolean used=false;
+                        for(Book b:books)if(previous.equals(b.cover)||previous.equals(prefs.getString("firstCover:"+b.id,"")))used=true;
+                        if(!used){new File(getFilesDir(),previous).delete();prefs.edit().remove("coverSource:"+previous).apply();}
+                    }
+                    if(book==null)showComposer();else if(screen==0)showLibrary();
+                    acknowledge("Cover updated");
+                });
+            }catch(Exception error){
+                if(image!=null)file.delete();
+                runOnUiThread(()->{if(alivePicture(progress)){progress.dismiss();toast("Could not save cover");}});
+            }
+        });
+    }
     private void pickGoogleImage(JSONObject entry,String sense){
         String word=entry.optString("word"),key=pictureKey(entry,sense);
         String address;
         try{address=ImageSearch.google(word);}catch(IllegalArgumentException e){googlePictures(entry,sense,null);return;}
+        googlePicker(key,address,()->googlePictures(entry,sense,null));
+    }
+    private void googlePicker(String key,String address,Runnable browser){
         Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout shell=vertical(),bar=horizontal();shell.setBackgroundColor(paper);
         bar.setPadding(d(8),0,d(8),0);
@@ -7314,11 +7459,11 @@ public class MainActivity extends Activity {
             web=new ImagePickerWeb(this,pictureIo,status::setText,(bitmap,url)->{
                 if(alivePicture(dialog))previewPicture(key,bitmap,url,url.isEmpty()?"":"Google Images",dialog);
             });
-        }catch(RuntimeException unavailable){googlePictures(entry,sense,null);return;}
+        }catch(RuntimeException unavailable){browser.run();return;}
         bar.addView(iconButton("back","Back",()->{if(web.canGoBack())web.goBack();else dialog.dismiss();}));
         weight(bar,text("Google Images",Design.SECTION,ink,true));
         bar.addView(iconButton("rotate-ccw","Retry search",()->web.start(address)));
-        bar.addView(link("Browser",()->{dialog.dismiss();googlePictures(entry,sense,null);}));
+        bar.addView(link("Browser",()->{dialog.dismiss();browser.run();}));
         bar.addView(iconButton("close","Close",dialog::dismiss));
         add(shell,bar);add(shell,status);divider(shell);
         shell.addView(web,new LinearLayout.LayoutParams(-1,0,1));
@@ -7411,7 +7556,7 @@ public class MainActivity extends Activity {
             toast("Choose or copy an image first");return;
         }
         LinearLayout form=studioForm();add(form,text("Opening picture…",Design.BODY,muted,false));
-        Dialog loading=formSheet("Visual reference",form,"Cancel",Dialog::dismiss);
+        Dialog loading=formSheet(key.startsWith(COVER_KEY)?"Book cover":"Visual reference",form,"Cancel",Dialog::dismiss);
         pictureIo.execute(()->{
             try{
                 Bitmap bitmap=camera!=null?PictureStore.decode(PictureStore.read(new FileInputStream(camera),16000000),1200)
@@ -7472,6 +7617,7 @@ public class MainActivity extends Activity {
         });
     }
     private void previewPicture(String key,Bitmap image,String source,String credit,Dialog... origin){
+        if(key.startsWith(COVER_KEY)){previewCover(key,image,source,credit,origin);return;}
         LinearLayout form=studioForm();ImageView view=new ImageView(this);view.setImageBitmap(image);
         form.addView(view,-1,d(216));gap(form,12);
         CheckBox crop=new CheckBox(this);crop.setText("Crop to a square");crop.setTextColor(ink);crop.setMinHeight(d(48));add(form,crop);
