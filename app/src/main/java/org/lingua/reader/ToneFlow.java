@@ -62,7 +62,7 @@ final class ToneFlow {
     }
     // Keep navigation at sentence granularity. Only the synthesis queue sees these cuts.
     int chunkEnd(int start,float rate,boolean firstChunk){
-        int target=Math.max(24,Math.round((firstChunk?55:118)*rate));
+        int target=Math.max(24,Math.round((firstChunk?38:104)*rate));
         if(length-start<=target*1.3)return length;
         int cut=length;
         for(Word w:words){

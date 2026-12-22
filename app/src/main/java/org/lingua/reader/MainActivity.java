@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
             state.putString("googleTerms",googleTerms.getText().toString());
         }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";activeSlice=nextSlice=null;if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
+    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
     private void palette(boolean night){
         dark=night;bg=night?Design.DARK_BG:Design.LIGHT_BG;paper=night?Design.DARK_SURFACE:Design.LIGHT_SURFACE;
         ink=night?Design.DARK_INK:Design.LIGHT_INK;muted=night?Design.DARK_MUTED:Design.LIGHT_MUTED;
@@ -818,6 +818,9 @@ public class MainActivity extends Activity {
         final String id;
         final int start,end;
         volatile VoicePitch track;
+        ToneAudio audio;
+        boolean ready,failed,started;
+        Runnable timeout;
         VoiceSlice(String id,int start,int end){this.id=id;this.start=start;this.end=end;}
     }
     private volatile VoiceSlice activeSlice,nextSlice;
@@ -828,33 +831,106 @@ public class MainActivity extends Activity {
         return next!=null&&id.equals(next.id)?next:null;
     }
     private boolean queueSlice(int offset,boolean first){
-        int end=flow.chunkEnd(offset,audioSpeed,first);
+        int end=replayEnd>=0?replayEnd:flow.chunkEnd(offset,audioSpeed,first);
         VoiceSlice slice=new VoiceSlice("continuous-"+audioGeneration+"-"+offset,offset,end);
+        if(buffered)slice.audio=new ToneAudio();
         if(first){activeSlice=slice;utterance=slice.id;}else nextSlice=slice;
         String text=speechParts.get(audioPart).text.substring(offset,end);
+        if(buffered){
+            slice.timeout=()->{
+                if(sliceFor(slice.id)!=slice||slice.ready)return;
+                slice.failed=true;
+                if(activeSlice==slice)startBuffer(slice);
+            };
+            mainHandler.postDelayed(slice.timeout,12000);
+            Bundle params=voiceParams;
+            File cache=getCacheDir();
+            analyze(()->{
+                if(!slice.audio.cancelled&&!ToneAudio.synthesize(cache,tts,text,params,slice.id))
+                    mainHandler.post(slice.timeout);
+            });
+            return true;
+        }
         return tts.speak(text,first?TextToSpeech.QUEUE_FLUSH:TextToSpeech.QUEUE_ADD,voiceParams,slice.id)!=TextToSpeech.ERROR;
     }
+    private boolean buffered,held;
+    private int replayEnd=-1;
     private long voiceStart,voiceTime;
+    private void releaseSlice(VoiceSlice slice){
+        if(slice==null||slice.audio==null)return;
+        if(slice.timeout!=null)mainHandler.removeCallbacks(slice.timeout);
+        slice.audio.cancelled=true;
+        if(slice.ready)slice.audio.release();
+    }
+    private void clearSlices(){
+        held=false;
+        releaseSlice(activeSlice);releaseSlice(nextSlice);
+        activeSlice=nextSlice=null;
+    }
+    private void analyze(Runnable action){
+        try{pitchIo.execute(action);}catch(RejectedExecutionException stopped){}
+    }
+    private void finishBuffer(VoiceSlice slice){
+        final ToneFlow model=flow;
+        float volume=voiceParams.getFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,1f);
+        analyze(()->{
+            boolean ok=slice.audio.prepare(model,slice.start,slice.end,slice.track,volume);
+            mainHandler.post(()->{
+                if(slice.audio.cancelled||sliceFor(slice.id)!=slice){slice.audio.release();return;}
+                mainHandler.removeCallbacks(slice.timeout);
+                slice.ready=ok;slice.failed=!ok;
+                if(slice==activeSlice)startBuffer(slice);
+            });
+        });
+    }
+    private void startBuffer(VoiceSlice slice){
+        if(!audioPlaying||activeSlice!=slice||slice.started)return;
+        if(slice.failed||slice.ready&&!slice.audio.play()){
+            // The platform voice may not provide PCM or support static playback.
+            int start=slice.start;clearSlices();tts.stop();audioGeneration++;buffered=false;
+            if(!queueSlice(start,true)){pauseAudio();toast("Could not start speech");}
+            return;
+        }
+        if(!slice.ready)return;
+        slice.started=true;pitch=slice.track;voiceTime=0;
+        flow.begin(android.os.SystemClock.uptimeMillis(),audioSpeed,slice.start,slice.end);
+        flow.timed=slice.audio.timeline.marked;
+        tickSpeech();
+        if(activeSlice==slice&&replayEnd<0&&slice.end<flow.length)queueSlice(slice.end,false);
+    }
+    private void completeSlice(){
+        stopTicks();
+        releaseSlice(activeSlice);
+        if(nextSlice!=null){
+            activeSlice=nextSlice;nextSlice=null;utterance=activeSlice.id;
+            if(activeSlice.audio!=null)startBuffer(activeSlice);
+            return;
+        }
+        utterance="";activeSlice=null;
+        if(replayEnd>=0){pauseAudio();return;}
+        final int g=audioGeneration;
+        mainHandler.postDelayed(()->{if(audioPlaying&&g==audioGeneration)advanceSpeech(1);},audioPause);
+    }
     private boolean natural;
     private LinearLayout flowModes;
     private TextView learningMode,naturalMode;
     private void chooseFlow(boolean value){
         natural=value;
         prefs.edit().putBoolean("audio:natural",value).apply();
-        updateAudio();lastTone="";
+        updateAudio();
         if(audioPlaying)tickSpeech();
     }
     private boolean hasPitch(){
-        return pitch!=null&&pitch.voiced&&pitch.index(voiceTime)<pitch.count+8;
+        return pitch!=null&&pitch.voiced&&(buffered||pitch.index(voiceTime)<pitch.count+8);
     }
     private void drawVoice(){
         if(ribbon==null)return;
         boolean missing=flow!=null&&spokenWord>=0&&flow.words.get(spokenWord).tones[0]<0;
-        boolean measured=(natural||missing)&&hasPitch();
+        boolean measured=natural&&hasPitch();
         ribbon.pitch(measured?pitch:null,voiceTime);
         if(natural||missing){
-            String status=measured?(flow.timed?"Voice pitch":"Pitch · Estimated"):
-                    audioPlaying&&voiceTime<400?"Listening…":missing?"":"Learning";
+            String status=measured?(flow.timed?"Voice pitch":"Pitch · Timing estimated"):
+                    missing&&!natural?"No tone guide":audioPlaying&&voiceTime<400?"Preparing…":missing?"No pitch":"Learning";
             if(!status.contentEquals(toneStatus.getText()))toneStatus.setText(status);
         }
     }
@@ -870,7 +946,7 @@ public class MainActivity extends Activity {
     private TextView toneStatus,rateButton;
     private Glyph toneChevron;
     private ProgressBar audioProgress;
-    private String lastTone="";
+
     private boolean speechMotion;
     private void setupAudio(){
         natural=prefs.getBoolean("audio:natural",true);audioSpeed=prefs.getFloat(study.key("audio:speed"),.85f);audioPause=prefs.getInt("audio:pause",350);
@@ -882,24 +958,29 @@ public class MainActivity extends Activity {
                 int bytes=format==android.media.AudioFormat.ENCODING_PCM_16BIT?2:
                         format==android.media.AudioFormat.ENCODING_PCM_8BIT?1:
                         format==android.media.AudioFormat.ENCODING_PCM_FLOAT?4:0;
+                if(slice.audio!=null)slice.audio.configure(rate,format,bytes,channels);
                 if(bytes!=0)slice.track=new VoicePitch(rate,bytes,channels);
             }
             @Override public void onAudioAvailable(String id,byte[] pcm){
                 VoiceSlice slice=sliceFor(id);
                 VoicePitch capture=slice==null?null:slice.track;
                 if(capture==null||pcm==null)return;
-                try{pitchIo.execute(()->{
-                    if(sliceFor(id)==slice)capture.append(pcm);
-                });}catch(java.util.concurrent.RejectedExecutionException stopped){}
+                analyze(()->{
+                    if(sliceFor(id)!=slice)return;
+                    if(slice.audio!=null)slice.audio.append(pcm);
+                    capture.append(pcm);
+                });
             }
             public void onStart(String id){
+                VoiceSlice current=sliceFor(id);
+                if(current==null||current.audio!=null)return;
                 long start=android.os.SystemClock.uptimeMillis();
                 runOnUiThread(()->{
                     if(audioPlaying&&id.equals(utterance)&&flow!=null){
                         VoiceSlice slice=activeSlice;
                         voiceStart=start;voiceTime=0;pitch=slice.track;
                         flow.begin(start,audioSpeed,slice.start,slice.end);
-                        if(slice.end<flow.length&&nextSlice==null&&!queueSlice(slice.end,false)){
+                        if(replayEnd<0&&slice.end<flow.length&&nextSlice==null&&!queueSlice(slice.end,false)){
                             pauseAudio();toast("Could not continue speech");return;
                         }
                         tickSpeech();
@@ -907,6 +988,11 @@ public class MainActivity extends Activity {
                 });
             }
             @Override public void onRangeStart(String id,int start,int end,int frame){
+                VoiceSlice current=sliceFor(id);
+                if(current==null)return;
+                if(current.audio!=null){
+                    analyze(()->current.audio.range(start,end,frame));return;
+                }
                 long now=android.os.SystemClock.uptimeMillis();
                 runOnUiThread(()->{
                     if(audioPlaying&&id.equals(utterance)&&flow!=null){
@@ -919,18 +1005,15 @@ public class MainActivity extends Activity {
             }
             public void onDone(String id){
                 runOnUiThread(()->{
-                    if(!audioPlaying||!id.equals(utterance))return;
-                    mainHandler.removeCallbacks(speechTick);
-                    if(nextSlice!=null){
-                        activeSlice=nextSlice;nextSlice=null;utterance=activeSlice.id;
-                        return;
-                    }
-                    utterance="";activeSlice=null;
-                    final int g=audioGeneration;
-                    mainHandler.postDelayed(()->{if(audioPlaying&&g==audioGeneration)advanceSpeech(1);},audioPause);
+                    VoiceSlice slice=sliceFor(id);
+                    if(slice==null)return;
+                    if(slice.audio!=null){finishBuffer(slice);return;}
+                    if(audioPlaying&&id.equals(utterance))completeSlice();
                 });
             }
             public void onError(String id){
+                VoiceSlice current=sliceFor(id);
+                if(current!=null&&current.audio!=null){mainHandler.post(current.timeout);return;}
                 runOnUiThread(()->{if(audioPlaying&&sliceFor(id)!=null){pauseAudio();toast("Speech playback unavailable. Check installed voices.");}});
             }
         });
@@ -972,28 +1055,44 @@ public class MainActivity extends Activity {
         });
     }
     private final Runnable speechTick=this::tickSpeech;
-    private void tickSpeech(){
+    private final Choreographer.FrameCallback speechFrame=t->tickSpeech();
+    private void stopTicks(){
         mainHandler.removeCallbacks(speechTick);
+        Choreographer.getInstance().removeFrameCallback(speechFrame);
+    }
+    private void tickSpeech(){
+        stopTicks();
         if(!audioPlaying||utterance.isEmpty()||flow==null||flow.words.isEmpty())return;
         long now=android.os.SystemClock.uptimeMillis();
-        if(activeSlice!=null)pitch=activeSlice.track;
-        voiceTime=Math.max(voiceTime,now-voiceStart);
-        float pos=flow.position(now);
+        VoiceSlice slice=activeSlice;
+        if(slice==null)return;
+        float pos;
+        if(slice.audio!=null){
+            if(!slice.started)return;
+            float ms=slice.audio.position(now);
+            if(ms<0){completeSlice();return;}
+            voiceTime=Math.round(ms);
+            pos=slice.audio.timeline.position(ms);
+        }else{
+            pitch=slice.track;voiceTime=Math.max(voiceTime,now-voiceStart);
+            pos=flow.position(now);
+        }
         int index=(int)pos;
         if(index!=spokenWord){
             spokenWord=index;paintSpeech(true);ensureAudioVisible();
         }
         if(audioProgress!=null)audioProgress.setProgress((int)(1000*(audioPart+pos/flow.words.size())/speechParts.size()));
         if(ribbon!=null&&toneHeader.getVisibility()==View.VISIBLE){
-            if(flowExpanded)ribbon.move(pos,speechMotion);
+            ribbon.move(pos,speechMotion);
             drawVoice();
             int[] tones=flow.words.get(index).tones;
             int tone=tones[Math.min(tones.length-1,(int)((pos-index)*tones.length))];
             String name=tone<0?"":ToneFlow.NAMES[tone];
             if(!flow.timed)name+=" · Estimated";
-            if(!natural&&tone>=0&&!name.contentEquals(toneStatus.getText())){toneStatus.setText(name);lastTone=name;}
+            if(!natural&&tone>=0&&!name.contentEquals(toneStatus.getText()))toneStatus.setText(name);
         }
-        mainHandler.postDelayed(speechTick,flowExpanded&&speechMotion?16:45);
+        if(flowExpanded&&speechMotion&&ribbon!=null&&ribbon.isShown())Choreographer.getInstance().postFrameCallback(speechFrame);
+        else mainHandler.postDelayed(speechTick,32);
     }
     private String repeatLabel(){
         if(clipStart<0||clip==Clip.PARAGRAPH)return "Repeat paragraph";
@@ -1032,10 +1131,9 @@ public class MainActivity extends Activity {
         ribbon=new ToneRibbon(this,accent,muted,ink,index->{
             if(flow==null||index>=flow.words.size())return;
             ToneFlow.Word w=flow.words.get(index);
-            speak(w.text,speechParts.get(audioPart).lang,audioSpeed);
-            spokenWord=index;ribbon.move(index+.5f,false);paintSpeech(true);
-            toneStatus.setText(w.tones[0]<0?"":ToneFlow.NAMES[w.tones[0]]);
-            lastTone="";
+            pauseAudio();
+            resumeOffset=w.start;replayEnd=w.end;
+            audioPlaying=true;scheduleSleep();playSpeech();
         });
         add(inner,ribbon);
         flowExpanded=prefs.getBoolean("audio:flow",true)&&getResources().getConfiguration().screenHeightDp>=560;
@@ -1084,7 +1182,7 @@ public class MainActivity extends Activity {
                 menu.dialog.dismiss();
                 if(speed==audioSpeed)return;
                 boolean playing=audioPlaying;
-                if(playing)pauseAudio();
+                if(playing||held)pauseAudio();
                 audioSpeed=speed;
                 prefs.edit().putFloat(study.key("audio:speed"),speed).apply();
                 updateAudio();if(playing)resumeAudio();
@@ -1112,7 +1210,11 @@ public class MainActivity extends Activity {
         toneChevron.setRotation(flowExpanded?-90:90);
         toneHeader.setContentDescription((flowExpanded?"Collapse":"Expand")+" tone flow");
         ribbon.setVisibility(thai&&flowExpanded&&flow!=null&&!flow.words.isEmpty()?View.VISIBLE:View.GONE);
-        if(flow!=null){ribbon.bind(flow);drawVoice();}
+        if(flow!=null){
+            ribbon.bind(flow);
+            if(spokenWord<0&&resumeOffset>0)ribbon.seek(resumeOffset);
+            drawVoice();
+        }
         if(!audioPlaying&&flow!=null&&!flow.words.isEmpty()&&toneStatus.length()==0){
             int t=flow.words.get(0).tones[0];
             toneStatus.setText(t<0?"":ToneFlow.NAMES[t]);
@@ -1134,16 +1236,33 @@ public class MainActivity extends Activity {
         }
         String original=audioBook.paragraphs.get(audioParagraph),translated=paragraphTranslation(audioBook,audioParagraph);if(!audioMode.equals("Translation"))appendSpeech(original,audioBook.source,false);if(!audioMode.equals("Original"))appendSpeech(translated,audioBook.target,true);}
     private void startAudio(Book b,int i){if(!ttsReady){toast("Speech engine is not ready");return;}closeDictionary();pauseAudio();clipStart=-1;audioBook=b;audioParagraph=i;audioPart=0;buildSpeech();mountAudio();if(speechParts.isEmpty()){updateAudio();toast("No translation available. Translate this paragraph first or select original audio.");return;}audioPlaying=true;scheduleSleep();playSpeech();}
-    private void resumeAudio(){if(audioBook==null)return;if(audioPlaying){pauseAudio();return;}if(!ttsReady){toast("Speech engine is not ready");return;}if(speechParts.isEmpty())buildSpeech();if(speechParts.isEmpty()){toast("No available text for this audio mode");return;}audioPart=Math.max(0,Math.min(audioPart,speechParts.size()-1));audioPlaying=true;scheduleSleep();playSpeech();}
+    private void resumeAudio(){
+        if(audioBook==null)return;
+        if(audioPlaying){
+            if(activeSlice!=null&&activeSlice.started&&activeSlice.audio.pause()){
+                held=true;audioPlaying=false;stopTicks();mainHandler.removeCallbacks(sleepStop);updateAudio();return;
+            }
+            pauseAudio();return;
+        }
+        if(held){
+            held=false;
+            if(activeSlice!=null&&activeSlice.audio.play()){
+                audioPlaying=true;scheduleSleep();updateAudio();tickSpeech();return;
+            }
+            pauseAudio();
+        }
+        if(!ttsReady){toast("Speech engine is not ready");return;}if(speechParts.isEmpty())buildSpeech();if(speechParts.isEmpty()){toast("No available text for this audio mode");return;}audioPart=Math.max(0,Math.min(audioPart,speechParts.size()-1));audioPlaying=true;scheduleSleep();playSpeech();}
     private void pauseAudio(){
-        mainHandler.removeCallbacks(speechTick);
-        if(audioPlaying&&flow!=null&&spokenWord>=0)resumeOffset=flow.words.get(spokenWord).start;
-        mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";activeSlice=nextSlice=null;if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
+        stopTicks();
+        if((audioPlaying||held)&&flow!=null&&spokenWord>=0)resumeOffset=flow.words.get(spokenWord).start;
+        replayEnd=-1;mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";clearSlices();if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
     private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
-    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:tts.setLanguage(locale(p.lang));preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();lastTone="";
+    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:tts.setLanguage(locale(p.lang));preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
         if(toneStatus!=null)toneStatus.setText("");
+        buffered=isThai(p.lang)&&!flow.words.isEmpty();
+        if(buffered)tts.stop();
         if(!queueSlice(resumeOffset,true)){pauseAudio();toast("Could not start speech");return;}if(clipStart<0)prefs.edit().putInt("audio:position:"+audioBook.id,audioParagraph).putInt("audio:part:"+audioBook.id,audioPart).apply();ensureAudioVisible();paintSpeech(true);updateAudio();}
-    private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;audioGeneration++;utterance="";activeSlice=nextSlice=null;tts.stop();mainHandler.removeCallbacks(speechTick);
+    private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;replayEnd=-1;audioGeneration++;utterance="";stopTicks();clearSlices();tts.stop();
         resumeOffset=0;spokenWord=-1;
         int n=audioPart+direction;
         if(clipStart>=0){
@@ -1154,7 +1273,7 @@ public class MainActivity extends Activity {
             }
             n=Math.max(0,n%speechParts.size());
         }
-        if(direction>0&&n>=speechParts.size()){if(audioRepeat&&speechParts.size()>0)n=0;else if(audioParagraph+1<audioBook.paragraphs.size()){audioParagraph++;buildSpeech();n=0;}else{pauseAudio();return;}}else if(direction<0&&n<0){if(audioParagraph>0){audioParagraph--;buildSpeech();n=Math.max(0,speechParts.size()-1);}else n=0;}audioPart=n;if(speechParts.isEmpty()){pauseAudio();toast("Missing translation at paragraph "+(audioParagraph+1));return;}audioPlaying=running;ensureAudioVisible();if(running)playSpeech();else{flow=speechFlow(speechParts.get(audioPart));toneStatus.setText("");paintSpeech(false);updateAudio();}}
+        if(direction>0&&n>=speechParts.size()){if(audioRepeat&&speechParts.size()>0)n=0;else if(audioParagraph+1<audioBook.paragraphs.size()){audioParagraph++;buildSpeech();n=0;}else{pauseAudio();return;}}else if(direction<0&&n<0){if(audioParagraph>0){audioParagraph--;buildSpeech();n=Math.max(0,speechParts.size()-1);}else n=0;}audioPart=n;if(speechParts.isEmpty()){pauseAudio();toast("Missing translation at paragraph "+(audioParagraph+1));return;}audioPlaying=running;ensureAudioVisible();if(running)playSpeech();else{pitch=null;voiceTime=0;flow=speechFlow(speechParts.get(audioPart));toneStatus.setText("");paintSpeech(false);updateAudio();}}
     private void ensureAudioVisible(){if(screen!=1||current!=audioBook)return;boolean found=false;for(LiveRow r:liveRows)if(r.index==audioParagraph){found=true;break;}if(!found){pendingParagraph=audioParagraph;openReader();}if(readerScroll!=null&&dictionaryFrame==null&&appearanceFrame==null){final Book b=audioBook;final int i=audioParagraph;readerScroll.post(()->{if(current!=b||audioBook!=b||audioParagraph!=i||!audioPlaying||readerScroll==null)return;for(LiveRow r:liveRows)if(r.index==i){int top=r.panel.getTop(),bottom=r.panel.getBottom(),y=readerScroll.getScrollY();if(audioPart>=0&&audioPart<speechParts.size()){SpeechPart part=speechParts.get(audioPart);TextView v=part.translated?r.translation:r.original;android.text.Layout l=v.getLayout();if(v.getVisibility()==View.VISIBLE&&l!=null&&part.start<v.length()){int ln=l.getLineForOffset(displayStart(v,part.start+(spokenWord>=0&&flow!=null?flow.words.get(spokenWord).start:0)));top=withinColumn(v)+v.getTotalPaddingTop()+l.getLineTop(ln);bottom=withinColumn(v)+v.getTotalPaddingTop()+l.getLineBottom(ln);}}if(top<y||bottom>y+readerScroll.getHeight())readerScroll.smoothScrollTo(0,Math.max(0,top-d(8)));break;}});}}
     private int highlightedParagraph=-1;
     private void paintSpeech(boolean highlight){for(LiveRow r:liveRows){if(r.index!=audioParagraph&&r.index!=highlightedParagraph)continue;for(TextView view:new TextView[]{r.original,r.translation}){CharSequence old=view.getText();Spannable sp=old instanceof Spannable?(Spannable)old:new SpannableString(old);for(SpeechHighlight span:sp.getSpans(0,sp.length(),SpeechHighlight.class))sp.removeSpan(span);if(highlight&&r.book==audioBook&&r.index==audioParagraph&&audioPart>=0&&audioPart<speechParts.size()){SpeechPart p=speechParts.get(audioPart);if((p.translated?view==r.translation:view==r.original)&&p.start>=0&&p.end>p.start&&p.end<=(p.translated?sp.length():r.book.paragraphs.get(r.index).length())&&(p.translated?sp.subSequence(p.start,p.end).toString():r.book.paragraphs.get(r.index).substring(p.start,p.end)).equals(p.text)){
