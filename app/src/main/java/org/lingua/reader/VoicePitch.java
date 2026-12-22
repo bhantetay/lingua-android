@@ -88,7 +88,28 @@ final class VoicePitch {
             }
             points[i]=sum/weight;
         }
+        suppressSpikes(points);
         trace=points;
+    }
+    // Pitch detectors can lock onto a harmonic or subharmonic for a few frames.
+    // Correct only isolated excursions surrounded by similar voiced samples.
+    static void suppressSpikes(float[] levels){
+        for(int i=1;i<levels.length;i++){
+            float base=levels[i-1],level=levels[i];
+            if(base==0||level==0||Math.abs(level-base)<.21f)continue;
+            for(int j=i+1;j<levels.length&&j<=i+5;j++){
+                if(levels[j]==0)break;
+                if(Math.abs(levels[j]-base)>.12f)continue;
+                for(int k=i;k<j;k++)levels[k]=base+(levels[j]-base)*(k-i+1)/(j-i+1);
+                break;
+            }
+        }
+        // Break the line instead of drawing a vertical wall at a sustained register change.
+        for(int i=1;i<levels.length;i++){
+            if(levels[i-1]>0&&levels[i]>0&&Math.abs(levels[i]-levels[i-1])>.21f){
+                levels[i-1]=0;levels[i]=0;
+            }
+        }
     }
     float point(int i){
         float[] points=trace;

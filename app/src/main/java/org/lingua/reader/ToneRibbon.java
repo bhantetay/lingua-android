@@ -21,7 +21,7 @@ final class ToneRibbon extends View {
     private float cursor,offset,downX,downY;
     private int active,press;
     private boolean animate;
-    private VoicePitch pitch;
+    private VoicePitch pitch,previous,upcoming;
     private long time;
     private Shader history;
     private final Matrix matrix=new Matrix();
@@ -29,6 +29,9 @@ final class ToneRibbon extends View {
     private final Paint glow=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint played=new Paint(Paint.ANTI_ALIAS_FLAG);
     private float pausedCursor;
+    void neighbors(VoicePitch past,VoicePitch next){
+        previous=past;upcoming=next;
+    }
     void pitch(VoicePitch track,long ms){
         if(pitch==track&&time==ms)return;
         pitch=track;time=ms;invalidate();
@@ -64,32 +67,36 @@ final class ToneRibbon extends View {
     }
     private void drawPitch(Canvas canvas){
         float center=getWidth()*.5f;
-        float unit=Math.max(1.6f*dp,Math.min(3.4f*dp,(getWidth()-32*dp)/Math.max(1,pitch.count)));
+        float unit=1.8f*dp;
         float pos=pitch.cursor(time);
         if(!animate){
             if(time==0||Math.abs(pos-pausedCursor)>14)pausedCursor=pos;
             pos=pausedCursor;
         }
-        float width=Math.max(0,pitch.count-1)*unit;
-        float x0=width<getWidth()-32*dp?(getWidth()-width)*.5f+pos*unit:
-                Math.max(12*dp+pos*unit-(width-getWidth()+24*dp),Math.min(center,12*dp+pos*unit));
-        x0=Math.max(10*dp,Math.min(getWidth()-10*dp,x0));
+        float x0=center;
         ink.setColor(accent);ink.setAlpha(72);ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(dp);
         canvas.drawLine(x0,7*dp,x0,69*dp,ink);
+        curve.rewind();
+        // Windows start two steps into a clip and end two steps before its end.
+        if(previous!=null)trace(previous,pos+previous.count+3,x0,unit);
+        trace(pitch,pos,x0,unit);
+        if(upcoming!=null)trace(upcoming,pos-pitch.count-3,x0,unit);
+        ink.setColor(muted);ink.setAlpha(145);ink.setStrokeWidth(1.65f*dp);
+        canvas.drawPath(curve,ink);progress(canvas,curve,x0);
+        float level=pitch.marker(pos);
+        dot(canvas,x0,dp*(66-56*Math.abs(level)),level>0);
+    }
+    private void trace(VoicePitch track,float pos,float x0,float unit){
         int start=Math.max(0,(int)(pos-x0/unit)-1);
-        int end=Math.min(pitch.count,(int)(pos+(getWidth()-x0)/unit)+2);
-        curve.rewind();boolean connected=false;
+        int end=Math.min(track.count,(int)(pos+(getWidth()-x0)/unit)+2);
+        boolean connected=false;
         for(int i=start;i<end;i++){
-            float level=pitch.point(i);
+            float level=track.point(i);
             if(level<=0){connected=false;continue;}
             float x=x0+(i-pos)*unit,y=dp*(66-56*level);
             if(connected)curve.lineTo(x,y);else curve.moveTo(x,y);
             connected=true;
         }
-        ink.setColor(muted);ink.setAlpha(145);ink.setStrokeWidth(1.65f*dp);
-        canvas.drawPath(curve,ink);progress(canvas,curve,x0);
-        float level=pitch.marker(pos);
-        dot(canvas,x0,dp*(66-56*Math.abs(level)),level>0);
     }
     ToneRibbon(Context context,int accent,int muted,int primary,IntConsumer replay){
         super(context);this.accent=accent;this.muted=muted;this.primary=primary;this.replay=replay;
@@ -109,7 +116,7 @@ final class ToneRibbon extends View {
     }
     void bind(ToneFlow model){
         if(flow==model)return;
-        flow=model;cursor=offset=0;active=press=-1;pitch=null;
+        flow=model;cursor=offset=0;active=press=-1;pitch=previous=upcoming=null;
         int n=model.words.size();
         edges=new float[n+1];words=new String[n];readings=new String[n];
         for(int i=0;i<n;i++){
@@ -148,13 +155,14 @@ final class ToneRibbon extends View {
         int focus=(int)cursor;
         float fraction=cursor-focus;
         int count=flow.words.get(focus).tones.length;
-        if(!animate)fraction=((int)(fraction*count)+.5f)/count;
+        if(pitch!=null&&words.length==1)fraction=.5f;
+        else if(!animate)fraction=((int)(fraction*count)+.5f)/count;
         float total=edges[words.length];
         float inset=Math.min(12*dp,getWidth()*.1f);
         float px=edges[focus]+fraction*(edges[focus+1]-edges[focus]);
         float goal=total+2*inset<=getWidth()?(total-getWidth())*.5f:
                 Math.max(-inset,Math.min(total-getWidth()+inset,px-getWidth()*.5f));
-        offset=goal;
+        offset=pitch==null?goal:px-getWidth()*.5f;
         grid(canvas);trail.rewind();
         ink.setStyle(Paint.Style.STROKE);
         float dotY=38*dp;

@@ -15,6 +15,12 @@ public class VoicePitchTest {
             assert Math.abs(p.sample(p.index(500))-frequency)<=frequency*.05;
             assert p.sample(-1)==0&&p.sample(p.count)==0;
         }
+        float[] levels={.8f,.8f,.21f,.21f,.21f,.78f,.77f,0,.18f,.2f};
+        VoicePitch.suppressSpikes(levels);
+        assert levels[3]>.78f&&levels[3]<.8f&&levels[7]==0&&levels[9]==.2f;
+        float[] jump={.8f,.8f,.2f,.2f,.2f,.2f,.2f,.2f};
+        VoicePitch.suppressSpikes(jump);
+        assert jump[1]==0&&jump[2]==0&&jump[3]==.2f;
         System.out.println("Synthetic pitch, silence and PCM chunk boundaries passed");
     }
 }

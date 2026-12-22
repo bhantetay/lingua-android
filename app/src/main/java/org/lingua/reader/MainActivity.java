@@ -814,6 +814,7 @@ public class MainActivity extends Activity {
     private String audioMode="Original";private float audioSpeed=.85f;private int audioPause=350;private ArrayList<SpeechPart> speechParts=new ArrayList<>();private LinearLayout audioBar;private TextView audioLabel;private LinearLayout audioPlay;private volatile String utterance="";
     private final ExecutorService pitchIo=Executors.newSingleThreadExecutor();
     private volatile VoicePitch pitch;
+    private VoicePitch previousPitch;
     private static final class VoiceSlice {
         final String id;
         final int start,end;
@@ -892,7 +893,7 @@ public class MainActivity extends Activity {
             return;
         }
         if(!slice.ready)return;
-        slice.started=true;pitch=slice.track;voiceTime=0;
+        slice.started=true;previousPitch=pitch;pitch=slice.track;voiceTime=0;
         flow.begin(android.os.SystemClock.uptimeMillis(),audioSpeed,slice.start,slice.end);
         flow.timed=slice.audio.timeline.marked;
         tickSpeech();
@@ -927,6 +928,8 @@ public class MainActivity extends Activity {
         if(ribbon==null)return;
         boolean missing=flow!=null&&spokenWord>=0&&flow.words.get(spokenWord).tones[0]<0;
         boolean measured=natural&&hasPitch();
+        VoiceSlice next=nextSlice;
+        ribbon.neighbors(previousPitch,next!=null&&next.ready?next.track:null);
         ribbon.pitch(measured?pitch:null,voiceTime);
         if(natural||missing){
             String status=measured?(flow.timed?"Voice pitch":"Pitch · Timing estimated"):
@@ -1051,7 +1054,15 @@ public class MainActivity extends Activity {
         return new ToneFlow(part.text,tokens,lookup,(word,start)->{
             if(manual.containsKey(word))return manual.get(word);
             ThaiReading.Reading match=ThaiTone.contextual(part.text,start,word,tokens,dictionary);
-            return match!=null?match:lookup.apply(word);
+            if(match!=null)return match;
+            ThaiReading.Reading resolved=lookup.apply(word);
+            if(resolved!=null||word.endsWith("ๆ"))return resolved;
+            LinkedHashSet<String> readings=new LinkedHashSet<>();
+            for(ThaiReading.Reading candidate:thaiAlternatives(word)){
+                if(!candidate.roman.isEmpty())readings.add(candidate.roman);
+                if(readings.size()==2)break;
+            }
+            return readings.isEmpty()?null:new ThaiReading.Reading(String.join(" / ",readings),"","","");
         });
     }
     private final Runnable speechTick=this::tickSpeech;
@@ -1256,8 +1267,8 @@ public class MainActivity extends Activity {
         stopTicks();
         if((audioPlaying||held)&&flow!=null&&spokenWord>=0)resumeOffset=flow.words.get(spokenWord).start;
         replayEnd=-1;mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";clearSlices();if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
-    private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
-    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:tts.setLanguage(locale(p.lang));preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
+    private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();previousPitch=pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
+    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:tts.setLanguage(locale(p.lang));preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);previousPitch=pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
         if(toneStatus!=null)toneStatus.setText("");
         buffered=isThai(p.lang)&&!flow.words.isEmpty();
         if(buffered)tts.stop();
