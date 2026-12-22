@@ -272,3 +272,14 @@ reading cells before writing, while still accepting corrections to legacy
 rows. An empty manual reading field does not lock the word. A nonempty
 override for the same headword remains protected. These checks detect
 malformed data, not linguistic accuracy.
+
+### Translation fidelity
+Cloud translation and research prompts prioritise the original wording,
+including agency, degree, register and ambiguity. Thai guidance includes
+particles and implied subjects. Offline models and cached results are unchanged.
+
+Quick, Standard and Deep research prefer a natural expression retaining
+the source image when the examples support it. A brief paraphrase can
+clarify the image in brackets. When the image would mislead, explain it
+in the comparison and keep the idiomatic equivalent as the heading.
+Existing saved entries are not automatically retranslated.

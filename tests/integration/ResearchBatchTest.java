@@ -130,6 +130,12 @@ public class ResearchBatchTest {
         assert ResearchBatch.isTable(ResearchLevel.STANDARD.project(lines[0])+"\n"+compact);
         assert compact.split("\t").length==28;
         assert ResearchLevel.STANDARD.project(lines[0]).endsWith(IdeaComparison.TITLE);
+        for(ResearchLevel level:ResearchLevel.values()){
+            String rules=level.instructions("Older saved prompt","");
+            assert rules.contains(ResearchStandard.IMAGE_EXAMPLE);
+            assert rules.contains(ResearchStandard.IMAGERY);
+            assert rules.indexOf(ResearchStandard.IMAGERY)==rules.lastIndexOf(ResearchStandard.IMAGERY);
+        }
         assert ResearchStandard.OFFLINE.contains(ResearchStandard.IDEAS);
         assert ResearchLevel.STANDARD.instructions("custom","").contains(ResearchStandard.IDEAS);
         assert !ResearchLevel.QUICK.instructions(ResearchStandard.OFFLINE,"").contains(ResearchStandard.IDEAS);

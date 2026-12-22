@@ -6,6 +6,9 @@ import org.json.JSONArray;
 /** Shared editorial text. The app owns transport and never executes the workbook's editing steps. */
 final class ResearchStandard {
     static final int LIMIT=40000;
+    static final String FIDELITY=TranslationFidelity.PRINCIPLE+" "+TranslationFidelity.THAI+" "+TranslationFidelity.RESEARCH;
+    static final String IMAGERY="Preserve the source image. Where real usage supports a living metaphor, prefer one natural target-language expression that retains the image and the intended meaning, even if it takes several words. Check tone, intensity, agency and range against the examples. A short plain-language paraphrase may go in the separate qualifier when it clarifies what the image means. This is an exception to narrower qualifier rules. Keep it out of the bare headword and never count it as a second sense. If a literal rendering sounds forced, misleads or adds a restriction, choose the accurate idiomatic equivalent and explain the image under How the idea is expressed when requested. Never infer present meaning from spelling or etymology alone.";
+    static final String IMAGE_EXAMPLE="For หน้าบูด (nâa bùut), หน้า (nâa, face) and บูด (bùut, sour or spoiled) give the image behind have a sour face. Use have a sour face as the meaning and look displeased as the qualifier. Preserve a visible expression without implying deliberate grimacing.";
     static final String QUALIFIERS="""
         Keep Meaning bare. Lingua displays the separate Sense qualifier in square brackets beside the English headword. Return only the short cue without brackets, or a single dash when unnecessary. For example, a financial sense of “bank” might display as bank [financial institution]. Never add a cue just to fill the field. Never restrict “let go” to [of attachment] solely because the example mentions attachment.
         Assess every sense independently. First establish the range of the source expression from independent, authentic uses across speakers, settings and constructions. The book sentence identifies a candidate sense, not its limits. Compare the full expression with its components and the English equivalent with its other senses. Do not transfer an English ambiguity back to the original. For example, test physical release against mental detachment for “let go”, and pointing against prior mention for “that”. These are questions to investigate, never default labels.
@@ -32,6 +35,9 @@ final class ResearchStandard {
         if(start>=0&&stop>=start&&!text.contains(CHECK))text=text.substring(0,start)+CHECK+text.substring(stop+end.length());
         text=text.replace("Do not create entries for related words.","").replace(LEGACY_CHECK,"").replace("For copied or shared Lingua chat batches, this rule overrides any instruction to open the workbook first. If no explicit dictionary check is enabled, do not open any spreadsheet. The saved translations setting controls only the starting list. Direct workbook tasks keep their own instructions.","").replace(" Put a dash in How the words fit if present.","");
         String rules=text.contains(QUALIFIERS)?text:text+"\n\nSense qualifiers\n"+QUALIFIERS;
+        if(!rules.contains(FIDELITY))rules+="\n\n"+FIDELITY;
+        if(!rules.contains(IMAGERY))rules+="\n\n"+IMAGERY;
+        if(!rules.contains(IMAGE_EXAMPLE))rules+="\n"+IMAGE_EXAMPLE;
         if(!rules.contains(CHECK))rules+="\n\n"+CHECK;
         if(!rules.contains(ReadingQuality.RULES))rules+="\n\n"+ReadingQuality.RULES;
         if(!rules.contains(UsageLabels.RULES))rules+="\n\n"+UsageLabels.RULES;
@@ -75,7 +81,7 @@ final class ResearchStandard {
 
         14. Entry checklist
         Check the original headword and transliteration, precise English equivalent, part of speech, definition, source grammar, notes, direct word family, synonym distinctions, antonyms, origin, literal analysis, regional usage, examples, translations and links. Keep one sense per result. Each Thai word in an explanation needs its reading and English meaning. Every Thai sentence needs full transcription and translation. Use the same English anchor consistently wherever the evidence permits. Verify the grammatical role for each related word separately. Include its reading, English equivalent and part of speech. If a category is inapplicable or unverified, leave it unfilled rather than guessing. Keep the main Dictionary’s existing layout and family formulas.
-        """.trim()+"\n\n"+CHECK+"\n\n"+ReadingQuality.RULES+"\n\n"+UsageLabels.RULES+"\n\n"+ResearchPhrases.RULES+"\n\n"+WordRelations.RULES.trim()+"\n\n"+IDEAS;
+        """.trim()+"\n\n"+CHECK+"\n\n"+FIDELITY+"\n\n"+IMAGERY+"\n"+IMAGE_EXAMPLE+"\n\n"+ReadingQuality.RULES+"\n\n"+UsageLabels.RULES+"\n\n"+ResearchPhrases.RULES+"\n\n"+WordRelations.RULES.trim()+"\n\n"+IDEAS;
 
     static String fromRows(JSONArray rows)throws Exception{
         if(rows==null||rows.length()<15)throw new IOException("The master prompt is incomplete.");

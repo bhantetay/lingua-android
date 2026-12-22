@@ -89,6 +89,8 @@ final class StudyProfile {
     }
     String adapt(String rules){
         if(original())return rules;
+        rules=rules.replace(ResearchStandard.IMAGE_EXAMPLE,"");
+        if(!thai())rules=rules.replace(TranslationFidelity.THAI,"");
         if(!thai())rules=rules.replace("For Thai include nominalisations, genuine modifier patterns, relevant classifiers and attested aspect constructions where useful. ","")
             .replace("Use familiar tone-marked romanisation for Thai. ","")
             .replace("centralThai","standardEquivalent");

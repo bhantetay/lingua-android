@@ -39,6 +39,12 @@ public class ResearchProfileTest {
                 assert copy.getJSONObject(i).toString().equals(all.getJSONObject(i).toString());
             for(ResearchLevel level:ResearchLevel.values()){
                 String rules=level.instructions(ResearchStandard.withQualifiers(p.standard()),"",p);
+                assert rules.contains(TranslationFidelity.PRINCIPLE);
+                assert rules.contains(TranslationFidelity.RESEARCH);
+                assert rules.contains(TranslationFidelity.THAI)==p.thai();
+                assert TranslationFidelity.guidance(p.source).contains(TranslationFidelity.THAI)==p.thai();
+                assert rules.contains(ResearchStandard.IMAGERY);
+                assert rules.contains(ResearchStandard.IMAGE_EXAMPLE)==p.original();
                 assert rules.contains("\"from\":\""+p.from+"\"");
                 assert rules.contains("No writes unless");
                 if(p!=th){
