@@ -28,3 +28,11 @@ during text reflow.
 Reading tools opens with Scrolling and Page by page. The choice shares the Reading setting. Only pages have Previous and Next. The progress line and audio controls remain available in both modes. Current paragraph contains phrase lookup, audio and corrections. Translation groups Gemini button visibility, provider selection, parallel display, automatic requests and offline preparation.
 
 The language icon beside each paragraph requests that paragraph alone from Gemini. The up arrow collapses the inline result. Reopening uses a separate local cache keyed by model, language pair, text and context. The book’s own translation and the configured paragraph tool are preserved. Hiding margin menus leaves Gemini available. Hide Gemini buttons independently in Reading tools → Translation.
+
+## Match book cover
+
+Open Aa in a book and turn on Match book cover. Day, Night and Auto still select the reading mode. Cover matching is saved separately for each book. Switch it off to resume the existing colours, theme and wallpaper for the current mode. Clean reading preset resets the match for the current book along with its usual reset.
+
+The reader samples a small version of the local artwork and caches a pair of hues by cover file. Generated illustrations use their own colours. Low-colour covers use a restrained neutral palette. Photo colours are never copied straight onto text. The page, controls, selection, translation and vocabulary colours are generated together with foreground contrast checks. Editing the cover updates the matched reader without another opt-in. No cover search or network request is needed.
+
+Device checks include comparing the real text in both modes, reopening a matched book, switching books, restoring the normal palette and checking that reading positions are retained. CoverPaletteTest checks the sampler and contrast calculations, separate from the phone checks.

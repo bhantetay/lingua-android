@@ -22,10 +22,19 @@ final class ShelfCover extends View {
     private final int[] colors;
     private final boolean mirror;
 
+    private static int[] illustration(String id) {
+        return PALETTES["sample-thai".equals(id) ? 0 : Math.floorMod(id.hashCode(), PALETTES.length)];
+    }
+
+    static int seed(String id) {
+        int[] colours = illustration(id);
+        return CoverPalette.sample(new int[]{colours[0], colours[0], colours[1], colours[2], colours[3], colours[4]});
+    }
+
     ShelfCover(Context context, String id) {
         super(context);
         int seed = id.hashCode();
-        colors = PALETTES["sample-thai".equals(id) ? 0 : Math.floorMod(seed, PALETTES.length)];
+        colors = illustration(id);
         mirror = (seed & 4) != 0;
         sky = new LinearGradient(0, 0, 0, 101, colors[0], colors[1], Shader.TileMode.CLAMP);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

@@ -4876,10 +4876,105 @@ public class MainActivity extends Activity {
     private int readerColor(String role,int fallback){return prefs.getInt(ap("color:"+role),fallback);}
     private int themeBackground(){String theme=prefs.getString(ap("preset"),"Classic");boolean night=readerMode().equals("dark");switch(theme){case "Paper":return hex(night?"#28241F":"#F4ECD9");case "Slate":return hex(night?"#222C34":"#E5EDF1");case "Forest":return night?Design.DARK_BG:Design.LIGHT_BG;case "High contrast":return night?Color.BLACK:Color.WHITE;default:return night?Design.DARK_BG:Design.LIGHT_BG;}}
     private int themeInk(){boolean night=readerMode().equals("dark");return prefs.getString(ap("preset"),"Classic").equals("High contrast")?(night?Color.WHITE:Color.BLACK):(night?Design.DARK_INK:Design.LIGHT_INK);}
-    private void readerColors(){palette(readerMode().equals("dark"));accent=roleColor("Buttons");}
+    private CoverPalette matchedPage;
+    private String samplingCover="";
+    private int samplingGeneration=-1;
+    private String matchKey(){return "matchCover:"+current.id;}
+    private boolean matchEnabled(){return current!=null&&prefs.getBoolean(matchKey(),false);}
+    private static int sampleJacket(Bitmap image){
+        Bitmap scaled=Bitmap.createScaledBitmap(image,42,60,true);
+        int[] pixels=new int[42*60];
+        scaled.getPixels(pixels,0,42,0,0,42,60);
+        if(scaled!=image)scaled.recycle();
+        return CoverPalette.sample(pixels);
+    }
+    private int jacketSeed(){
+        Book book=current;
+        if(book.cover.isEmpty())return ShelfCover.seed(book.id);
+        String name=book.cover,key="jacketHue:"+name;
+        int cached=prefs.getInt(key,-1);
+        if(cached>=0)return cached;
+        int token=generation;
+        if(samplingGeneration!=token||!samplingCover.equals(name)){
+            samplingGeneration=token;samplingCover=name;
+            pictureIo.execute(()->{
+                Bitmap image=smallCover(name,false);
+                int seed=image==null?-1:sampleJacket(image);
+                if(image!=null)image.recycle();
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing()||screen!=1||current!=book||token!=generation||!name.equals(book.cover))return;
+                    if(seed<0)return;
+                    prefs.edit().putInt(key,seed).apply();
+                    if(appearanceFrame!=null&&appearancePage.isEmpty())renderAppearance();
+                    else if(matchEnabled())refreshLiveReader();
+                });
+            });
+        }
+        return ShelfCover.seed(book.id);
+    }
+    private void readerColors(){
+        palette(readerMode().equals("dark"));
+        matchedPage=matchEnabled()?new CoverPalette(jacketSeed(),dark):null;
+        if(matchedPage!=null){
+            bg=matchedPage.background;paper=matchedPage.surface;
+            line=matchedPage.line;tint=matchedPage.tint;
+        }
+        accent=roleColor("Buttons");
+    }
+    private void coverThemeControl(LinearLayout col){
+        CoverPalette preview=matchedPage!=null?matchedPage:new CoverPalette(jacketSeed(),dark);
+        LinearLayout row=horizontal(),details=vertical(),swatches=horizontal();
+        row.setPadding(d(4),d(12),d(4),d(12));
+        row.addView(cover(current,false),d(35),d(50));space(row,14);
+        add(details,text("Match book cover",Design.BODY,ink,true));gap(details,5);
+        for(int colour:new int[]{preview.buttons,preview.saved,preview.highlight}){
+            View swatch=new View(this);swatch.setBackground(shape(colour,2));swatches.addView(swatch,d(14),d(12));space(swatches,3);
+        }
+        space(swatches,5);weight(swatches,text("This book only",Design.CAPTION,muted,false));
+        add(details,swatches);weight(row,details);space(row,8);
+        Switch toggle=new Switch(this);toggle.setChecked(matchEnabled());
+        toggle.setContentDescription("Match book cover for "+current.title);
+        toggle.setMinHeight(d(48));toggle.setMinWidth(d(48));
+        toggle.setThumbTintList(ColorStateList.valueOf(toggle.isChecked()?preview.buttons:muted));
+        toggle.setTrackTintList(ColorStateList.valueOf(toggle.isChecked()?preview.highlight:line));
+        toggle.setOnCheckedChangeListener((button,on)->{
+            prefs.edit().putBoolean(matchKey(),on).apply();
+            renderAppearance();
+        });
+        row.addView(toggle);touch(row,Color.TRANSPARENT,Design.RADIUS,toggle::toggle);
+        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        add(col,row);divider(col);
+    }
+    private void appearanceHome(LinearLayout col){
+        LinearLayout modes=horizontal();
+        String mode=prefs.getString("reader:mode",prefs.getString("theme","system"));
+        String[] names={"Day","Night","Auto"},values={"light","dark","system"};
+        for(int i=0;i<values.length;i++){
+            String value=values[i];
+            TextView tab=link(names[i],()->{
+                if(!mode.equals(value)){prefs.edit().putString("reader:mode",value).apply();renderAppearance();}
+            });
+            styleTab(tab,mode.equals(value));weight(modes,tab);
+        }
+        add(col,modes);divider(col);coverThemeControl(col);
+        if(matchedPage==null){
+            optionRow(col,"Theme",prefs.getString(ap("preset"),"Classic"),()->changeAppearance("Theme"));
+            optionRow(col,"Colours","",()->changeAppearance("Colours"));
+            optionRow(col,"Wallpaper",prefs.getString(ap("wallpaper"),"None"),()->changeAppearance("Wallpaper"));
+        }else{
+            gap(col,10);
+            add(col,text("Switch off to restore your colours and wallpaper.",Design.LABEL,muted,false));
+            gap(col,10);
+        }
+        optionRow(col,"Fonts & languages","",()->changeAppearance("Fonts"));
+        if(isThai(current.source))optionRow(col,"Thai word spacing",wordSpacing(current),()->changeAppearance("Word spacing"));
+        optionRow(col,"Paragraph","",()->changeAppearance("Paragraph"));
+        optionRow(col,"Clean reading preset","",this::cleanReadingPreset);
+    }
+
 
     private int colorDefault(String role){switch(role){case "Background":return themeBackground();case "Text":return themeInk();case "Translation":return (readerMode().equals("dark")?Design.DARK_MUTED:Design.LIGHT_MUTED);case "Buttons":return (readerMode().equals("dark")?Design.DARK_ACCENT:Design.LIGHT_ACCENT);case "Saved words":return hex(readerMode().equals("dark")?"#F6D37A":"#986111");case "Learned words":return hex(readerMode().equals("dark")?"#A4B7D1":"#4E6482");case "Highlighting":return hex(readerMode().equals("dark")?"#354A65":"#DCE7F4");default:return themeInk();}}
-    private int roleColor(String role){return readerColor(role,colorDefault(role));}
+    private int roleColor(String role){return screen==1&&matchedPage!=null?matchedPage.role(role):readerColor(role,colorDefault(role));}
     private String langKey(String lang){return "typography:"+(lang.equals("Default")?"default":locale(lang).toLanguageTag())+":";}
     private String fontPref(String lang,String field,String fallback){return prefs.getString(langKey(lang)+field,prefs.getString(langKey("Default")+field,fallback));}
     private float numberPref(String lang,String field,float fallback){return prefs.getFloat(langKey(lang)+field,prefs.getFloat(langKey("Default")+field,fallback));}
@@ -4892,7 +4987,7 @@ public class MainActivity extends Activity {
     private final String[] presets={"Classic","Paper","Slate","High contrast"};
     private final String[] wallpapers={"None","Fine paper","Linen","Parchment","Custom image"};
     private Bitmap wallpaperBitmap(){String choice=prefs.getString(ap("wallpaper"),"None");if(choice.equals("None"))return null;if(choice.equals("Custom image")){try{return BitmapFactory.decodeFile(new File(getFilesDir(),prefs.getString(ap("image"),"missing")).getPath());}catch(Exception ignored){return null;}}int size=d(160);Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);int[] px=new int[size*size];Random r=new Random(913);int base=roleColor("Background");for(int y=0;y<size;y++)for(int x=0;x<size;x++){int noise=r.nextInt(13)-6;if(choice.equals("Linen"))noise+=(x%4==0||y%4==0)?-7:1;if(choice.equals("Parchment"))noise+=(int)(5*Math.sin(x*.06)*Math.cos(y*.05));px[y*size+x]=Color.rgb(Math.max(0,Math.min(255,Color.red(base)+noise)),Math.max(0,Math.min(255,Color.green(base)+noise)),Math.max(0,Math.min(255,Color.blue(base)+noise)));}b.setPixels(px,0,size,0,0,size,size);return b;}
-    private void applyWallpaper(View v){Bitmap b=wallpaperBitmap();if(b==null){v.setBackgroundColor(roleColor("Background"));return;}BitmapDrawable drawable=new BitmapDrawable(getResources(),b);if(!prefs.getString(ap("wallpaper"),"None").equals("Custom image")){drawable.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);}else{drawable.setGravity(Gravity.FILL);}v.setBackground(drawable);}
+    private void applyWallpaper(View v){Bitmap b=matchedPage==null?wallpaperBitmap():null;if(b==null){v.setBackgroundColor(roleColor("Background"));return;}BitmapDrawable drawable=new BitmapDrawable(getResources(),b);if(!prefs.getString(ap("wallpaper"),"None").equals("Custom image")){drawable.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);}else{drawable.setGravity(Gravity.FILL);}v.setBackground(drawable);}
     private final class BookScroll extends ScrollView {
         private final ReaderTap tap=new ReaderTap(ViewConfiguration.get(getContext()).getScaledTouchSlop(),
             ViewConfiguration.getLongPressTimeout());
@@ -5057,7 +5152,7 @@ public class MainActivity extends Activity {
     private TextView readerLink(String title,Runnable click){TextView v=link(title,click);v.setTextSize(Design.LABEL);v.setTypeface(type().ui(title,false));return v;}
     private float sideInset(String side){return prefs.getFloat("reader:"+side,prefs.getFloat("reader:margin",Design.INSET));}
     private void setReaderInsets(){if(readerColumn!=null){int l=d(sideInset("left")),r=d(sideInset("right")),v=d(prefs.getFloat("reader:vertical",12));if(readerColumn.getPaddingLeft()!=l||readerColumn.getPaddingRight()!=r||readerColumn.getPaddingTop()!=v||readerColumn.getPaddingBottom()!=v)readerColumn.setPadding(l,v,r,v);}}
-    private void refreshReaderWallpaper(){if(readerScroll==null)return;String key=readerMode()+":"+roleColor("Background")+":"+prefs.getString(ap("wallpaper"),"None")+":"+prefs.getString(ap("image"),"");if(!key.equals(wallpaperState)){wallpaperState=key;applyWallpaper(readerScroll);}}
+    private void refreshReaderWallpaper(){if(readerScroll==null)return;String key=readerMode()+":"+(matchedPage!=null)+":"+roleColor("Background")+":"+prefs.getString(ap("wallpaper"),"None")+":"+prefs.getString(ap("image"),"");if(!key.equals(wallpaperState)){wallpaperState=key;applyWallpaper(readerScroll);}}
     private void applyLiveRow(LiveRow r){applyLiveRow(r,!paragraphTranslation(r.book,r.index).isEmpty());}
     private void applyLiveRow(LiveRow r,boolean has){
         styleReading(r.original,r.book.source,false);styleReading(r.translation,r.book.target,true);
@@ -5095,7 +5190,7 @@ public class MainActivity extends Activity {
     private void refreshLiveReader(){
         if(readerColumn==null||screen!=1)return;
         ReaderAnchor anchor=pendingReflowAnchor!=null?pendingReflowAnchor:captureAnchor();readerColors();root.setBackgroundColor(roleColor("Background"));body.setBackgroundColor(roleColor("Background"));setReaderInsets();refreshReaderWallpaper();
-        for(LiveRow row:liveRows)applyLiveRow(row);if(audioPlaying)paintSpeech(true);restoreAnchor(anchor,false);recolorReaderChrome(audioBar);if(audioBar!=null)audioBar.setBackgroundColor(paper);
+        for(LiveRow row:liveRows)applyLiveRow(row);if(audioPlaying)paintSpeech(true);restoreAnchor(anchor,false);recolorReaderChrome(readerChrome);recolorReaderChrome(readerFooter);recolorReaderChrome(audioBar);if(audioBar!=null)audioBar.setBackgroundColor(paper);
         getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);
         boolean light=Color.luminance(paper)>.5;getWindow().getDecorView().setSystemUiVisibility((light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0)|(Color.luminance(paper)>.5?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));
     }
@@ -5115,7 +5210,7 @@ public class MainActivity extends Activity {
         if(appearanceFrame==null)return;ReaderAnchor anchor=captureAnchor();root.removeView(appearanceFrame);appearanceFrame=null;appearanceHeader=null;appearanceContent=null;
         // Rebuild chrome only if necessary to adopt the final palette; preserve actual reader position.
         if(readerChrome!=null)readerChrome.setVisibility(View.VISIBLE);if(readerFooter!=null)readerFooter.setVisibility(View.VISIBLE);
-        refreshLiveReader();restoreAnchor(anchor,false);recolorReaderChrome(readerChrome);recolorReaderChrome(readerFooter);recolorReaderChrome(audioBar);if(audioBar!=null)audioBar.setBackgroundColor(paper);if(readerModes!=null){readerModes.setBackgroundColor(Color.TRANSPARENT);for(int i=0;i<readerModeOptions.size();i++){styleTab(readerModeOptions.get(i),(i==1)==parallel);}}
+        refreshLiveReader();restoreAnchor(anchor,false);if(readerModes!=null){readerModes.setBackgroundColor(Color.TRANSPARENT);for(int i=0;i<readerModeOptions.size();i++){styleTab(readerModeOptions.get(i),(i==1)==parallel);}}
     }
     private void recolorReaderChrome(View v){if(v==null)return;if(v instanceof Glyph){((Glyph)v).color=accent;v.invalidate();}else if(v instanceof TextView){TextView t=(TextView)v;int old=t.getCurrentTextColor();if(old==Design.LIGHT_INK||old==Design.DARK_INK)t.setTextColor(ink);else if(old==Design.LIGHT_MUTED||old==Design.DARK_MUTED)t.setTextColor(muted);else t.setTextColor(accent);}else if(v instanceof ProgressBar){((ProgressBar)v).setProgressTintList(ColorStateList.valueOf(accent));((ProgressBar)v).setProgressBackgroundTintList(ColorStateList.valueOf(line));}else if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)recolorReaderChrome(g.getChildAt(i));}if(v==readerFooter||v==readerChrome)v.setBackgroundColor(paper);}
     private void changeAppearance(String sub){if(appearancePage.equals(sub))return;boolean back=sub.equals(appearanceParent());appearancePage=sub;renderAppearance();if(appearanceContent!=null){View parent=(View)appearanceContent.getParent();if(parent instanceof ScrollView)((ScrollView)parent).scrollTo(0,0);enter(appearanceContent,back?-10:10,true,180);}}
@@ -5148,7 +5243,8 @@ public class MainActivity extends Activity {
         String title=appearancePage.isEmpty()?"Reading appearance":appearancePage.equals("Typography")?appearanceLang:appearancePage.startsWith("Colour:")?appearancePage.substring(7):appearancePage;
         weight(header,text(title,Design.SECTION,ink,true));header.addView(readerLink("Done",this::closeAppearance));add(appearanceHeader,header);divider(appearanceHeader);gap(col,8);
         if(appearancePage.startsWith("Colour:")){renderLiveColour(col,appearancePage.substring(7));return;}
-        switch(appearancePage){case "":{LinearLayout modes=horizontal();String mode=prefs.getString("reader:mode",prefs.getString("theme","system"));String[] names={"Day","Night","Auto"},values={"light","dark","system"};for(int i=0;i<3;i++){final String m=values[i];weight(modes,action(names[i],mode.equals(m),()->{prefs.edit().putString("reader:mode",m).apply();renderAppearance();}));if(i<2)space(modes,6);}add(col,modes);gap(col,10);optionRow(col,"Colours","",()->changeAppearance("Colours"));optionRow(col,"Fonts & languages","",()->changeAppearance("Fonts"));if(isThai(current.source))optionRow(col,"Thai word spacing",wordSpacing(current),()->changeAppearance("Word spacing"));optionRow(col,"Clean reading preset","",this::cleanReadingPreset);optionRow(col,"Wallpaper",prefs.getString(ap("wallpaper"),"None"),()->changeAppearance("Wallpaper"));optionRow(col,"Paragraph","",()->changeAppearance("Paragraph"));optionRow(col,"Theme",prefs.getString(ap("preset"),"Classic"),()->changeAppearance("Theme"));break;}
+        switch(appearancePage){
+        case "":appearanceHome(col);break;
         case "Word spacing":choices(col,WordSpacing.MODES,wordSpacing(current),v->{prefs.edit().putString("thai:wordSpacing",v).apply();renderAppearance();});add(col,text("Choose Bars to show a short line between Thai words. The original text stays intact. If a boundary looks wrong, long-press to select the phrase.",Design.CAPTION,muted,false));break;
         case "Colours":for(String role:new String[]{"Background","Text","Translation","Saved words","Buttons","Highlighting","Learned words"}){LinearLayout r=horizontal();weight(r,text(role,16,ink,false));View swatch=new View(this);GradientDrawable sw=shape(roleColor(role),18);sw.setStroke(d(1),line);swatch.setBackground(sw);r.addView(swatch,new LinearLayout.LayoutParams(d(32),d(32)));r.setPadding(d(12),d(8),d(10),d(8));r.setMinimumHeight(d(52));touch(r,Color.TRANSPARENT,12,()->changeAppearance("Colour:"+role)); // ripple applies to row, not swatch
             add(col,r);divider(col);}add(col,link("Reset colours for this mode",()->{android.content.SharedPreferences.Editor e=prefs.edit();for(String role:new String[]{"Background","Text","Translation","Saved words","Buttons","Highlighting","Learned words"})e.remove(ap("color:"+role));e.apply();renderAppearance();}));break;
@@ -5163,7 +5259,7 @@ public class MainActivity extends Activity {
         case "Theme":choices(col,presets,prefs.getString(ap("preset"),"Classic"),v->{android.content.SharedPreferences.Editor e=prefs.edit().putString(ap("preset"),v);for(String role:new String[]{"Background","Text","Translation","Saved words","Buttons","Highlighting","Learned words"})e.remove(ap("color:"+role));e.apply();renderAppearance();});break;
         }gap(col,14);
     }
-    private void cleanReadingPreset(){confirmSheet("Apply Clean preset?","This resets reading colours, fonts and spacing.","Apply",()->{android.content.SharedPreferences.Editor e=prefs.edit().putString(ap("preset"),"Classic").putString(ap("wallpaper"),"None").putFloat("reader:left",18).putFloat("reader:right",18).putFloat("reader:vertical",10).putFloat("reader:gap",12).putFloat("reader:indent",0).putBoolean("reader:dividers",false).putBoolean("reader:hideMarginMenus",true).putFloat("reader:buttonSize",15);for(String role:new String[]{"Background","Text","Translation","Saved words","Buttons","Highlighting","Learned words"})e.remove(ap("color:"+role));for(String lang:new LinkedHashSet<String>(Arrays.asList(current.source,current.target))){String k=langKey(lang);boolean target=lang.equals(current.target);e.putString(k+"font","Editorial").putString(k+"align","Start").putFloat(k+"size",target?13.5f:isThai(lang)?18.5f:17).putFloat(k+"spacing",target?1:3);}e.apply();if(appearanceContent!=null)renderAppearance();else refreshLiveReader();});}
+    private void cleanReadingPreset(){confirmSheet("Apply Clean preset?","This resets reading colours, fonts and spacing.","Apply",()->{android.content.SharedPreferences.Editor e=prefs.edit().remove(matchKey()).putString(ap("preset"),"Classic").putString(ap("wallpaper"),"None").putFloat("reader:left",18).putFloat("reader:right",18).putFloat("reader:vertical",10).putFloat("reader:gap",12).putFloat("reader:indent",0).putBoolean("reader:dividers",false).putBoolean("reader:hideMarginMenus",true).putFloat("reader:buttonSize",15);for(String role:new String[]{"Background","Text","Translation","Saved words","Buttons","Highlighting","Learned words"})e.remove(ap("color:"+role));for(String lang:new LinkedHashSet<String>(Arrays.asList(current.source,current.target))){String k=langKey(lang);boolean target=lang.equals(current.target);e.putString(k+"font","Editorial").putString(k+"align","Start").putFloat(k+"size",target?13.5f:isThai(lang)?18.5f:17).putFloat(k+"spacing",target?1:3);}e.apply();if(appearanceContent!=null)renderAppearance();else refreshLiveReader();});}
     private void renderLiveColour(LinearLayout col,String role){
         EditText value=field("#RRGGBB",String.format(Locale.ROOT,"#%06X",roleColor(role)&0xffffff));value.setSingleLine(true);
         int[] palette={0xFFFDFCF9,0xFFF4ECD9,0xFF15171A,0xFF1D2024,0xFF345989,0xFFA4C4EF,0xFF986111,0xFFF6D37A,0xFF354A65,0xFFA6ABB3,0xFFDCE7F4,0xFFE5EDF1};
@@ -7408,6 +7504,7 @@ public class MainActivity extends Activity {
                     canvas.drawBitmap(image,null,new RectF(c.left,c.top,c.right,c.bottom),new Paint(Paint.FILTER_BITMAP_FLAG));
                     try(FileOutputStream out=new FileOutputStream(file)){
                         if(!jpeg.compress(Bitmap.CompressFormat.JPEG,92,out))throw new IOException();
+                        prefs.edit().putInt("jacketHue:"+name,sampleJacket(jpeg)).apply();
                     }finally{jpeg.recycle();}
                 }else if(!name.isEmpty()&&!file.isFile())throw new IOException();
                 if(book!=null&&!SAMPLE.equals(book.id))saveBook(book,name);
@@ -7431,9 +7528,9 @@ public class MainActivity extends Activity {
                             &&(book==null||!previous.equals(prefs.getString("firstCover:"+book.id,"")))){
                         boolean used=false;
                         for(Book b:books)if(previous.equals(b.cover)||previous.equals(prefs.getString("firstCover:"+b.id,"")))used=true;
-                        if(!used){new File(getFilesDir(),previous).delete();prefs.edit().remove("coverSource:"+previous).apply();}
+                        if(!used){new File(getFilesDir(),previous).delete();prefs.edit().remove("coverSource:"+previous).remove("jacketHue:"+previous).apply();}
                     }
-                    if(book==null)showComposer();else if(screen==0)showLibrary();
+                    if(book==null)showComposer();else if(screen==0)showLibrary();else if(screen==1&&current==book&&matchEnabled())refreshLiveReader();
                     acknowledge("Cover updated");
                 });
             }catch(Exception error){
