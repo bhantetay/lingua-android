@@ -293,3 +293,10 @@ uses in the entry for the other meanings. Purely grammatical entries keep
 all senses visible. Expressions remain independent records. Research reports
 group saved changes, excluding skipped proposals. A prompt can request
 comprehensive coverage but cannot establish that every expression was found.
+
+## Research receipts and reader meanings
+
+- View results groups issues by spelling, with distinct details and individual repairs retained. Clear results closes the selected Sheets delivery locally and removes its cached reply after confirmation. It leaves other batches, the sheet, saved words and undo history alone.
+- Awaiting results has separate Clear awaiting results and Recopy prompt actions. Prompts copied or shared from Ready to research are kept in private app storage for the lifetime of their history records (up to 100 events per profile). When several are active, select the batch by time. Recopy includes the full original text, including instructions and any sharing permissions. Partly completed batches require confirmation. Recopy does not create a batch or send anything.
+- For older events or row exports without a prompt, the user can explicitly rebuild a prompt for remaining keys with current instructions, without book passages, saved translations or Sheets access. Standard is used when the level is missing.
+- In a book, multiple personal meanings appear as individually expandable rows. Overlap with an available English translation can move a sense higher. Ties retain the stored order with the preferred meaning first. The ranking is a hint and leaves stored preferences unchanged. Other dictionaries remain accessible separately.
