@@ -1,52 +1,103 @@
 package org.lingua.reader;
 
-/** Derives a restrained pair of hues, then rebuilds their tones for the reading surface. */
+/** A tiny local landscape for the reader. Keep the cover's layout as well as its colours. */
 final class CoverPalette {
+    static final int W=42,H=60;
     final int background,surface,text,translation,saved,learned,buttons,highlight,line,tint;
-    private static final int BINS=24;
-    private static final int NEUTRAL=360;
+    final int[] page=new int[W*H],header=new int[W*8],swatches;
+    final int level;
+    final boolean night;
+    final Art art;
 
-    // Store only the two hues. A new day or night palette needs no further image work.
-    static int sample(int[] pixels){
-        double[] weight=new double[BINS];
-        int count=0;
-        for(int c:pixels){
-            if((c>>>24)<180)continue;
-            count++;
-            int r=c>>16&255,g=c>>8&255,b=c&255;
-            int max=Math.max(r,Math.max(g,b)),min=Math.min(r,Math.min(g,b)),delta=max-min;
-            if(delta<20||max<48||min>223||c==0xff22262d)continue;
-            double h=max==r?(g-b)/(double)delta:max==g?2+(b-r)/(double)delta:4+(r-g)/(double)delta;
-            int slot=(int)Math.round((6+h)*BINS/6)%BINS;
-            double mass=Math.min(1,delta/105d);
-            weight[slot]+=mass*.6;
-            weight[(slot+1)%BINS]+=mass*.2;
-            weight[(slot+BINS-1)%BINS]+=mass*.2;
+    static final class Art {
+        final int[] soft,haze;
+        final int sky,middle,base,light,shadow;
+        Art(int[] pixels){
+            if(pixels.length!=W*H)throw new IllegalArgumentException();
+            soft=blur(pixels,1);
+            haze=blur(blur(soft,3),3);
+            sky=region(soft,0,21);
+            middle=region(soft,21,42);
+            base=region(soft,42,H);
+            int bright=soft[0],dark=bright;
+            for(int c:soft){
+                if(grey(c)>grey(bright))bright=c;
+                if(grey(c)<grey(dark))dark=c;
+            }
+            light=bright;shadow=dark;
         }
-        int main=0,alt=-1;
-        for(int i=1;i<BINS;i++)if(weight[i]>weight[main])main=i;
-        if(weight[main]<=count*.008)return NEUTRAL*1000+NEUTRAL;
-        for(int i=0;i<BINS;i++){
-            int distance=Math.abs(i-main);
-            if(Math.min(distance,BINS-distance)<4||weight[i]<weight[main]*.22)continue;
-            if(alt<0||weight[i]>weight[alt])alt=i;
+        // Weight coloured pixels so the sky survives clouds and the ground survives shadows.
+        private static int region(int[] image,int start,int end){
+            long r=0,g=0,b=0,total=0;
+            for(int i=start*W;i<end*W;i++){
+                int c=image[i],w=6+range(c);
+                w*=w;
+                r+=red(c)*w;g+=green(c)*w;b+=blue(c)*w;total+=w;
+            }
+            return rgb((int)(r/total),(int)(g/total),(int)(b/total));
         }
-        return main*15000+(alt<0?(main*15+35)%360:alt*15);
+        private static int[] blur(int[] in,int radius){
+            int[] out=new int[in.length];
+            for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+                int r=0,g=0,b=0,n=0;
+                for(int j=Math.max(0,y-radius);j<=Math.min(H-1,y+radius);j++)
+                    for(int i=Math.max(0,x-radius);i<=Math.min(W-1,x+radius);i++){
+                        int c=in[j*W+i];r+=red(c);g+=green(c);b+=blue(c);n++;
+                    }
+                out[y*W+x]=rgb(r/n,g/n,b/n);
+            }
+            return out;
+        }
     }
 
-    CoverPalette(int seed,boolean night){
-        int hue=seed/1000,secondary=seed%1000;
-        int ink=night?0xffffffff:0xff000000;
-        background=tone(hue,night?.24:.32,night?.093:.957);
-        surface=tone(hue,night?.20:.24,night?.132:.982);
-        highlight=tone(hue,.35,night?.205:.866);
-        tint=tone(hue,.24,night?.215:.895);
-        line=tone(hue,.13,night?.246:.835);
-        text=ensure(tone(hue,.14,night?.929:.141),ink,8);
-        translation=ensure(tone(hue,.16,night?.747:.341),ink,4.6);
-        buttons=ensure(tone(hue,.63,night?.79:.346),ink,4.6);
-        saved=ensure(tone(secondary,.72,night?.743:.318),ink,4.6);
-        learned=ensure(tone(hue,.38,night?.743:.337),ink,4.6);
+    CoverPalette(Art art,boolean night,int level){
+        this.art=art;this.night=night;this.level=level;
+        swatches=new int[]{art.sky,art.light,art.middle,art.base,art.shadow};
+        int primary=range(art.sky)>12?art.sky:art.middle;
+        int secondary=range(art.base)>12?art.base:art.middle;
+        int strength=level==0?12:level==1?32:46;
+        int top=wash(primary,strength),bottom=wash(art.base,strength);
+        int centre=wash(art.middle,strength/2);
+        surface=wash(primary,strength*2/3);background=centre;
+        int extreme=night?0xff3e3e3e:0xffcfcfcf;
+        for(int i=0;i<page.length;i++){
+            double t=(i/W)/(H-1d);
+            int skyToGround=t<.55?blend(top,centre,t/.55):blend(centre,bottom,(t-.55)/.45);
+            int photo=level==2?art.soft[i]:art.haze[i];
+            int scene=blend(skyToGround,photo,level==0?0:level==1?.072:.16);
+            page[i]=bound(scene);
+        }
+        for(int i=0;i<header.length;i++){
+            int y=i/W;
+            int scene=art.haze[(y*2+2)*W+i%W];
+            header[i]=bound(blend(top,scene,(level==0?.04:level==1?.16:.24)*(1-y/10d)));
+        }
+        highlight=wash(primary,60);
+        tint=wash(primary,45);
+        line=blend(surface,night?0xffffffff:0xff000000,.14);
+        text=blend(night?0xfff6f5f2:0xff12151a,night?art.light:art.shadow,.13);
+        buttons=foreground(primary,extreme,.92);
+        saved=foreground(secondary,extreme,.78);
+        learned=foreground(primary,extreme,.45);
+        translation=foreground(art.middle,extreme,.24);
+    }
+    private int bound(int c){
+        int edge=night?Math.max(red(c),Math.max(green(c),blue(c))):Math.min(red(c),Math.min(green(c),blue(c)));
+        if(night&&edge>62)return blend(0xff000000,c,62d/edge);
+        if(!night&&edge<207)return blend(0xffffffff,c,48d/(255-edge));
+        return c;
+    }
+    private int wash(int c,int amount){
+        double scale=amount/(double)Math.max(65,range(c));
+        int mean=grey(c),value=night?19+amount/4:249-amount/4;
+        return bound(rgb(value+(int)((red(c)-mean)*scale),value+(int)((green(c)-mean)*scale),value+(int)((blue(c)-mean)*scale)));
+    }
+    private int foreground(int c,int edge,double saturation){
+        int mean=grey(c),value=night?178:80;
+        double scale=95*saturation/Math.max(68,range(c));
+        int result=rgb(value+(int)((red(c)-mean)*scale),value+(int)((green(c)-mean)*scale),value+(int)((blue(c)-mean)*scale));
+        while(contrast(result,edge)<4.6)result=blend(result,night?0xffffffff:0xff000000,.09);
+        return result;
     }
     int role(String role){
         switch(role){
@@ -59,27 +110,15 @@ final class CoverPalette {
             default:return text;
         }
     }
-    private int ensure(int c,int toward,double ratio){
-        for(int i=0;i<24;i++){
-            if(contrast(c,background)>=ratio&&contrast(c,surface)>=ratio&&contrast(c,highlight)>=ratio)return c;
-            c=mix(c,toward);
-        }
-        return toward;
-    }
-    private static int mix(int a,int b){
-        int c=0xff000000;
-        for(int i=0;i<=16;i+=8)c|=((9*((a>>i)&255)+((b>>i)&255)+5)/10)<<i;
-        return c;
-    }
-    private static int tone(int h,double s,double l){
-        if(h==NEUTRAL){h=215;s*=.14;}
-        double a=s*Math.min(l,1-l);
-        int c=0xff000000;
-        for(int i=0;i<3;i++){
-            double k=(h/30d+i*8)%12;
-            c|=(int)Math.round(255*(l-a*Math.max(-1,Math.min(1,Math.min(k-3,9-k)))))<<(16-8*i);
-        }
-        return c;
+    private static int red(int c){return c>>16&255;}
+    private static int green(int c){return c>>8&255;}
+    private static int blue(int c){return c&255;}
+    private static int grey(int c){return (red(c)*3+green(c)*6+blue(c))/10;}
+    private static int range(int c){return Math.max(red(c),Math.max(green(c),blue(c)))-Math.min(red(c),Math.min(green(c),blue(c)));}
+    private static int clamp(int x){return Math.min(255,Math.max(0,x));}
+    private static int rgb(int r,int g,int b){return 0xff000000|clamp(r)<<16|clamp(g)<<8|clamp(b);}
+    private static int blend(int a,int b,double t){
+        return rgb((int)Math.round(red(a)*(1-t)+red(b)*t),(int)Math.round(green(a)*(1-t)+green(b)*t),(int)Math.round(blue(a)*(1-t)+blue(b)*t));
     }
     private static double linear(int v){
         double x=(v&255)/255d;

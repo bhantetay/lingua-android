@@ -680,7 +680,7 @@ public class MainActivity extends Activity {
         readerProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);readerProgress.setMax(Math.max(1,book.paragraphs.size()));readerProgress.setProgressTintList(ColorStateList.valueOf(accent));readerProgress.setProgressBackgroundTintList(ColorStateList.valueOf(line));footer.addView(readerProgress,new LinearLayout.LayoutParams(-1,d(2)));
         LinearLayout pages=horizontal();readerPrevious=link("‹  Previous",()->jumpParagraph(Math.max(0,page*PAGE-PAGE)));weight(pages,readerPrevious);readerPageLabel=text("",12,muted,false);readerPageLabel.setGravity(Gravity.CENTER);pages.addView(readerPageLabel,new LinearLayout.LayoutParams(d(78),-2));readerNext=link("Next  ›",()->jumpParagraph(Math.min(book.paragraphs.size()-1,(page+1)*PAGE)));weight(pages,readerNext);if(!continuous)add(footer,pages);divider(root);add(root,footer);updateReaderProgress(initial);
         final ScrollView scroll=readerScroll;scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(scroll!=readerScroll||readerLayoutBusy||token!=generation)return;ReaderAnchor a=captureAnchor();if(a==null)return;updateReaderProgress(a.index);schedulePrefetch();if(continuousReading()&&selectedIndex<0){if(y>oy&&readerColumn.getHeight()-y-scroll.getHeight()<d(300))extendReader(false);else if(y<oy&&y<d(120))extendReader(true);}});
-        restoreAnchor(new ReaderAnchor(initial,-1,0),true);root.setBackgroundColor(roleColor("Background"));body.setBackgroundColor(roleColor("Background"));chrome.setBackgroundColor(paper);mountAudio();if(audioPlaying)paintSpeech(true);schedulePrefetch();
+        restoreAnchor(new ReaderAnchor(initial,-1,0),true);root.setBackgroundColor(roleColor("Background"));body.setBackgroundColor(roleColor("Background"));chrome.setBackgroundColor(paper);readerSky();mountAudio();if(audioPlaying)paintSpeech(true);schedulePrefetch();
     }
     private void insertReaderRow(Book book,int idx,boolean prepend,int token){
         String paragraph=book.paragraphs.get(idx);LinearLayout panel=vertical();TextView chapterLabel=null;int chapter=book.chapterStarts.indexOf(idx);
@@ -4881,40 +4881,111 @@ public class MainActivity extends Activity {
     private int samplingGeneration=-1;
     private String matchKey(){return "matchCover:"+current.id;}
     private boolean matchEnabled(){return current!=null&&prefs.getBoolean(matchKey(),false);}
-    private static int sampleJacket(Bitmap image){
+    private static CoverPalette.Art sampleJacket(Bitmap image){
         Bitmap scaled=Bitmap.createScaledBitmap(image,42,60,true);
         int[] pixels=new int[42*60];
         scaled.getPixels(pixels,0,42,0,0,42,60);
         if(scaled!=image)scaled.recycle();
-        return CoverPalette.sample(pixels);
+        return new CoverPalette.Art(pixels);
     }
-    private int jacketSeed(){
+    private final android.util.LruCache<String,CoverPalette.Art> coverArt=new android.util.LruCache<>(5);
+    private CoverPalette.Art jacketArt(){
         Book book=current;
-        if(book.cover.isEmpty())return ShelfCover.seed(book.id);
-        String name=book.cover,key="jacketHue:"+name;
-        int cached=prefs.getInt(key,-1);
-        if(cached>=0)return cached;
+        String name=book.cover,key=name.isEmpty()?"illustration:"+book.id:name;
+        CoverPalette.Art ready=coverArt.get(key);
+        if(ready!=null)return ready;
+        if(name.isEmpty()){
+            Bitmap sample=Bitmap.createBitmap(CoverPalette.W,CoverPalette.H,Bitmap.Config.ARGB_8888);
+            ShelfCover illustration=new ShelfCover(this,book.id);
+            illustration.layout(0,0,sample.getWidth(),sample.getHeight());
+            illustration.draw(new Canvas(sample));
+            CoverPalette.Art generated=sampleJacket(sample);
+            coverArt.put(key,generated);
+            return generated;
+        }
         int token=generation;
         if(samplingGeneration!=token||!samplingCover.equals(name)){
             samplingGeneration=token;samplingCover=name;
             pictureIo.execute(()->{
                 Bitmap image=smallCover(name,false);
-                int seed=image==null?-1:sampleJacket(image);
-                if(image!=null)image.recycle();
+                if(image==null)return;
+                CoverPalette.Art art=sampleJacket(image);
+                image.recycle();
+                coverArt.put(key,art);
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing()||screen!=1||current!=book||token!=generation||!name.equals(book.cover))return;
-                    if(seed<0)return;
-                    prefs.edit().putInt(key,seed).apply();
                     if(appearanceFrame!=null&&appearancePage.isEmpty())renderAppearance();
                     else if(matchEnabled())refreshLiveReader();
                 });
             });
         }
-        return ShelfCover.seed(book.id);
+        return null;
+    }
+    private CoverPalette themePreview(){
+        CoverPalette.Art art=jacketArt();
+        if(art==null)return null;
+        int level=prefs.getInt("coverLevel:"+current.id,1);
+        if(matchedPage!=null&&matchedPage.art==art&&matchedPage.level==level&&matchedPage.night==dark)return matchedPage;
+        return new CoverPalette(art,dark,level);
+    }
+    private void fadeSurface(View view,android.graphics.drawable.Drawable next){
+        android.graphics.drawable.Drawable old=view.getBackground();
+        if(old instanceof android.graphics.drawable.TransitionDrawable)
+            old=((android.graphics.drawable.TransitionDrawable)old).getDrawable(1);
+        if(old!=null&&view.isShown()&&motion()){
+            android.graphics.drawable.TransitionDrawable fade=new android.graphics.drawable.TransitionDrawable(
+                new android.graphics.drawable.Drawable[]{old,next});
+            view.setBackground(fade);fade.startTransition(220);
+        }else view.setBackground(next);
+    }
+    private BitmapDrawable atmosphere(int[] pixels){
+        Bitmap image=Bitmap.createBitmap(pixels,CoverPalette.W,pixels.length/CoverPalette.W,Bitmap.Config.ARGB_8888);
+        BitmapDrawable result=new BitmapDrawable(getResources(),image);
+        result.setFilterBitmap(true);result.setGravity(Gravity.FILL);return result;
+    }
+    private void readerSky(){
+        if(readerChrome==null||matchedPage==null)return;
+        readerChrome.setBackground(atmosphere(matchedPage.header));
+        if(readerProgress!=null)readerProgress.setProgressTintList(ColorStateList.valueOf(matchedPage.saved));
+    }
+    private void coverIntensity(LinearLayout col){
+        String key="coverLevel:"+current.id;
+        int level=prefs.getInt(key,1);
+        SeekBar seek=new SeekBar(this);seek.setMax(2);seek.setProgress(level);
+        seek.setMinimumHeight(d(48));seek.setThumbTintList(ColorStateList.valueOf(accent));
+        seek.setProgressTintList(ColorStateList.valueOf(accent));seek.setProgressBackgroundTintList(ColorStateList.valueOf(line));
+        String[] labels={"Subtle","Balanced","Immersive"};
+        seek.setContentDescription("Cover intensity, "+labels[level]);
+        LinearLayout names=horizontal();
+        TextView[] choices=new TextView[3];
+        for(int i=0;i<3;i++){
+            int n=i;
+            TextView label=link(labels[i],()->seek.setProgress(n));
+            label.setPadding(0,0,0,0);label.setTextSize(Design.LABEL);
+            label.setTextColor(level==i?accent:muted);label.setSelected(level==i);
+            label.setTypeface(type().ui(label.getText(),level==i));choices[i]=label;
+            weight(names,label);
+        }
+        add(col,names);
+        LinearLayout lineRow=horizontal();int inset=Math.max(0,getResources().getConfiguration().screenWidthDp/6-22);
+        lineRow.setPadding(d(inset),0,d(inset),0);weight(lineRow,seek);add(col,lineRow);divider(col);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int n,boolean user){
+                prefs.edit().putInt(key,n).apply();
+                refreshLiveReader();
+                bar.setContentDescription("Cover intensity, "+labels[n]);
+                for(int i=0;i<3;i++){
+                    choices[i].setSelected(n==i);choices[i].setTextColor(n==i?accent:muted);
+                    choices[i].setTypeface(type().ui(choices[i].getText(),n==i));
+                }
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
     }
     private void readerColors(){
         palette(readerMode().equals("dark"));
-        matchedPage=matchEnabled()?new CoverPalette(jacketSeed(),dark):null;
+        matchedPage=matchEnabled()?themePreview():null;
         if(matchedPage!=null){
             bg=matchedPage.background;paper=matchedPage.surface;
             line=matchedPage.line;tint=matchedPage.tint;
@@ -4922,21 +4993,21 @@ public class MainActivity extends Activity {
         accent=roleColor("Buttons");
     }
     private void coverThemeControl(LinearLayout col){
-        CoverPalette preview=matchedPage!=null?matchedPage:new CoverPalette(jacketSeed(),dark);
+        CoverPalette preview=matchedPage!=null?matchedPage:themePreview();
         LinearLayout row=horizontal(),details=vertical(),swatches=horizontal();
         row.setPadding(d(4),d(12),d(4),d(12));
         row.addView(cover(current,false),d(35),d(50));space(row,14);
         add(details,text("Match book cover",Design.BODY,ink,true));gap(details,5);
-        for(int colour:new int[]{preview.buttons,preview.saved,preview.highlight}){
-            View swatch=new View(this);swatch.setBackground(shape(colour,2));swatches.addView(swatch,d(14),d(12));space(swatches,3);
+        if(preview!=null)for(int colour:preview.swatches){
+            View swatch=new View(this);swatch.setBackground(shape(colour,2));swatches.addView(swatch,d(11),d(12));space(swatches,3);
         }
         space(swatches,5);weight(swatches,text("This book only",Design.CAPTION,muted,false));
         add(details,swatches);weight(row,details);space(row,8);
         Switch toggle=new Switch(this);toggle.setChecked(matchEnabled());
         toggle.setContentDescription("Match book cover for "+current.title);
         toggle.setMinHeight(d(48));toggle.setMinWidth(d(48));
-        toggle.setThumbTintList(ColorStateList.valueOf(toggle.isChecked()?preview.buttons:muted));
-        toggle.setTrackTintList(ColorStateList.valueOf(toggle.isChecked()?preview.highlight:line));
+        toggle.setThumbTintList(ColorStateList.valueOf(toggle.isChecked()&&preview!=null?preview.buttons:muted));
+        toggle.setTrackTintList(ColorStateList.valueOf(toggle.isChecked()&&preview!=null?preview.highlight:line));
         toggle.setOnCheckedChangeListener((button,on)->{
             prefs.edit().putBoolean(matchKey(),on).apply();
             renderAppearance();
@@ -4957,14 +5028,12 @@ public class MainActivity extends Activity {
             styleTab(tab,mode.equals(value));weight(modes,tab);
         }
         add(col,modes);divider(col);coverThemeControl(col);
-        if(matchedPage==null){
+        if(!matchEnabled()){
             optionRow(col,"Theme",prefs.getString(ap("preset"),"Classic"),()->changeAppearance("Theme"));
             optionRow(col,"Colours","",()->changeAppearance("Colours"));
             optionRow(col,"Wallpaper",prefs.getString(ap("wallpaper"),"None"),()->changeAppearance("Wallpaper"));
         }else{
-            gap(col,10);
-            add(col,text("Switch off to restore your colours and wallpaper.",Design.LABEL,muted,false));
-            gap(col,10);
+            coverIntensity(col);
         }
         optionRow(col,"Fonts & languages","",()->changeAppearance("Fonts"));
         if(isThai(current.source))optionRow(col,"Thai word spacing",wordSpacing(current),()->changeAppearance("Word spacing"));
@@ -4987,7 +5056,9 @@ public class MainActivity extends Activity {
     private final String[] presets={"Classic","Paper","Slate","High contrast"};
     private final String[] wallpapers={"None","Fine paper","Linen","Parchment","Custom image"};
     private Bitmap wallpaperBitmap(){String choice=prefs.getString(ap("wallpaper"),"None");if(choice.equals("None"))return null;if(choice.equals("Custom image")){try{return BitmapFactory.decodeFile(new File(getFilesDir(),prefs.getString(ap("image"),"missing")).getPath());}catch(Exception ignored){return null;}}int size=d(160);Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);int[] px=new int[size*size];Random r=new Random(913);int base=roleColor("Background");for(int y=0;y<size;y++)for(int x=0;x<size;x++){int noise=r.nextInt(13)-6;if(choice.equals("Linen"))noise+=(x%4==0||y%4==0)?-7:1;if(choice.equals("Parchment"))noise+=(int)(5*Math.sin(x*.06)*Math.cos(y*.05));px[y*size+x]=Color.rgb(Math.max(0,Math.min(255,Color.red(base)+noise)),Math.max(0,Math.min(255,Color.green(base)+noise)),Math.max(0,Math.min(255,Color.blue(base)+noise)));}b.setPixels(px,0,size,0,0,size,size);return b;}
-    private void applyWallpaper(View v){Bitmap b=matchedPage==null?wallpaperBitmap():null;if(b==null){v.setBackgroundColor(roleColor("Background"));return;}BitmapDrawable drawable=new BitmapDrawable(getResources(),b);if(!prefs.getString(ap("wallpaper"),"None").equals("Custom image")){drawable.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);}else{drawable.setGravity(Gravity.FILL);}v.setBackground(drawable);}
+    private void applyWallpaper(View v){
+        if(matchedPage!=null){fadeSurface(v,atmosphere(matchedPage.page));return;}
+        Bitmap b=wallpaperBitmap();if(b==null){fadeSurface(v,new android.graphics.drawable.ColorDrawable(roleColor("Background")));return;}BitmapDrawable drawable=new BitmapDrawable(getResources(),b);if(!prefs.getString(ap("wallpaper"),"None").equals("Custom image")){drawable.setTileModeXY(Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);}else{drawable.setGravity(Gravity.FILL);}v.setBackground(drawable);}
     private final class BookScroll extends ScrollView {
         private final ReaderTap tap=new ReaderTap(ViewConfiguration.get(getContext()).getScaledTouchSlop(),
             ViewConfiguration.getLongPressTimeout());
@@ -5152,7 +5223,7 @@ public class MainActivity extends Activity {
     private TextView readerLink(String title,Runnable click){TextView v=link(title,click);v.setTextSize(Design.LABEL);v.setTypeface(type().ui(title,false));return v;}
     private float sideInset(String side){return prefs.getFloat("reader:"+side,prefs.getFloat("reader:margin",Design.INSET));}
     private void setReaderInsets(){if(readerColumn!=null){int l=d(sideInset("left")),r=d(sideInset("right")),v=d(prefs.getFloat("reader:vertical",12));if(readerColumn.getPaddingLeft()!=l||readerColumn.getPaddingRight()!=r||readerColumn.getPaddingTop()!=v||readerColumn.getPaddingBottom()!=v)readerColumn.setPadding(l,v,r,v);}}
-    private void refreshReaderWallpaper(){if(readerScroll==null)return;String key=readerMode()+":"+(matchedPage!=null)+":"+roleColor("Background")+":"+prefs.getString(ap("wallpaper"),"None")+":"+prefs.getString(ap("image"),"");if(!key.equals(wallpaperState)){wallpaperState=key;applyWallpaper(readerScroll);}}
+    private void refreshReaderWallpaper(){if(readerScroll==null)return;String key=readerMode()+":"+System.identityHashCode(matchedPage)+":"+roleColor("Background")+":"+prefs.getString(ap("wallpaper"),"None")+":"+prefs.getString(ap("image"),"");if(!key.equals(wallpaperState)){wallpaperState=key;applyWallpaper(readerScroll);}}
     private void applyLiveRow(LiveRow r){applyLiveRow(r,!paragraphTranslation(r.book,r.index).isEmpty());}
     private void applyLiveRow(LiveRow r,boolean has){
         styleReading(r.original,r.book.source,false);styleReading(r.translation,r.book.target,true);
@@ -5190,7 +5261,7 @@ public class MainActivity extends Activity {
     private void refreshLiveReader(){
         if(readerColumn==null||screen!=1)return;
         ReaderAnchor anchor=pendingReflowAnchor!=null?pendingReflowAnchor:captureAnchor();readerColors();root.setBackgroundColor(roleColor("Background"));body.setBackgroundColor(roleColor("Background"));setReaderInsets();refreshReaderWallpaper();
-        for(LiveRow row:liveRows)applyLiveRow(row);if(audioPlaying)paintSpeech(true);restoreAnchor(anchor,false);recolorReaderChrome(readerChrome);recolorReaderChrome(readerFooter);recolorReaderChrome(audioBar);if(audioBar!=null)audioBar.setBackgroundColor(paper);
+        for(LiveRow row:liveRows)applyLiveRow(row);if(audioPlaying)paintSpeech(true);restoreAnchor(anchor,false);recolorReaderChrome(readerChrome);recolorReaderChrome(readerFooter);readerSky();recolorReaderChrome(audioBar);if(audioBar!=null)audioBar.setBackgroundColor(paper);
         getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);
         boolean light=Color.luminance(paper)>.5;getWindow().getDecorView().setSystemUiVisibility((light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0)|(Color.luminance(paper)>.5?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));
     }
@@ -7504,7 +7575,7 @@ public class MainActivity extends Activity {
                     canvas.drawBitmap(image,null,new RectF(c.left,c.top,c.right,c.bottom),new Paint(Paint.FILTER_BITMAP_FLAG));
                     try(FileOutputStream out=new FileOutputStream(file)){
                         if(!jpeg.compress(Bitmap.CompressFormat.JPEG,92,out))throw new IOException();
-                        prefs.edit().putInt("jacketHue:"+name,sampleJacket(jpeg)).apply();
+                        coverArt.put(name,sampleJacket(jpeg));
                     }finally{jpeg.recycle();}
                 }else if(!name.isEmpty()&&!file.isFile())throw new IOException();
                 if(book!=null&&!SAMPLE.equals(book.id))saveBook(book,name);

@@ -29,3 +29,5 @@ Check narrow screens, enlarged type, imported artwork, short and long Thai title
 Open a book’s menu in Library and choose Add cover or Change cover. The same picker is in Book options while reading a personal book and in the new book form. Edit the proposed title and author before searching Google Images, or use Commons, an image file, the camera or a copied picture. Search is explicit. A picture tap opens a preview and only Use cover commits the choice.
 
 Fit keeps the entire picture. Fill centres it and trims the edges. The portrait JPEG is stored offline and uses the existing book backup file format. Original artwork is retained for restoration on this device. The bundled sample stores its selection locally without creating an extra book. Online image availability and resolution depend on the source.
+
+Google Images records the visible thumbnail at touch-down. A larger preview replaces it only if its sampled colours and layout match. When verification fails, the original thumbnail may be lower resolution. Check the preview before saving the cover.

@@ -26,11 +26,6 @@ final class ShelfCover extends View {
         return PALETTES["sample-thai".equals(id) ? 0 : Math.floorMod(id.hashCode(), PALETTES.length)];
     }
 
-    static int seed(String id) {
-        int[] colours = illustration(id);
-        return CoverPalette.sample(new int[]{colours[0], colours[0], colours[1], colours[2], colours[3], colours[4]});
-    }
-
     ShelfCover(Context context, String id) {
         super(context);
         int seed = id.hashCode();

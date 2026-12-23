@@ -76,34 +76,47 @@ final class ImagePickerWeb extends WebView {
         destroy();
     }
     private boolean current(int id){return !closed&&id==sequence&&isAttachedToWindow();}
+    private String hit;
+    private boolean released;
+    private void select(int id){
+        if(!released||moved||hit==null||hit.equals("null")||!current(id))return;
+        try{
+            JSONArray info=new JSONArray(hit);
+            String small=info.getString(0);
+            if(!ImageSearch.image(small))return;
+            hint.accept("Opening picture…");
+            if(info.getInt(1)>=520||info.getBoolean(2))open(id,small,"");
+            else larger(id,small,info.getString(3),0);
+        }catch(JSONException ignored){}
+    }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             startX=event.getX();startY=event.getY();moved=false;sequence++;
+            hit=null;released=false;
+            if(getWidth()>0&&ImageSearch.page(getUrl())){
+                int id=sequence;
+                String js="(()=>{let v=window.visualViewport,w=v?v.width:innerWidth,x="+(startX/getWidth())+
+                    "*w+(v?v.offsetLeft:0),y="+(startY/getWidth())+"*w+(v?v.offsetTop:0);"+HIT;
+                evaluateJavascript(js,result->{
+                    if(current(id)){hit=result;select(id);}
+                });
+            }
             if(fetch!=null)fetch.cancel(true);
             hint.accept("Tap a picture to preview it");
         }
         if(event.getPointerCount()!=1||Math.hypot(event.getX()-startX,event.getY()-startY)>slop)moved=true;
         if(action==MotionEvent.ACTION_UP&&!moved&&event.getEventTime()-event.getDownTime()<ViewConfiguration.getLongPressTimeout()
                 &&getWidth()>0&&ImageSearch.page(getUrl())){
-            int id=sequence;
-            String js="(()=>{let x="+(startX/getWidth())+"*innerWidth,y="+(startY/getWidth())+"*innerWidth;"+HIT;
-            evaluateJavascript(js,result->{
-                if(!current(id)||result==null||result.equals("null"))return;
-                try{
-                    JSONArray info=new JSONArray(result);
-                    String small=info.getString(0);
-                    if(!ImageSearch.image(small))return;
-                    hint.accept("Opening picture…");
-                    if(info.getInt(1)>=520||info.getBoolean(2))open(id,small,"");
-                    else larger(id,small,info.getString(3),0);
-                }catch(JSONException ignored){}
-            });
+            released=true;select(sequence);
         }
         return super.dispatchTouchEvent(event);
     }
     private static final String HIT="""
-        for(let img of document.images){
+        for(let img of document.elementsFromPoint(x,y)){
+            if(img.tagName!=='IMG')continue;
+            const style=getComputedStyle(img);
+            if(style.visibility!=='visible'||Number(style.opacity)<.1)continue;
             let r=img.getBoundingClientRect();
             if(r.width<65||r.height<55||x<r.left||x>r.right||y<r.top||y>r.bottom||!img.naturalWidth)continue;
             let src=img.currentSrc||img.src;
@@ -144,14 +157,32 @@ final class ImagePickerWeb extends WebView {
             });
         },attempt==0?240:320);
     }
+    private static int[] signature(Bitmap image){
+        Bitmap tiny=Bitmap.createScaledBitmap(image,24,24,true);
+        int[] pixels=new int[24*24];
+        tiny.getPixels(pixels,0,24,0,0,24,24);
+        if(tiny!=image)tiny.recycle();
+        return pixels;
+    }
     private void open(int id,String address,String fallback){
         fetch=executor.submit(()->{
-            try{deliver(id,address,PictureStore.web(address));return;}
-            catch(Exception ignored){}
-            if(Thread.currentThread().isInterrupted())return;
-            if(!fallback.isEmpty())try{deliver(id,fallback,PictureStore.web(fallback));return;}
-            catch(Exception ignored){}
-            post(()->{if(current(id))hint.accept("Couldn’t open this picture. Try another.");});
+            String selected=fallback.isEmpty()?address:fallback;
+            try{
+                Bitmap original=PictureStore.web(selected);
+                if(!fallback.isEmpty()&&!Thread.currentThread().isInterrupted()){
+                    try{
+                        Bitmap candidate=PictureStore.web(address);
+                        if(candidate.getWidth()>original.getWidth()&&candidate.getHeight()>original.getHeight()
+                                &&PictureMatch.matches(signature(original),signature(candidate))){
+                            original.recycle();deliver(id,address,candidate);return;
+                        }
+                        candidate.recycle();
+                    }catch(Exception ignored){}
+                }
+                deliver(id,selected,original);
+            }catch(Exception ignored){
+                post(()->{if(current(id))hint.accept("Couldn’t open this picture. Try another.");});
+            }
         });
     }
     private void deliver(int id,String address,Bitmap bitmap){
