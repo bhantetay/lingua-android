@@ -113,12 +113,25 @@ final class ImagePickerWeb extends WebView {
         return super.dispatchTouchEvent(event);
     }
     private static final String HIT="""
-        for(let img of document.elementsFromPoint(x,y)){
+        // Google keeps the grid mounted below its viewer. Never tap through
+        // a close button, toolbar, unrelated panel or a smaller foreground image.
+        const stack=document.elementsFromPoint(x,y),top=stack[0];
+        if(!top)return null;
+        const control=top.closest('button,a,[role="button"],[role="link"],input,svg');
+        const box=(control||top).getBoundingClientRect();
+        if(box.width<65||box.height<55)return null;
+        for(let img of stack){
             if(img.tagName!=='IMG')continue;
             const style=getComputedStyle(img);
             if(style.visibility!=='visible'||Number(style.opacity)<.1)continue;
             let r=img.getBoundingClientRect();
-            if(r.width<65||r.height<55||x<r.left||x>r.right||y<r.top||y>r.bottom||!img.naturalWidth)continue;
+            if(r.width<65||r.height<55||x<r.left||x>r.right||y<r.top||y>r.bottom||!img.naturalWidth)return null;
+            if(control&&!control.contains(img))return null;
+            if(!top.contains(img)){
+                const overlap=Math.max(0,Math.min(r.right,box.right)-Math.max(r.left,box.left))*
+                    Math.max(0,Math.min(r.bottom,box.bottom)-Math.max(r.top,box.top));
+                if(overlap<.85*Math.max(r.width*r.height,box.width*box.height))return null;
+            }
             let src=img.currentSrc||img.src;
             if(src.length>3000000)continue;
             return [src,Math.max(img.naturalWidth,img.naturalHeight),r.width>innerWidth*.74,(img.alt||'').slice(0,300)];
