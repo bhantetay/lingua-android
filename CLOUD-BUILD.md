@@ -29,3 +29,7 @@ Every push to main triggers the build and release workflow. If a build fails, no
 ## Limitations
 
 The reader code is unchanged. The workflow and setup script have been statically checked, but neither has been run against GitHub nor has the APK been compiled or tested in this environment. The GitHub account owner must authorize any connection or source uploads. GitHub Actions usage is plan-dependent.
+
+## Current public distribution
+
+The Lingua GitHub repository and signed releases are public. This supersedes the private browser and token instructions above. Never include local credentials in the repository. Settings → Advanced → Automatic update checks defaults on. Launching or resuming checks the latest GitHub release if the last successful check was at least 12 hours ago. Checks repeat while in use. No background wakeups. A newer run adds a dot to Settings and an update note to Advanced. Manual checks work independently. Android still asks before installation. The file must match the advertised size within a 128 MiB ceiling and pass the existing package, signature and version checks. Existing optional tokens may be removed under Advanced.
