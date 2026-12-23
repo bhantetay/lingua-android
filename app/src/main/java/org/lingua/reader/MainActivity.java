@@ -3684,7 +3684,7 @@ public class MainActivity extends Activity {
         gap(col,18);
         AlphabetStudy lesson=new AlphabetStudy();
         if(!lesson.data.groups.isEmpty()){
-            studyChoice(col,"Alphabet",study.source+"  ·  "+lesson.progress(lesson.data.all()),true,()->{
+            studyChoice(col,"Alphabet",study.source+"  ·  "+lesson.pathLabel(),true,()->{
                 alphabet=lesson;lesson.home();
             });
         }else add(col,text("Alphabet lessons are available for Thai, Sinhala and Pāli.",Design.BODY,muted,false));
@@ -3736,7 +3736,7 @@ public class MainActivity extends Activity {
         int script=study.from.equals("pi")?prefs.getInt("alphabet:pi:script",0):0;
         final String key="alphabet:"+study.from+":"+script+":";
         final Alphabet data=new Alphabet(study.from,script);
-        final String[] modes={"Learn","Listen","Recognise","Review"};
+        final String[] modes={"Learn","Listen","Recognise","Review","Learn all"};
         final String[] orders={"Recommended","Alphabet order","Shuffle"};
         int mode,order=prefs.getInt(key+"order",0),pos;
         String chapter="",pageName="home",selected="",speech="";
@@ -3770,38 +3770,165 @@ public class MainActivity extends Activity {
         }
         LinearLayout page(String name,String title){
             stop();graph=null;pageName=name;base(LETTERS);
-            LinearLayout col=scroll();topTitle(col,title,name.equals("home")?"Study":"Alphabet",this::back);
+            lessonScroll=new ScrollView(MainActivity.this);
+            LinearLayout col=scroll(lessonScroll);topTitle(col,title,name.equals("home")?"Study":name.equals("reference")?"Alphabet chart":"Alphabet",this::back);
             return col;
         }
+        String pathLabel(){
+            Alphabet.Session last=data.resume(prefs.getString(sessionKey(),""));
+            if(last!=null)return "Resume "+last.chapter().toLowerCase(Locale.ROOT);
+            Alphabet.Session next=data.recommend(this::score,System.currentTimeMillis(),order);
+            return next==null?"All caught up":next.chapter();
+        }
+        String sessionKey(){return key+"lesson";}
+        String activeSet(){return mode==4?key+"all":sessionKey();}
+        int homeOffset,chartOffset;
+        ScrollView lessonScroll;
+        void keepPosition(){
+            if(lessonScroll==null)return;
+            if(pageName.equals("home"))homeOffset=lessonScroll.getScrollY();
+            if(pageName.equals("chart"))chartOffset=lessonScroll.getScrollY();
+        }
+        void resumeAt(int y){
+            ScrollView target=lessonScroll;
+            if(y>0)target.post(()->target.scrollTo(0,y));
+        }
         void home(){
-            if(mode==3)mode=0;
-            LinearLayout col=page("home","Alphabet");
+            LinearLayout col=page("home",study.source+" alphabet");
             if(study.from.equals("pi")){
-                groupRow(col,"Pāli script",Alphabet.SCRIPTS[script],()->sheetMenu("Pāli script",Alphabet.SCRIPTS,script,i->{
+                groupRow(col,"Script",Alphabet.SCRIPTS[script],()->sheetMenu("Pāli script",Alphabet.SCRIPTS,script,i->{
                     prefs.edit().putInt("alphabet:pi:script",i).apply();alphabet=new AlphabetStudy();alphabet.home();
                 }));
             }
-            List<Alphabet.Card> all=data.all();
-            int due=0;long now=System.currentTimeMillis();
-            for(Alphabet.Card c:all)if(score(c).reviews>0&&score(c).due<=now)due++;
-            gap(col,12);add(col,text(study.source+"  ·  "+progress(all),Design.BODY,muted,false));gap(col,12);
-            groupRow(col,"Alphabet chart","All letters",this::chart);
-            divider(col);groupRow(col,"Review",due+" due",()->start("",3));divider(col);
-            groupRow(col,"From your reading","Familiar letters",this::reading);divider(col);
-            gap(col,22);groupTitle(col,"Practice");
-            LinearLayout tabs=horizontal();
-            for(int i=0;i<3;i++){
-                int n=i;TextView tab=link(modes[n],()->{mode=n;home();});styleTab(tab,n==mode);weight(tabs,tab);
+            Alphabet.Session saved=data.resume(prefs.getString(sessionKey(),""));
+            Alphabet.Session lesson=saved!=null?saved:data.recommend(this::score,System.currentTimeMillis(),order);
+            if(lesson!=null)recommendation(col,lesson,saved!=null);
+            else{
+                groupTitle(col,"All caught up");
+                add(col,text("Choose a lesson below for more practice.",14,muted,false));
             }
-            add(col,tabs);gap(col,10);
-            add(col,text(new String[]{"Recall the sound, then reveal the answer.","Listen and choose the written form. Uses your phone’s voice.","Match the written form to its reading."}[Math.min(mode,2)],Design.LABEL,muted,false));
-            groupRow(col,"Order",orders[order],()->sheetMenu("Practice order",orders,order,i->{order=i;prefs.edit().putInt(key+"order",i).apply();home();}));
-            gap(col,14);groupTitle(col,"Lessons");
+            Alphabet.Session entire=data.resume(prefs.getString(key+"all",""));
+            gap(col,8);
+            LinearLayout full=horizontal(),copy=vertical();full.setMinimumHeight(d(64));
+            full.addView(new Glyph("book",accent),d(21),d(21));space(full,14);
+            add(copy,text("Learn all",16,ink,true));gap(copy,2);
+            String detail=entire==null?"All lessons in one session":
+                "Resume at "+(entire.pos+1)+" of "+entire.cards.size();
+            add(copy,text(detail,13,muted,false));weight(full,copy);
+            full.addView(new Glyph("next",muted),d(17),d(17));
+            touch(full,Color.TRANSPARENT,6,()->begin(entire==null?data.entire(order):entire));
+            add(col,full);divider(col);
+            LinearLayout tools=horizontal();
+            weight(tools,link("Alphabet chart",this::chart));space(tools,5);
+            weight(tools,link("More practice",this::practiceMenu));add(col,tools);
+            gap(col,18);
+            LinearLayout head=horizontal();weight(head,text("Lessons",16,ink,true));
+            head.addView(link("Order · "+orders[order],()->sheetMenu("Letter order",orders,order,i->{
+                order=i;prefs.edit().putInt(key+"order",i).apply();home();
+            })));
+            add(col,head);
+            int n=0;
             for(String g:data.groups.keySet()){
-                divider(col);groupRow(col,g,progress(data.groups.get(g)),()->start(g,mode));
+                List<Alphabet.Card> list=data.groups.get(g);
+                int count=0;
+                for(Alphabet.Card c:list)if(score(c).interval>0)count++;
+                divider(col);
+                LinearLayout row=horizontal(),name=vertical();
+                row.setMinimumHeight(d(68));row.setPadding(0,d(10),0,d(10));
+                TextView number=text(String.format(Locale.ROOT,"%02d",++n),13,muted,false);
+                if(count==list.size())row.addView(new Glyph("check",accent),d(22),d(20));
+                else row.addView(number,d(22),-2);
+                space(row,12);add(name,text(g,16,ink,false));gap(name,3);
+                String label=count==0?list.size()+" forms":progress(list);
+                if(g.equals("Consonants")||g.equals("Vowels"))label=count==0?list.size()+" letters":label;
+                add(name,text(label,13,muted,false));weight(row,name);
+                String sample=display(list.get(0));
+                if(sample.length()<=3&&getResources().getConfiguration().fontScale<=1.4f){
+                    space(row,8);row.addView(text(sample,22,muted,false));
+                }
+                space(row,10);row.addView(new Glyph("next",muted),d(16),d(16));
+                touch(row,Color.TRANSPARENT,6,()->{
+                    if(saved!=null&&saved.mode==0&&saved.chapter().equals(g))begin(saved);
+                    else start(g,0);
+                });
+                add(col,row);
             }
+            divider(col);gap(col,12);
+            groupRow(col,"From your reading","Familiar letters",this::reading);
+            resumeAt(homeOffset);
+        }
+        void practiceMenu(){
+            ToolMenu menu=new ToolMenu("More practice");
+            int due=0;long now=System.currentTimeMillis();
+            for(Alphabet.Card c:data.all())if(score(c).reviews>0&&score(c).due<=now)due++;
+            menu.item("history",due==0?"Review · up to date":"Review · "+due+" due",false,()->start("",3));
+            menu.item("audio","Listen and choose a letter",true,()->choosePractice(1));
+            menu.item("list-checks","Match a letter to its sound",true,()->choosePractice(2));
+            menu.item("book","From your reading",true,this::reading);menu.show();
+        }
+        void choosePractice(int kind){
+            ArrayList<String> names=new ArrayList<>();
+            for(String g:data.groups.keySet()){
+                if(kind==1){
+                    Set<String> audio=new HashSet<>();
+                    for(Alphabet.Card c:data.groups.get(g))if(c.audible())audio.add(c.voice);
+                    if(audio.size()<2)continue;
+                }
+                names.add(g);
+            }
+            sheetMenu(kind==1?"Listening practice":"Recognition practice",names.toArray(new String[0]),i->start(names.get(i),kind));
+        }
+        void recommendation(LinearLayout col,Alphabet.Session lesson,boolean resume){
+            int n=lesson.cards.size()-lesson.pos;
+            boolean review=lesson.mode==3;
+            String title=lesson.chapter();
+            boolean first=!resume;
+            if(first)for(Alphabet.Card c:data.all())if(score(c).reviews!=0){first=false;break;}
+            add(col,text(resume?"Pick up where you left off":first?"Start here":"Up next",13,accent,true));
+            gap(col,5);
+            add(col,text(title,22,ink,false));gap(col,12);
+            LinearLayout preview=horizontal();
+            GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                dark?new int[]{0xff262126,0xff43342e}:new int[]{0xfff8eee3,0xfff1d7c0});
+            wash.setCornerRadius(d(6));preview.setBackground(wash);
+            preview.setGravity(Gravity.CENTER);preview.setMinimumHeight(d(96));
+            int shown=Math.min(n,getResources().getConfiguration().fontScale>1.35?3:5);
+            for(int i=0;i<shown;i++)if(display(lesson.cards.get(lesson.pos+i)).length()>3){shown=1;break;}
+            if(lesson.mode==1){
+                preview.addView(new Glyph("audio",accent),d(38),d(38));
+            }else for(int i=0;i<shown;i++){
+                String glyph=display(lesson.cards.get(lesson.pos+i));
+                TextView symbol=text(glyph,Math.min(shown==1?42:29,Math.max(16,190/(glyph.length()*shown))),
+                    dark?0xfff6ceab:0xff82441f,false);
+                symbol.setGravity(Gravity.CENTER);weight(preview,symbol);
+            }
+            preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            preview.setOnClickListener(v->begin(lesson));add(col,preview);gap(col,14);
+            String description=resume?modes[lesson.mode]+"  ·  "+n+" left in this set":
+                review?"These are ready to review.":"Try to recall each "+(title.equals("Consonant classes")?"class":title.equals("Consonants")?"sound":"reading")+", then reveal the answer.";
+            add(col,text(description,14,muted,false));gap(col,14);
+            String label=resume?"Resume lesson":review?"Review "+n:first?"Start with "+n+" letters":"Start next set";
+            add(col,action(label,true,()->begin(lesson)));
+        }
+        void begin(Alphabet.Session lesson){
+            keepPosition();
+            homeOffset=0;deck=lesson.cards;mode=lesson.mode;chapter=lesson.chapter();pos=lesson.pos;correct=lesson.correct;
+            next();
+        }
+        void finished(){
+            LinearLayout col=page("end",mode==4?"Alphabet complete":"Set complete");
+            homeOffset=0;
+            gap(col,14);center(col,correct+" of "+deck.size()+" recalled",22,ink);
+            gap(col,10);center(col,correct==deck.size()?"You’ll see these again in Review.":"Difficult forms will return sooner in Review.",14,muted);
+            gap(col,28);divider(col);gap(col,20);
+            Alphabet.Session next=data.recommend(this::score,System.currentTimeMillis(),order);
+            if(next!=null)recommendation(col,next,false);
+            if(mode==4)add(col,link("Learn all again",()->begin(data.entire(order))));
+            if(mode==1||mode==2)add(col,link("More "+(mode==1?"listening":"recognition")+" practice",()->start(chapter,mode)));
+            add(col,link("All lessons",this::home));
         }
         void save(Bundle out){
+            keepPosition();out.putInt("lessonOffset",homeOffset);out.putInt("chartOffset",chartOffset);
             out.putString("lettersKey",key);out.putString("lettersPage",pageName);out.putString("lettersChapter",chapter);
             out.putInt("lettersMode",mode);out.putInt("lettersPos",pos);out.putInt("lettersCorrect",correct);
             out.putBoolean("lettersShown",revealed);out.putBoolean("lettersMiss",missed);out.putString("lettersSelected",selected);
@@ -3812,6 +3939,7 @@ public class MainActivity extends Activity {
         }
         void restore(Bundle b){
             if(!key.equals(b.getString("lettersKey"))){home();return;}
+            homeOffset=b.getInt("lessonOffset");chartOffset=b.getInt("chartOffset");
             mode=b.getInt("lettersMode");pos=b.getInt("lettersPos");correct=b.getInt("lettersCorrect");
             chapter=b.getString("lettersChapter","");selected=b.getString("lettersSelected","");
             revealed=b.getBoolean("lettersShown");missed=b.getBoolean("lettersMiss");
@@ -3825,10 +3953,11 @@ public class MainActivity extends Activity {
             else if(page.equals("reference")&&pos<deck.size())reference();
             else if(page.equals("card")&&pos<deck.size())card();
             else if(page.equals("reading"))reading();
+            else if(page.equals("end"))finished();
             else home();
         }
         void reading(){
-            LinearLayout col=page("reading","From your reading");
+            keepPosition();LinearLayout col=page("reading","From your reading");
             StringBuilder learnt=new StringBuilder();
             for(Alphabet.Card c:data.all())if(score(c).interval>0)learnt.append(c.glyph);
             TextView hint=text("Looking for familiar letters…",Design.BODY,muted,false);add(col,hint);
@@ -3869,7 +3998,7 @@ public class MainActivity extends Activity {
             });
         }
         void chart(){
-            LinearLayout col=page("chart","Alphabet chart");
+            keepPosition();LinearLayout col=page("chart","Alphabet chart");
             add(col,text("Tap a form to see its reading and explore its use. A dot marks a learned form.",Design.LABEL,muted,false));
             int width=getResources().getConfiguration().screenWidthDp-40;
             for(Map.Entry<String,List<Alphabet.Card>> pair:data.groups.entrySet()){
@@ -3883,11 +4012,12 @@ public class MainActivity extends Activity {
                     boolean learned=score(c).interval>0;
                     TextView v=text(display(c)+(learned?" ·":""),20,learned?accent:ink,false);
                     v.setGravity(Gravity.CENTER);v.setMinHeight(d(52));
-                    touch(v,Color.TRANSPARENT,6,()->{chapter=c.group;deck=data.groups.get(chapter);pos=deck.indexOf(c);reference();});
+                    touch(v,Color.TRANSPARENT,6,()->{keepPosition();chapter=c.group;deck=data.groups.get(chapter);pos=deck.indexOf(c);reference();});
                     weight(row,v);
                 }
                 while(at++%cols!=0)weight(row,new View(MainActivity.this));
             }
+            resumeAt(chartOffset);
         }
         String display(Alphabet.Card c){
             int t=Character.getType(c.glyph.codePointAt(0));
@@ -3902,17 +4032,14 @@ public class MainActivity extends Activity {
             if(available.isEmpty()){toast("No spoken examples here. Try Learn.");return;}
             deck=Alphabet.plan(available,this::score,System.currentTimeMillis(),order,kind==3);
             if(deck.isEmpty()){toast("Nothing due yet. Choose a lesson to practise.");return;}
-            chapter=name;mode=kind;pos=correct=0;next();
+            begin(new Alphabet.Session(deck,kind,0,0));
         }
         void next(){
             revealed=missed=false;selected="";
             if(pos>=deck.size()){
-                LinearLayout col=page("end","Session complete");
-                gap(col,24);add(col,text(correct+" of "+deck.size()+" recalled",Design.TITLE,ink,false));
-                gap(col,10);add(col,text("Difficult forms will return sooner in Review.",Design.BODY,muted,false));gap(col,24);
-                if(mode!=3)add(col,action("Continue",true,()->start(chapter,mode)));
-                add(col,link("All lessons",this::home));return;
+                prefs.edit().remove(activeSet()).apply();finished();return;
             }
+            prefs.edit().putString(activeSet(),new Alphabet.Session(deck,mode,pos,correct).encode()).apply();
             Alphabet.Card c=deck.get(pos);
             choices=new ArrayList<>();choices.add(c);
             List<Alphabet.Card> pool=new ArrayList<>(data.groups.get(c.group));Collections.shuffle(pool);
@@ -3929,19 +4056,57 @@ public class MainActivity extends Activity {
         }
         void reference(){revealed=true;render(true);}
         void card(){render(false);}
+        void letterName(Alphabet.Card c){
+            ToolMenu menu=new ToolMenu("Letter name");
+            gap(menu.rows,16);center(menu.rows,c.glyph,36,ink);
+            center(menu.rows,c.letterName,21,ink);gap(menu.rows,8);
+            center(menu.rows,"This is what the letter is called.",14,muted);
+            add(menu.rows,action("Hear the name",false,()->playVoice(c.nameVoice)));
+            divider(menu.rows);gap(menu.rows,14);
+            center(menu.rows,"The word in the name",13,muted);
+            gap(menu.rows,6);center(menu.rows,c.example,17,ink);gap(menu.rows,14);
+            menu.show();
+        }
+        String question(Alphabet.Card c){
+            if(!c.letterName.isEmpty())return "What sound does this make at the start of a word?";
+            if(c.group.equals("Consonant classes"))return "Which consonant class is this?";
+            if(c.tone>=0)return "How does this syllable sound?";
+            if(c.group.endsWith("marks")||c.group.equals("Signs"))return "What does this mark do?";
+            return "How do you read this?";
+        }
+        void soundLine(LinearLayout col,Alphabet.Card c){
+            LinearLayout play=horizontal();play.setGravity(Gravity.CENTER);
+            play.setMinimumHeight(d(52));play.addView(new Glyph("audio",accent),d(21),d(21));space(play,9);
+            String label=c.syllable.isEmpty()?"Hear the sound":"Hear "+c.syllable;
+            play.addView(text(label,16,accent,true));
+            touch(play,Color.TRANSPARENT,6,()->play(c));add(col,play);
+        }
         void render(boolean ref){
             Alphabet.Card c=deck.get(pos);
-            LinearLayout col=page(ref?"reference":"card",ref?chapter:modes[mode]);
-            center(col,(ref?"":c.group+"   ·   ")+(pos+1)+" / "+deck.size(),Design.LABEL,muted);
-            gap(col,12);
-            ProgressBar bar=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
-            bar.setMax(deck.size());bar.setProgress(pos+1);bar.setProgressTintList(ColorStateList.valueOf(accent));
-            col.addView(bar,-1,d(4));gap(col,16);
-            boolean blind=!ref&&mode==1&&!revealed;
+            boolean sound=!c.letterName.isEmpty();
+            boolean blind=!ref&&mode==1&&!revealed,quiz=!ref&&(mode==1||mode==2);
+            LinearLayout col=page(ref?"reference":"card",ref?chapter:mode>=3?c.group:chapter);
+            LinearLayout track=horizontal();
+            weight(track,text((ref?"Alphabet chart":modes[mode])+"  ·  "+(pos+1)+" of "+deck.size(),13,muted,false));
+            add(col,track);gap(col,10);
+            LinearLayout progress=horizontal();
+            if(deck.size()>10){
+                View done=new View(MainActivity.this);done.setBackgroundColor(accent);
+                progress.addView(done,new LinearLayout.LayoutParams(0,d(3),pos+1));
+                if(deck.size()>pos+1){
+                    View rest=new View(MainActivity.this);rest.setBackgroundColor(line);
+                    progress.addView(rest,new LinearLayout.LayoutParams(0,d(3),deck.size()-pos-1));
+                }
+            }else for(int i=0;i<deck.size();i++){
+                if(i>0)space(progress,4);
+                View step=new View(MainActivity.this);step.setBackgroundColor(i<=pos?accent:line);
+                progress.addView(step,new LinearLayout.LayoutParams(0,d(3),1));
+            }
+            add(col,progress);gap(col,22);
             if(!blind){
                 String glyph=display(c);
-                int size=Math.min(82,Math.max(24,230/glyph.length()));
-                TextView big=text(glyph,size,ink,false);big.setGravity(Gravity.CENTER);big.setMinHeight(d(122));
+                int size=Math.min(88,Math.max(24,215/glyph.length()));
+                TextView big=text(glyph,size,ink,false);big.setGravity(Gravity.CENTER);big.setMinHeight(d(132));
                 if(c.group.equals("Vowel changes")||c.group.equals("Vowels")&&data.code.equals("th")||c.tone>=0){
                     int base=Math.max(glyph.indexOf("ก"),glyph.indexOf("ක"));
                     if(base>=0&&glyph.length()>1){
@@ -3951,11 +4116,17 @@ public class MainActivity extends Activity {
                         big.setText(tinted);
                     }
                 }
-                if(!revealed)touch(big,Color.TRANSPARENT,6,()->{revealed=true;missed=mode==2;card();});
-                add(col,big);enter(big,6,true,160);
-            }else{gap(col,20);center(col,"Which form did you hear?",17,ink);gap(col,14);}
+                if(!revealed&&!quiz)touch(big,Color.TRANSPARENT,6,()->{revealed=true;card();});
+                add(col,big);
+                if(!revealed||ref)enter(big,7,true,165);
+            }else{
+                center(col,c.group.equals("Consonant classes")?"Which letter name did you hear?":"Which form did you hear?",17,ink);
+                gap(col,8);
+            }
             if(revealed){
-                center(col,c.answer,22,ink);
+                LinearLayout answer=vertical();add(col,answer);
+                if(sound)center(answer,"Initial sound",13,muted);
+                center(answer,c.answer,sound?30:22,ink);
                 if(ref&&c.group.equals("Tone marks")){
                     LinearLayout tones=horizontal();
                     for(int i=0;i<deck.size();i++){
@@ -3963,49 +4134,63 @@ public class MainActivity extends Activity {
                         TextView pick=link(deck.get(i).glyph,()->{pos=index;reference();play(deck.get(index));});
                         pick.setTextSize(17);pick.setPadding(0,0,0,0);styleTab(pick,index==pos);weight(tones,pick);
                     }
-                    add(col,tones);
+                    add(answer,tones);
                 }
                 if(c.tone>=0){
                     ThaiReading.Reading r=new ThaiReading.Reading(c.answer,ThaiReading.TONES[c.tone],"","");
                     graph=new ToneRibbon(MainActivity.this,accent,muted,ink,i->play(c));
                     graph.bind(new ToneFlow(c.glyph,Collections.singletonList(new int[]{0,c.glyph.length()}),w->r));
-                    add(col,graph);center(col,ToneFlow.NAMES[c.tone]+" tone",Design.LABEL,accent);
+                    add(answer,graph);center(answer,ToneFlow.NAMES[c.tone]+" tone",Design.LABEL,accent);
                 }
-                gap(col,8);center(col,c.note,Design.BODY,muted);
-                if(!c.example.isEmpty()&&!c.example.equals(c.answer)){gap(col,10);center(col,c.example,16,ink);}
-                if(ref||mode==0||mode==3)examples(col,c);
+                gap(answer,8);center(answer,c.note,Design.BODY,muted);
+                if(sound){
+                    soundLine(answer,c);
+                    add(answer,link("Letter name",()->letterName(c)));
+                }else if(!c.example.isEmpty()&&!c.example.equals(c.answer)){gap(answer,10);center(answer,c.example,16,ink);}
+                enter(answer,5,false,155);
+            }else if(!blind){
+                center(col,question(c),16,ink);gap(col,8);
             }
-            if(c.audible()){
-                TextView listen=action(data.code.equals("pi")?"Listen · Sinhala approximation":"Listen",false,()->play(c));add(col,listen);
+            if(c.audible()&&!(revealed&&sound)){
+                String label=data.code.equals("pi")?"Listen · Sinhala approximation":blind?"Play again":
+                    sound?"Hear a syllable":c.group.equals("Consonant classes")?"Hear the name":"Listen";
+                TextView listen=action(label,false,()->play(c));add(col,listen);
                 if(blind)listen.post(()->{if(listen.isAttachedToWindow())play(c);});
             }
+            if(revealed&&(ref||!quiz)){
+                gap(col,8);divider(col);gap(col,12);examples(col,c);
+            }
+            LinearLayout footer=vertical();
+            boolean pin=getResources().getConfiguration().screenHeightDp>500&&getResources().getConfiguration().fontScale<=1.5f;
+            if(pin){
+                divider(body);footer.setPadding(d(20),d(10),d(20),d(16));add(body,footer);
+            }else{gap(col,18);add(col,footer);}
             if(ref){
                 LinearLayout nav=horizontal();
                 weight(nav,link("Previous",()->{pos=(pos+deck.size()-1)%deck.size();reference();}));
-                weight(nav,link("Next",()->{pos=(pos+1)%deck.size();reference();}));add(col,nav);
+                weight(nav,link("Next",()->{pos=(pos+1)%deck.size();reference();}));add(footer,nav);
                 swipe(col,()->{pos=(pos+1)%deck.size();reference();},()->{pos=(pos+deck.size()-1)%deck.size();reference();});return;
             }
-            if(!revealed&&(mode==1||mode==2)){
+            if(!revealed&&quiz){
                 for(Alphabet.Card opt:choices){
                     divider(col);
-                    TextView answer=action(mode==1?display(opt):opt.answer,false,()->{
+                    TextView pick=action(mode==1?display(opt):opt.answer,false,()->{
                         selected=mode==1?display(opt):opt.answer;missed=opt!=c;revealed=true;card();
                     });
-                    answer.setTextSize(mode==1?22:16);add(col,answer);
+                    pick.setTextSize(mode==1?22:16);add(col,pick);
                 }
             }
-            gap(col,12);
             if(!revealed){
-                add(col,action("Reveal answer",mode==0||mode==3,()->{revealed=true;missed=mode==1||mode==2;card();}));
-            }else if(mode==1||mode==2){
-                center(col,selected.isEmpty()?"Review again":missed?"You chose "+selected:"Correct",Design.BODY,missed?muted:accent);
-                gap(col,12);add(col,action("Continue",true,()->rate(missed?0:2)));
+                add(footer,action(quiz?"Show answer":sound?"Reveal sound":"Reveal answer",!quiz,()->{revealed=true;missed=quiz;card();}));
+            }else if(quiz){
+                center(footer,selected.isEmpty()?"Review again":missed?"You chose "+selected:"Correct",Design.BODY,missed?muted:accent);
+                gap(footer,9);add(footer,action(pos+1==deck.size()?"Finish set":"Next",true,()->rate(missed?0:2)));
             }else{
+                center(footer,"How did you do?",Design.LABEL,muted);gap(footer,8);
                 LinearLayout grade=horizontal();
                 weight(grade,action("Again",false,()->rate(0)));weight(grade,action("Hard",false,()->rate(1)));
-                weight(grade,action("Got it",true,()->rate(2)));add(col,grade);
+                weight(grade,action("Got it",true,()->rate(2)));add(footer,grade);
             }
-            enter(col,5,false,145);
         }
         void rate(int grade){
             Alphabet.Card c=deck.get(pos);
@@ -4070,14 +4255,15 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        void play(Alphabet.Card c){
+        void play(Alphabet.Card c){playVoice(c.voice);}
+        void playVoice(String utterance){
             if(!ttsReady){toast("Voice is starting. Tap Listen again.");return;}
             String language=data.code.equals("pi")?"Sinhala":study.source;
             if(tts.setLanguage(locale(language))<0){toast("Install a "+language+" voice in Android speech settings to listen.");return;}
             preparedLanguage=null;previewPlaying=true;
             speech="alphabet-"+System.nanoTime();
             tts.setSpeechRate(.85f);
-            if(tts.speak(c.voice,TextToSpeech.QUEUE_FLUSH,speechParameters(language),speech)==TextToSpeech.ERROR)
+            if(tts.speak(utterance,TextToSpeech.QUEUE_FLUSH,speechParameters(language),speech)==TextToSpeech.ERROR)
                 toast("This voice cannot read the form.");
         }
         void event(String id,int step){

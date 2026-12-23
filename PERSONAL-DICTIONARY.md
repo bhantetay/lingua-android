@@ -308,3 +308,11 @@ The tabs are Personal, Research and Study. Lookup remains in Dictionary tools, t
 Listen uses the installed speech engine and the selected voice. A missing voice requires installation in Android settings. Pāli playback uses an explicitly labelled Sinhala approximation. Names, transliterations and silent signs are learning aids. The animated Thai tone contours are teaching diagrams tied to speech start and end, not acoustic measurements. Device testing cannot certify pronunciation. Early Android fonts may lack historical numeral glyphs.
 
 Writing system references for maintenance: [Thai](https://r12a.github.io/scripts/thai/th), [Sinhala](https://r12a.github.io/scripts/sinh/si), [Pāli Romanization Table](https://www.loc.gov/catdir/cpso/romanization/pali.pdf).
+
+### Starting or resuming Alphabet
+
+The first action shows a short lesson, a due review or the next unanswered form from the last short set. After a set, due reviews come first, followed by new forms in curriculum order. More practice opens listening and recognition exercises. The chart remembers its scroll position while inspecting individual letters.
+
+Learn all includes every lesson in a continuous run, including forms previously studied, with a separate bookmark per language and script. Changing letter order affects new sets. Progress is shared between short lessons and Learn all. Leaving before grading keeps the current form unanswered. Ratings retain the existing review intervals.
+
+Thai consonant recall asks for the initial sound. The speaker models that sound in a syllable with a long vowel. Letter name opens the traditional name and its example separately. The sound cues are approximate guides for English speakers (see the [Thai script guide](https://www.expatden.com/wlt/downloads/Thai-script-guidebook-Veradej.pdf)). A consonant class question asks for a tone class instead.

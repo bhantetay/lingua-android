@@ -7,6 +7,7 @@ final class Alphabet {
     static final String[] SCRIPTS={"Roman","Sinhala","Thai","Devanagari"};
     static final class Card {
         final String group,glyph,answer,note,voice,example;
+        String letterName="",nameVoice="",syllable="";
         int tone=-1;
         Card(String group,String glyph,String answer,String note,String voice,String example){
             this.group=group;this.glyph=glyph;this.answer=answer;this.note=note;this.voice=voice;this.example=example;
@@ -33,6 +34,23 @@ final class Alphabet {
         if(gs.length!=rs.length)throw new IllegalStateException(name);
         for(int i=0;i<gs.length;i++)add(gs[i],rs[i],note,gs[i],"");
     }
+    /** A consonant's initial sound is the recall target. The traditional name is a separate recording prompt. */
+    static String cue(String sound){
+        switch(sound){
+            case "g":return "Like the k in sky, with no puff of air.";
+            case "kh":return "Like the k in key, with a puff of air.";
+            case "ng":return "Start with the sound at the end of sing.";
+            case "j":return "Like the start of jam, without voicing.";
+            case "ch":return "Like the ch in chair.";
+            case "dt":return "Like the t in stay, with no puff of air.";
+            case "th":return "Like the t in tea, with a puff of air.";
+            case "bp":return "Like the p in spin, with no puff of air.";
+            case "ph":return "Like the p in pin, with a puff of air.";
+            case "r":return "A light tap or roll of the tongue.";
+            case "Vowel carrier":return "Begins a vowel with a brief catch in the throat.";
+            default:return "Like the first sound in "+new String[]{"sun","yes","day","no","bat","fun","moon","leaf","we","hat"}["sydnbfmlwh".indexOf(sound)]+".";
+        }
+    }
     private void thai(){
         group="Consonants";
         String letters="กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮ";
@@ -47,11 +65,16 @@ final class Alphabet {
             String sound=sounds[i].equals("k")?"kh":sounds[i];
             String name=(cl.equals("High")?sound+"ǎaw":g.equals("อ")?"aaw":sound+"aaw")+" "+reads[i];
             String voice=(g.equals("ฃ")?"ข":g.equals("ฅ")?"ค":g)+"อ "+names[i];
-            String note=cl+" class · "+(g.equals("อ")?"Vowel carrier":("Initial sound  "+sound));
-            if("ฃฅ".contains(g))note+="\nObsolete in everyday spelling. Still taught in the alphabet.";
+            String initial=g.equals("อ")?"Vowel carrier":sound;
+            String base=g.equals("ฃ")?"ข":g.equals("ฅ")?"ค":g;
+            String spoken=base+"า";
+            String note=cue(initial);
+            if("ฃฅ".contains(g))note+="\nObsolete spelling. Listen to the same sound with "+base+".";
             if(g.equals("ฑ"))note+="\nAlso pronounced d in some words.";
-            add(g,name,note,voice,names[i]+"  ·  "+reads[i]+"  ·  "+en[i]);
-            classes.add(new Card("Consonant classes",g,cl,name,voice,""));
+            Card c=add(g,initial,note,spoken,names[i]+"  ·  "+reads[i]+"  ·  "+en[i]);
+            c.letterName=name;c.nameVoice=voice;
+            c.syllable=spoken+"  ·  "+(g.equals("อ")?"aa":sound+(cl.equals("High")?"ǎa":"aa"));
+            classes.add(new Card("Consonant classes",g,cl,"Consonant class for tone rules",voice,""));
         }
         series("Vowels","กะ กา กิ กี กึ กือ กุ กู เกะ เก แกะ แก โกะ โก เกาะ กอ เกอะ เกอ เกียะ เกีย เกือะ เกือ กัวะ กัว กำ ใก ไก เกา",
             "gà gaa gì gii gùe guee gù guu gè gee gàe gaae gò goo gàw gaaw gòe goee gìa giaa gùea gueaa gùa guaa gam gai gai gao",
@@ -158,6 +181,65 @@ final class Alphabet {
         for(List<Card> part:groups.values())out.addAll(part);
         return out;
     }
+    /** One next action per script. Store stable form IDs rather than positional indices. */
+    static final class Session {
+        final List<Card> cards;
+        final int mode,pos,correct;
+        Session(List<Card> cards,int mode,int pos,int correct){
+            this.cards=cards;this.mode=mode;this.pos=pos;this.correct=correct;
+        }
+        String encode(){
+            StringBuilder out=new StringBuilder(mode+","+pos+","+correct);
+            for(Card c:cards)out.append('\n').append(c.id());
+            return out.toString();
+        }
+        String chapter(){return mode==4?"Learn all":mode==3?"Review":cards.get(0).group;}
+    }
+    Session entire(int order){
+        List<Card> deck=all();
+        if(order==2)Collections.shuffle(deck);
+        else if(order==0){
+            deck.clear();
+            for(List<Card> lesson:groups.values()){
+                List<Card> ordered=new ArrayList<>(lesson);
+                recommendedOrder(ordered);deck.addAll(ordered);
+            }
+        }
+        return new Session(deck,4,0,0);
+    }
+    Session resume(String saved){
+        if(saved.isEmpty()||saved.length()>32768)return null;
+        String[] rows=saved.split("\n");
+        if(rows.length<2||rows.length>512)return null;
+        String[] fields=rows[0].split(",");
+        if(fields.length!=3)return null;
+        try{
+            int mode=Integer.parseInt(fields[0]),pos=Integer.parseInt(fields[1]),correct=Integer.parseInt(fields[2]);
+            if(mode<0||mode>4||mode!=4&&rows.length>11||pos<0||pos>=rows.length-1||correct<0||correct>pos)return null;
+            Map<String,Card> byId=new HashMap<>();
+            for(Card c:all())byId.put(c.id(),c);
+            List<Card> cards=new ArrayList<>();
+            for(int i=1;i<rows.length;i++){
+                Card c=byId.remove(rows[i]);
+                if(c==null||mode==1&&!c.audible()||mode<3&&!cards.isEmpty()&&!cards.get(0).group.equals(c.group))return null;
+                cards.add(c);
+            }
+            if(mode==4&&!byId.isEmpty())return null;
+            return new Session(cards,mode,pos,correct);
+        }catch(NumberFormatException invalid){return null;}
+    }
+    Session recommend(java.util.function.Function<Card,ReviewSchedule.State> state,long now,int order){
+        List<Card> review=plan(all(),state,now,order,true);
+        if(!review.isEmpty())return new Session(review,3,0,0);
+        for(List<Card> lesson:groups.values()){
+            for(Card c:lesson)if(state.apply(c).reviews==0)return new Session(plan(lesson,state,now,order,false),0,0,0);
+        }
+        return null;
+    }
+    static void recommendedOrder(List<Card> fresh){
+        fresh.sort(Comparator.comparingInt(c->c.note.startsWith("Rare")||c.note.contains("Obsolete")?2:
+            "กมานดคตปยรකගමනල".contains(c.glyph)?0:1));
+    }
     // Keep review sessions small. Mix at most two familiar cards with new material.
     static List<Card> plan(List<Card> source,java.util.function.Function<Card,ReviewSchedule.State> state,long now,int order,boolean review){
         ArrayList<Card> due=new ArrayList<>(),fresh=new ArrayList<>(),later=new ArrayList<>();
@@ -170,8 +252,7 @@ final class Alphabet {
         due.sort(Comparator.comparingLong(c->state.apply(c).due));
         if(review)return new ArrayList<>(due.subList(0,Math.min(10,due.size())));
         if(order==2)Collections.shuffle(fresh);
-        if(order==0)fresh.sort(Comparator.comparingInt(c->c.note.startsWith("Rare")||c.note.contains("Obsolete")?2:
-            "กมานดคตปยรකගමනල".contains(c.glyph)?0:1));
+        if(order==0)recommendedOrder(fresh);
         int n=Math.min(5,fresh.size());
         ArrayList<Card> out=new ArrayList<>(fresh.subList(0,n));
         out.addAll(due.subList(0,Math.min(due.size(),n==0?5:2)));

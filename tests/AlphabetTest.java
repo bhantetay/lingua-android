@@ -14,6 +14,13 @@ public class AlphabetTest {
                 assert !c.glyph.isEmpty()&&!c.answer.isEmpty();
                 assert ids.add(c.id()):c.id();
             }
+            for(int order=0;order<3;order++){
+                Alphabet.Session all=a.entire(order);
+                assert all.cards.size()==ids.size()&&all.cards.containsAll(a.all());
+                Alphabet.Session last=new Alphabet.Session(all.cards,4,all.cards.size()-1,18);
+                Alphabet.Session copy=a.resume(last.encode());
+                assert copy.mode==4&&copy.pos==last.pos&&copy.cards.equals(all.cards);
+            }
             if(a.code.equals("pi"))assert a.all().size()==48;
         }
         List<Alphabet.Card> list=th.groups.get("Consonants");
@@ -22,6 +29,28 @@ public class AlphabetTest {
         assert Alphabet.plan(list,lookup,0,0,false).size()==5;
         assert Alphabet.plan(list,lookup,0,0,true).isEmpty();
         Alphabet.Card first=list.get(0);
+        Alphabet.Session firstSet=th.recommend(lookup,0,0);
+        assert firstSet.mode==0&&firstSet.cards.size()==5&&firstSet.chapter().equals("Consonants");
+        assert firstSet.cards.get(0)==first;
+        assert first.answer.equals("g")&&first.voice.equals("กา")&&first.nameVoice.equals("กอ ไก่");
+        for(Alphabet.Card c:list){
+            assert !c.letterName.isEmpty()&&!c.nameVoice.equals(c.voice);
+            assert !c.answer.contains(c.letterName)&&!c.note.contains(c.letterName);
+            assert c.syllable.startsWith(c.voice);
+        }
+        String saved=new Alphabet.Session(firstSet.cards,0,2,1).encode();
+        Alphabet.Session resumed=th.resume(saved);
+        assert resumed.cards.equals(firstSet.cards)&&resumed.pos==2&&resumed.correct==1;
+        assert si.resume(saved)==null;
+        assert th.resume("0,1,1\n"+first.id())==null;
+        assert th.resume("0,0,0\n"+first.id()+"\n"+first.id())==null;
+        assert th.resume("0,0,0\nmissing")==null;
+        for(Alphabet.Card c:list)scores.put(c.id(),ReviewSchedule.rate(lookup.apply(c),2,1));
+        assert th.recommend(lookup,5,0).chapter().equals("Vowels");
+        for(Alphabet.Card c:th.all())scores.put(c.id(),ReviewSchedule.rate(lookup.apply(c),2,1));
+        assert th.recommend(lookup,5,0)==null;
+        assert th.recommend(lookup,ReviewSchedule.DAY+1,0).mode==3;
+        scores.clear();
         scores.put(first.id(),ReviewSchedule.rate(lookup.apply(first),0,100));
         assert !Alphabet.plan(list,lookup,101,0,false).contains(first);
         assert Alphabet.plan(list,lookup,600100,0,true).get(0)==first;
