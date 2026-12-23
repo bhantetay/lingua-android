@@ -11,6 +11,9 @@ public final class CoverPaletteTest {
         CoverPalette.Art landscape=new CoverPalette.Art(image);
         assert (landscape.sky&255)>(landscape.sky>>16&255);
         assert (landscape.base>>8&255)>(landscape.base&255);
+        assert PictureMatch.viewerControl(true,71,54,2);
+        assert !PictureMatch.viewerControl(false,71,54,2);
+        assert !PictureMatch.viewerControl(true,71,250,2);
         assert PictureMatch.matches(image,image.clone());
         assert PictureMatch.matches(new int[]{0x103045,0x123456},new int[]{0x113244,0x123455});
         assert !PictureMatch.matches(new int[]{0xff0000},new int[]{0x00ff00});

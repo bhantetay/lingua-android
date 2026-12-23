@@ -77,7 +77,7 @@ final class ImagePickerWeb extends WebView {
     }
     private boolean current(int id){return !closed&&id==sequence&&isAttachedToWindow();}
     private String hit;
-    private boolean released;
+    private boolean released,previewShown;
     private void select(int id){
         if(!released||moved||hit==null||hit.equals("null")||!current(id))return;
         try{
@@ -94,7 +94,12 @@ final class ImagePickerWeb extends WebView {
         if(action==MotionEvent.ACTION_DOWN){
             startX=event.getX();startY=event.getY();moved=false;sequence++;
             hit=null;released=false;
-            if(getWidth()>0&&ImageSearch.page(getUrl())){
+            // A rapid close can remove the viewer before the WebView evaluates
+            // the hit test. Forward the toolbar tap to Google only.
+            boolean toolbar=PictureMatch.viewerControl(previewShown,getWidth()-startX,startY,
+                    getResources().getDisplayMetrics().density);
+            previewShown=false;
+            if(!toolbar&&getWidth()>0&&ImageSearch.page(getUrl())){
                 int id=sequence;
                 String js="(()=>{let v=window.visualViewport,w=v?v.width:innerWidth,x="+(startX/getWidth())+
                     "*w+(v?v.offsetLeft:0),y="+(startY/getWidth())+"*w+(v?v.offsetTop:0);"+HIT;
@@ -202,6 +207,8 @@ final class ImagePickerWeb extends WebView {
         post(()->{
             if(!current(id))return;
             hint.accept("Tap a picture to preview it");
+            sequence++;
+            hit=null;released=false;previewShown=true;
             preview.accept(bitmap,address.startsWith("https://")?address:"");
         });
     }
