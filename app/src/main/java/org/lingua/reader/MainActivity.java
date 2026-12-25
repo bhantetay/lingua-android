@@ -3863,7 +3863,11 @@ public class MainActivity extends Activity {
         tile.addView(block,-1,-2);
         touch(tile,Color.TRANSPARENT,6,open);tile.setContentDescription(title+", "+subtitle);
         if(col.getOrientation()==LinearLayout.VERTICAL)add(col,tile);
-        else col.addView(tile,new LinearLayout.LayoutParams(0,-1,1));
+        else {
+            // Measure against the content. A match-parent tile in a wrapping row can collapse to the spacer height.
+            tile.setMinimumHeight(d(194));
+            weight(col,tile);
+        }
     }
 
     private final class Game {
