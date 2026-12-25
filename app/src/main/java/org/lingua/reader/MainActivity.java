@@ -70,7 +70,36 @@ public class MainActivity extends Activity {
     private int bg, paper, ink, muted, accent, tint, line;
     private LinearLayout root, body;
     private int lastRenderedTab=-1, lastRenderedPage=-1; private String lastRenderedBook="";
-    private TextToSpeech tts;
+    private TextToSpeech tts,primarySpeech,alternateSpeech;
+    private boolean alternateReady;
+    private String speechStyle="";
+    private void releaseVoices(){
+        if(primarySpeech!=null){primarySpeech.stop();primarySpeech.shutdown();}
+        if(alternateSpeech!=null){alternateSpeech.stop();alternateSpeech.shutdown();}
+        alternateSpeech=null;alternateReady=false;
+    }
+    private void optionalEngine(){
+        if(alternateSpeech!=null||primarySpeech==null||primarySpeech.getEngines().stream().noneMatch(e->VoiceStyle.ENGINE.equals(e.name)))return;
+        int revision=engineRevision;
+        alternateSpeech=new TextToSpeech(this,status->{
+            if(revision==engineRevision&&!isDestroyed())alternateReady=status==TextToSpeech.SUCCESS;
+        },VoiceStyle.ENGINE);
+        speechListener(alternateSpeech);
+    }
+    private boolean alternateAvailable(Locale lang){
+        return alternateReady&&alternateSpeech!=null&&alternateSpeech.isLanguageAvailable(lang)>=0;
+    }
+    private int selectVoice(String language){
+        Locale lang=locale(language);String key="settings:voice:"+lang.getLanguage();
+        String voice=prefs.getString(key,"");
+        if(voice.isEmpty()&&primarySpeech.isLanguageAvailable(lang)<0&&alternateAvailable(lang))voice=VoiceStyle.FEMALE;
+        boolean extra=VoiceStyle.variant(voice);
+        if(extra&&!alternateAvailable(lang))return TextToSpeech.LANG_MISSING_DATA;
+        TextToSpeech next=extra?alternateSpeech:primarySpeech;
+        if(next!=tts){tts.stop();tts=next;}
+        speechStyle=extra?voice:"";
+        return tts.setLanguage(lang);
+    }
 
     private static final class Book {
         String id,title,source,target,author="",cover=""; ArrayList<String> paragraphs; ArrayList<String> translations=new ArrayList<>(),chapterTitles=new ArrayList<>(); ArrayList<Integer> chapterStarts=new ArrayList<>();
@@ -116,7 +145,7 @@ public class MainActivity extends Activity {
         }
         if(screen==LETTERS&&alphabet!=null)alphabet.save(state);
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
+    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
     private void palette(boolean night){
         dark=night;bg=night?Design.DARK_BG:Design.LIGHT_BG;paper=night?Design.DARK_SURFACE:Design.LIGHT_SURFACE;
         ink=night?Design.DARK_INK:Design.LIGHT_INK;muted=night?Design.DARK_MUTED:Design.LIGHT_MUTED;
@@ -369,6 +398,7 @@ public class MainActivity extends Activity {
         }divider(root);add(root,bar);
     }
     @Override public void onBackPressed(){
+        if(screen==0&&browseFolders){browseFolders=false;showLibrary();return;}
         if(screen==LETTERS&&alphabet!=null){alphabet.back();return;}
         if(screen==2&&dictionaryTab==2&&cardsOpen){cardsOpen=false;showWords(-1);return;}
         if(screen==2&&dictionaryTab==0&&lookupQuery.isEmpty()){dictionaryTab=1;showWords();return;}
@@ -396,7 +426,7 @@ public class MainActivity extends Activity {
         return state==2?"Page "+p+" of "+pages:SHELVES[state];
     }
     private void resetShelf(){
-        shelfLanguage=shelfAuthor=libraryQuery=libraryFolder="";showAllFolders=true;shelfStatus=0;showLibrary();
+        browseFolders=false;shelfLanguage=shelfAuthor=libraryQuery=libraryFolder="";showAllFolders=true;shelfStatus=0;showLibrary();
     }
     private void shelfFilter(boolean language){
         Set<String> options=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -443,7 +473,7 @@ public class MainActivity extends Activity {
     }
     private View bookRow(Book book,boolean manage){
         LinearLayout row=horizontal(),info=vertical();row.setPadding(0,d(12),0,d(12));
-        row.addView(cover(book,true),d(54),d(80));space(row,14);
+        int size=manage?40+14*prefs.getInt("library:size",1):54;row.addView(cover(book,true),d(size),d(size*40/27));space(row,14);
         add(info,bookTitle(book,17));
         if(!book.author.isEmpty())add(info,text(book.author,Design.LABEL,muted,false));
         gap(info,4);add(info,text(book.source+" · "+bookProgress(book),Design.CAPTION,muted,false));
@@ -472,20 +502,80 @@ public class MainActivity extends Activity {
         col.setOnLongClickListener(v->{bookMenu(b);return true;});
         return col;
     }
+    private int visit(){
+        long day=java.time.LocalDate.now().toEpochDay(),last=prefs.getLong("visit:last",-1);
+        int count=Practice.streak(day,last,prefs.getInt("visit:days",0));
+        if(day!=last)prefs.edit().putLong("visit:last",day).putInt("visit:days",count).apply();
+        return count;
+    }
+    private void shelfLayout(){
+        LinearLayout form=studioForm();
+        int[] layout={prefs.getBoolean("library:grid",true)?0:1};
+        LinearLayout tabs=vertical();add(form,tabs);
+        SeekBar slider=new SeekBar(this);slider.setMax(2);slider.setProgress(prefs.getInt("library:size",1));
+        slider.setContentDescription("Cover size");slider.setMinimumHeight(d(48));
+        LinearLayout samples=horizontal();samples.setGravity(Gravity.CENTER);
+        TextView caption=text("",14,ink,true);
+        Runnable draw=()->{
+            int size=slider.getProgress();caption.setText("Cover size · "+new String[]{"Small","Medium","Large"}[size]);
+            samples.removeAllViews();
+            int width=layout[0]==0?34+size*11:22+size*6;
+            for(int i=0;i<3;i++){
+                View sample=i<books.size()?cover(books.get(i),true):new View(this);
+                if(i>=books.size())sample.setBackground(shape(line,3));
+                samples.addView(sample,d(width),d(width*14/10));if(i<2)space(samples,10);
+            }
+        };
+        java.util.function.IntConsumer select=new java.util.function.IntConsumer(){
+            public void accept(int n){
+                layout[0]=n;tabs.removeAllViews();shelfTabs(tabs,new String[]{"Grid","List"},n,this);draw.run();
+            }
+        };
+        select.accept(layout[0]);gap(form,18);add(form,caption);gap(form,16);add(form,samples);gap(form,10);add(form,slider);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int value,boolean user){draw.run();}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        formSheet("Library view",form,"Apply",dialog->{
+            prefs.edit().putBoolean("library:grid",layout[0]==0).putInt("library:size",slider.getProgress()).apply();
+            dialog.dismiss();showLibrary();
+        });
+    }
+    private void folderShelf(LinearLayout col){
+        LinearLayout header=horizontal();weight(header,heading("Folders"));
+        header.addView(iconButton("plus","Create folder",this::newFolder));add(col,header);
+        add(col,link("All books",this::resetShelf));
+        Map<String,Integer> totals=new LinkedHashMap<>();
+        for(String folder:folders())totals.put(folder,0);
+        totals.put("",0);
+        for(Book b:books)totals.merge(prefs.getString("book:folder:"+b.id,""),1,Integer::sum);
+        for(Map.Entry<String,Integer> entry:totals.entrySet()){
+            String name=entry.getKey();divider(col);
+            groupRow(col,name.isEmpty()?"Unfiled":name,entry.getValue()==1?"1 book":entry.getValue()+" books",()->{
+                browseFolders=false;showAllFolders=false;libraryFolder=name;
+                shelfStatus=0;libraryQuery=shelfAuthor=shelfLanguage="";showLibrary();
+            });
+        }
+    }
+    private boolean browseFolders;
     private void showLibrary(){
         base(0);LinearLayout col=scroll(),head=horizontal();
+        if(browseFolders){folderShelf(col);return;}
         weight(head,heading("Library"));head.addView(link("Free books",this::showCatalogue));
         head.addView(iconButton("plus","Add a book",this::chooseAdd));add(col,head);gap(col,10);
+        TextView daily=text(visit()+"-day streak  ·  Active today",Design.LABEL,accent,false);
+        add(col,daily);gap(col,12);
         EditText search=shelfSearch("Search books or authors",libraryQuery);
         LinearLayout bar=horizontal();weight(bar,clearableSearch(search));
         bar.addView(iconButton("sliders-horizontal","Filter books",this::libraryFilters));add(col,bar);gap(col,6);
         shelfTabs(col,SHELVES,shelfStatus,i->{shelfStatus=i;showLibrary();});
         boolean grid=prefs.getBoolean("library:grid",true);
-        LinearLayout tools=horizontal();tools.addView(iconButton("folders","Choose folder",this::libraryFolders));
-        TextView folders=link(folderLabel(),this::libraryFolders);folders.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        LinearLayout tools=horizontal();tools.addView(iconButton("folders","Browse folders",()->{browseFolders=true;showLibrary();}));
+        TextView folders=link(showAllFolders?"Folders":folderLabel(),()->{browseFolders=true;showLibrary();});folders.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         folders.setPadding(0,0,0,0);weight(tools,folders);
         TextView total=text("",Design.CAPTION,muted,false);tools.addView(total);space(tools,4);
-        tools.addView(link(grid?"List":"Grid",()->{prefs.edit().putBoolean("library:grid",!grid).apply();showLibrary();}));
+        tools.addView(link(grid?"Grid ▾":"List ▾",this::shelfLayout));
         add(col,tools);
         if(!shelfLanguage.isEmpty()||!shelfAuthor.isEmpty()){
             LinearLayout filters=horizontal();
@@ -511,12 +601,12 @@ public class MainActivity extends Activity {
             }
             Configuration cfg=getResources().getConfiguration();
             int available=cfg.screenWidthDp-2*Design.INSET;
-            int columns=Math.max(2,Math.min(5,(available+16)/158));
+            int columns=Practice.columns(available,prefs.getInt("library:size",1));
             int width=(available-16*(columns-1))/columns;
             LinearLayout row=null;
             for(int i=0;i<found.size();i++){
                 Book book=found.get(i);
-                if(!grid||cfg.fontScale>1.5f||width<114){
+                if(!grid||cfg.fontScale>1.5f||width<80){
                     if(i>0)divider(shelf);add(shelf,bookRow(book,true));continue;
                 }
                 if(i%columns==0){
@@ -1133,7 +1223,7 @@ public class MainActivity extends Activity {
         VoiceSlice slice=new VoiceSlice("continuous-"+audioGeneration+"-"+offset,offset,end);
         if(buffered)slice.audio=new ToneAudio();
         if(first){activeSlice=slice;utterance=slice.id;}else nextSlice=slice;
-        String text=speechParts.get(audioPart).text.substring(offset,end);
+        String text=VoiceStyle.speech(speechStyle,speechParts.get(audioPart).text.substring(offset,end));
         if(buffered){
             slice.timeout=()->{
                 if(sliceFor(slice.id)!=slice||slice.ready)return;
@@ -1251,7 +1341,10 @@ public class MainActivity extends Activity {
     private void setupAudio(){
         natural=prefs.getBoolean("audio:natural",true);audioSpeed=prefs.getFloat(study.key("audio:speed"),.85f);audioPause=prefs.getInt("audio:pause",350);
         audioMode=prefs.getString("audio:mode","Original");audioRepeat=prefs.getBoolean("audio:repeat",false);
-        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
+        speechListener(primarySpeech);
+    }
+    private void speechListener(TextToSpeech engine){
+        engine.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
             @Override public void onBeginSynthesis(String id,int rate,int format,int channels){
                 VoiceSlice slice=sliceFor(id);
                 if(slice==null||rate<8000||rate>96000||channels<1||channels>2)return;
@@ -1315,6 +1408,9 @@ public class MainActivity extends Activity {
             }
             public void onError(String id){
                 if(lessonSpeech(id,2))return;
+                if(id!=null&&id.startsWith("lingua-")){
+                    mainHandler.post(()->{previewPlaying=false;if(!isDestroyed())toast("Couldn’t play this voice. Check voice data in Speech settings.");});return;
+                }
                 VoiceSlice current=sliceFor(id);
                 if(current!=null&&current.audio!=null){mainHandler.post(current.timeout);return;}
                 runOnUiThread(()->{if(audioPlaying&&sliceFor(id)!=null){pauseAudio();toast("Speech playback unavailable. Check installed voices.");}});
@@ -1568,7 +1664,7 @@ public class MainActivity extends Activity {
         if((audioPlaying||held)&&flow!=null&&spokenWord>=0)resumeOffset=flow.words.get(spokenWord).start;
         replayEnd=-1;mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";clearSlices();if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
     private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();previousPitch=pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
-    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:tts.setLanguage(locale(p.lang));preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);previousPitch=pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
+    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:selectVoice(p.lang);preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);previousPitch=pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
         if(toneStatus!=null)toneStatus.setText("");
         buffered=isThai(p.lang)&&!flow.words.isEmpty();
         if(buffered)tts.stop();
@@ -1606,18 +1702,24 @@ public class MainActivity extends Activity {
         menu.item("sliders-horizontal","Playback settings",true,this::audioSettings);menu.show();
     }
     @Override protected void onStop(){mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();super.onStop();}
-    @Override protected void onStart(){super.onStart();foreground=true;automaticUpdate();schedulePrefetch();
+    @Override protected void onStart(){super.onStart();foreground=true;visit();optionalEngine();
+        UpdateJob.schedule(this,prefs.getBoolean("settings:autoUpdates",true));
+        UpdateJob.announce(this,prefs,prefs.getLong("release:latest",0));
+        if(updateDot!=null)updateDot.setVisibility(hasUpdate()?View.VISIBLE:View.GONE);
+        openUpdateNotice(getIntent());
+        automaticUpdate();schedulePrefetch();
         prefs.registerOnSharedPreferenceChangeListener(pilotListener);
         if(pilotPrefs().getBoolean("auto",false)){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,2500);}
     }
     private boolean previewPlaying;
     private void speak(String value,String lang){speak(value,lang,1f);}
-    private void speak(String value,String lang,float speed){if(!ttsReady){toast("Speech engine is not ready.");return;}pauseAudio();preparedLanguage=null;int status=tts.setLanguage(locale(lang));if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){toast("Install a voice for "+lang+" in Android text-to-speech settings.");return;}previewPlaying=true;tts.setSpeechRate(speed);Bundle params=speechParameters(lang);
+    private void speak(String value,String lang,float speed){if(!ttsReady){toast("Speech engine is not ready.");return;}pauseAudio();preparedLanguage=null;int status=selectVoice(lang);if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){voiceChoices(locale(lang).getLanguage(),new ArrayList<>());return;}previewPlaying=true;tts.setSpeechRate(speed);Bundle params=speechParameters(lang);
         int max=TextToSpeech.getMaxSpeechInputLength();
+        if(!speechStyle.isEmpty())max=(max-80)/5;
         for(int start=0;start<value.length();){
             int end=Math.min(start+max,value.length());
             if(end<value.length()&&Character.isLowSurrogate(value.charAt(end)))end--;
-            if(tts.speak(value.substring(start,end),start==0?TextToSpeech.QUEUE_FLUSH:TextToSpeech.QUEUE_ADD,params,"lingua-"+start)==TextToSpeech.ERROR){toast("Could not start speech");return;}
+            if(tts.speak(VoiceStyle.speech(speechStyle,value.substring(start,end)),start==0?TextToSpeech.QUEUE_FLUSH:TextToSpeech.QUEUE_ADD,params,"lingua-"+start)==TextToSpeech.ERROR){toast("Could not start speech");return;}
             start=end;
         }}
     private void wordSheet(Book b,int i,String word){studioSheet(b,i,word,geminiOnTap()?providerProfile("Gemini"):config("word"),true);}
@@ -3677,25 +3779,40 @@ public class MainActivity extends Activity {
             total++;
             if(ReviewSchedule.due(reviewState(entry),now))due++;
         }
-        gap(col,18);
-        studyChoice(col,"Flashcards",total==0?"Save a word to begin":total+" saved  ·  "+due+" due",false,()->{
+        Configuration cfg=getResources().getConfiguration();
+        boolean stacked=cfg.screenWidthDp<340||cfg.fontScale>1.24f;
+        LinearLayout first=stacked?col:horizontal(),second=stacked?col:horizontal();
+        gap(col,14);
+        if(!stacked)add(col,first);
+        studyChoice(first,"Flashcards",total==0?"Save a word to begin":total+" saved · "+due+" due",0,()->{
             cardsOpen=true;showWords(1);
         });
-        gap(col,18);
+        if(stacked)gap(col,12);else space(first,12);
         AlphabetStudy lesson=new AlphabetStudy();
-        if(!lesson.data.groups.isEmpty()){
-            studyChoice(col,"Alphabet",study.source+"  ·  "+lesson.pathLabel(),true,()->{
-                alphabet=lesson;lesson.home();
-            });
-        }else add(col,text("Alphabet lessons are available for Thai, Sinhala and Pāli.",Design.BODY,muted,false));
+        boolean available=!lesson.data.groups.isEmpty();
+        studyChoice(first,"Alphabet",available?lesson.pathLabel():"Thai, Sinhala or Pāli",1,()->{
+            if(!available){chooseDictionary();return;}
+            alphabet=lesson;lesson.home();
+        });
+        gap(col,12);
+        if(!stacked)add(col,second);
+        studyChoice(second,"Missing word","Fill in the gap",2,()->new Game(true).open());
+        if(stacked)gap(col,12);else space(second,12);
+        studyChoice(second,"Match","Find the pairs",3,()->new Game(false).open());
+        gap(col,12);
+        groupRow(col,"Practice filters",activeFilters().isEmpty()?"All words":"Change",this::savedFilters);
+        gap(col,12);
     }
-    private void studyChoice(LinearLayout col,String title,String subtitle,boolean letters,Runnable open){
+    private void studyChoice(LinearLayout col,String title,String subtitle,int kind,Runnable open){
+        boolean letters=kind==1;
         FrameLayout tile=new FrameLayout(this);
         View art=new View(this){
             final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
             Shader wash;
             @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
                 int edge=letters?(dark?0xff493630:0xffefd3bb):(dark?0xff253e4a:0xffc7e4ea);
+                if(kind==2)edge=dark?0xff263f37:0xffcfe6d4;
+                if(kind==3)edge=dark?0xff413753:0xffe3d7f3;
                 wash=new android.graphics.LinearGradient(0,0,w,h,paper,edge,Shader.TileMode.CLAMP);
             }
             @Override protected void onDraw(Canvas canvas){
@@ -3704,9 +3821,25 @@ public class MainActivity extends Activity {
                 canvas.drawRoundRect(0,0,w,h,d(6),d(6),paint);paint.setShader(null);
                 int save=canvas.save();
                 canvas.clipRect(0,0,w,h);
-                float x=w*.81f,y=h*.50f;
+                float x=d(44),y=d(42);
                 paint.setColor(letters?(dark?0xfff4c098:0xff8b492b):(dark?0xffa8dbe5:0xff246177));
-                if(letters){
+                if(kind==2){
+                    paint.setColor(dark?0xff8dcfac:0xff377550);
+                    for(int i=0;i<3;i++){
+                        float top=y+d((i-1)*13);
+                        paint.setAlpha(i==1?220:100);
+                        canvas.drawRoundRect(x-d(22),top,x+d(i==2?6:22),top+d(4),d(2),d(2),paint);
+                    }
+                    paint.setShader(wash);canvas.drawRect(x-d(11),y-d(1),x+d(11),y+d(6),paint);paint.setShader(null);
+                    paint.setAlpha(255);canvas.drawLine(x-d(8),y+d(4),x+d(8),y+d(4),paint);
+                }else if(kind==3){
+                    paint.setColor(dark?0xffcbb4ef:0xff71538e);
+                    for(int i=0;i<4;i++){
+                        float left=x+d(i%2*24-22),top=y+d(i/2*24-22);
+                        paint.setAlpha(i==0||i==3?180:65);
+                        canvas.drawRoundRect(left,top,left+d(19),top+d(19),d(4),d(4),paint);
+                    }
+                }else if(letters){
                     paint.setAlpha(155);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(Math.min(h*.57f,w*.23f));
                     String g=study.thai()?"ก":study.from.equals("si")?"ක":"ā";
                     canvas.drawText(g,x,y-(paint.ascent()+paint.descent())*.5f,paint);
@@ -3724,12 +3857,125 @@ public class MainActivity extends Activity {
             }
         };
         tile.addView(art,-1,-1);
-        LinearLayout block=vertical();block.setMinimumHeight(d(148));block.setGravity(Gravity.CENTER_VERTICAL);
-        block.setPadding(d(18),d(18),d(110),d(18));add(block,text(title,21,ink,false));gap(block,7);
-        add(block,text(subtitle,Design.LABEL,ink,false));gap(block,10);
-        add(block,text(letters?"Learn letters  →":"Practise  →",Design.LABEL,accent,true));
+        LinearLayout block=vertical();block.setMinimumHeight(d(164));
+        block.setPadding(d(14),d(82),d(10),d(16));add(block,text(title,17,ink,true));gap(block,5);
+        add(block,text(subtitle,Design.LABEL,muted,false));
         tile.addView(block,-1,-2);
-        touch(tile,Color.TRANSPARENT,6,open);tile.setContentDescription(title+", "+subtitle);add(col,tile);
+        touch(tile,Color.TRANSPARENT,6,open);tile.setContentDescription(title+", "+subtitle);
+        if(col.getOrientation()==LinearLayout.VERTICAL)add(col,tile);
+        else col.addView(tile,new LinearLayout.LayoutParams(0,-1,1));
+    }
+
+    private final class Game {
+        final boolean gaps;
+        final LinearLayout form=studioForm();
+        final List<Practice.Item> pool=new ArrayList<>(),questions=new ArrayList<>();
+        Dialog dialog;
+        int position,correct;
+        boolean tried;
+        TextView selected;
+        Practice.Item chosen;
+        Game(boolean gaps){this.gaps=gaps;}
+        void open(){
+            List<Integer> indices=matchingWords();Collections.shuffle(indices);
+            for(int i:indices){
+                JSONObject entry=vocab.optJSONObject(i);
+                String word=entry.optString("word").trim();
+                for(String gloss:ResearchFile.senses(entry)){
+                    JSONObject detail=ResearchFile.detail(entry,gloss);
+                    String meaning=gloss+(detail.optString("qualifier").isEmpty()?"":" ["+detail.optString("qualifier")+"]");
+                    if(word.isEmpty()||meaning.trim().isEmpty())continue;
+                    Practice.Item item=null;
+                    for(int n=1;n<=3;n++){
+                        String line=detail.optString(n==1?"example":"example"+n),translation=detail.optString(n==1?"exampleTranslation":"translation"+n);
+                        item=new Practice.Item(word,meaning,line,translation,detail.optString(n==1?"exampleReading":"reading"+n),
+                            study.thai()||study.from.equals("zh")||study.from.equals("ja"));
+                        if(!gaps||!item.question.isEmpty()&&!translation.isEmpty())break;
+                    }
+                    pool.add(item);
+                    if(gaps&&!item.question.isEmpty()&&!item.translation.isEmpty())questions.add(item);
+                }
+                if(pool.size()>500)break;
+            }
+            dialog=formSheet(gaps?"Missing word":"Match",form,"Done",Dialog::dismiss);
+            start();
+        }
+        void start(){
+            position=correct=0;selected=null;chosen=null;
+            Collections.shuffle(pool);Collections.shuffle(questions);
+            List<Practice.Item> unique=Practice.distinct(gaps?questions:pool,gaps?8:5);
+            questions.clear();questions.addAll(unique);
+            form.removeAllViews();
+            if(questions.isEmpty()||Practice.distinct(pool,2).size()<2){
+                add(form,text(gaps?"Choose at least two different words, including one with a translated example.":"Choose at least two words with distinct meanings.",16,ink,false));
+                add(form,link("Practice filters",()->{dialog.dismiss();savedFilters();}));return;
+            }
+            if(gaps)question();else match();
+        }
+        void finish(){
+            form.removeAllViews();gap(form,16);
+            groupTitle(form,"Round complete");
+            add(form,text(correct+" of "+questions.size()+" correct on the first try",16,ink,false));
+            gap(form,24);add(form,action("Play again",true,this::start));
+        }
+        TextView button(String label){
+            TextView b=text(label,16,ink,false);b.setGravity(Gravity.CENTER);b.setMinHeight(d(60));
+            b.setPadding(d(8),d(10),d(8),d(10));return b;
+        }
+        void question(){
+            tried=false;form.removeAllViews();
+            Practice.Item item=questions.get(position);
+            add(form,text("Choose the missing word  ·  "+(position+1)+" of "+questions.size(),13,muted,false));
+            gap(form,10);progressLine(form,position,questions.size());gap(form,20);
+            add(form,text(item.question,21,ink,false));gap(form,8);add(form,text(item.translation,15,muted,false));gap(form,16);
+            List<Practice.Item> candidates=new ArrayList<>();candidates.add(item);
+            Collections.shuffle(pool);
+            for(Practice.Item other:pool)if(!item.line.contains(other.word))candidates.add(other);
+            List<Practice.Item> options=Practice.distinct(candidates,4);Collections.shuffle(options);
+            for(Practice.Item option:options){
+                TextView b=button(option.word);add(form,b);gap(form,8);
+                touch(b,bg,6,()->{
+                    if(option!=item){tried=true;b.setText(option.word+" · "+option.meaning);b.setTextColor(muted);b.setEnabled(false);return;}
+                    if(!tried)correct++;
+                    form.removeAllViews();groupTitle(form,tried?"Well done":"Correct");
+                    LinearLayout row=horizontal();weight(row,text(item.line,20,ink,false));
+                    row.addView(iconButton("audio","Play sentence",()->speak(item.line,study.source)));add(form,row);
+                    if(!item.reading.isEmpty()&&prefs.getBoolean(study.key("exampleRoman"),true))
+                        add(form,text(item.reading,14,muted,false));
+                    gap(form,8);add(form,text(item.translation,16,ink,false));
+                    gap(form,18);add(form,text(item.word+"  ·  "+item.meaning,16,accent,true));gap(form,22);
+                    add(form,action(position+1==questions.size()?"Finish":"Next",true,()->{if(++position==questions.size())finish();else question();}));
+                });
+            }
+        }
+        void match(){
+            List<Practice.Item> right=new ArrayList<>(questions);
+            Collections.shuffle(right);if(right.equals(questions))Collections.rotate(right,1);
+            TextView status=text("Choose a word, then its meaning.",14,muted,false);add(form,status);gap(form,12);
+            Set<Practice.Item> missed=new HashSet<>();
+            for(int i=0;i<questions.size();i++){
+                Practice.Item a=questions.get(i),b=right.get(i);
+                LinearLayout row=horizontal();
+                TextView left=button(a.word),meaning=button(b.meaning);
+                weight(row,left);space(row,10);weight(row,meaning);add(form,row);gap(form,10);
+                touch(left,bg,6,()->{
+                    if(selected!=null){selected.setTextColor(ink);selected.setSelected(false);}
+                    selected=left;chosen=a;left.setTextColor(accent);left.setSelected(true);
+                    status.setText("Find the meaning of "+a.word);
+                });
+                touch(meaning,bg,6,()->{
+                    if(chosen==null){status.setText("Choose a word on the left first.");return;}
+                    if(chosen!=b){missed.add(chosen);status.setText("Try another meaning for "+chosen.word);return;}
+                    if(!missed.contains(chosen))correct++;
+                    for(TextView tile:new TextView[]{selected,meaning}){
+                        tile.setEnabled(false);tile.setTextColor(muted);
+                        tile.animate().alpha(.35f).setDuration(motion()?170:0).start();
+                    }
+                    selected=null;chosen=null;
+                    if(++position==questions.size())finish();else status.setText(position+" of "+questions.size()+" matched");
+                });
+            }
+        }
     }
 
     private final class AlphabetStudy {
@@ -3741,7 +3987,14 @@ public class MainActivity extends Activity {
         int mode,order=prefs.getInt(key+"order",0),pos;
         String chapter="",pageName="home",selected="",speech="";
         List<Alphabet.Card> deck=new ArrayList<>(),choices;
-        boolean revealed,missed;
+        boolean revealed,missed,practice;
+        final Set<String> mistakes=new HashSet<>();
+        void replay(boolean errors,boolean shuffle){
+            List<Alphabet.Card> repeat=new ArrayList<>(deck);
+            if(errors)repeat.removeIf(c->!mistakes.contains(c.id()));
+            if(shuffle)Collections.shuffle(repeat);
+            begin(new Alphabet.Session(repeat,errors&&mode==4?3:mode,0,0),true);
+        }
         int correct;
         ToneRibbon graph;
         android.animation.ValueAnimator sweep;
@@ -3821,6 +4074,7 @@ public class MainActivity extends Activity {
             LinearLayout tools=horizontal();
             weight(tools,link("Alphabet chart",this::chart));space(tools,5);
             weight(tools,link("More practice",this::practiceMenu));add(col,tools);
+            if(data.code.equals("si"))groupRow(col,"Reading Sinhala","Sounds and signs",this::sinhalaGuide);
             gap(col,18);
             LinearLayout head=horizontal();weight(head,text("Lessons",16,ink,true));
             head.addView(link("Order · "+orders[order],()->sheetMenu("Letter order",orders,order,i->{
@@ -3856,6 +4110,21 @@ public class MainActivity extends Activity {
             divider(col);gap(col,12);
             groupRow(col,"From your reading","Familiar letters",this::reading);
             resumeAt(homeOffset);
+        }
+        void sinhalaGuide(){
+            LinearLayout form=studioForm();
+            String[][] lines={
+                {"Short and long vowels","අ  a     ආ  ā       ·       ඇ  æ     ඈ  ǣ","A line over a Latin vowel means you hold it longer."},
+                {"The built-in vowel","ක  ka      ·      කා  kā      ·      ක්  k","A consonant includes a vowel. A sign can change it or remove it. The spoken vowel can vary."},
+                {"Reading the whole syllable","කෙ  ke      ·      කේ  kē      ·      කො  ko","Read the consonant first, even when part of the vowel is written to its left."},
+                {"Tongue position","ත  ta      ·      ට  ṭa","For ත the tongue touches the teeth. For ට it curls farther back."},
+                {"Joined letters","ක  +  ්  +  ර     →     ක්‍ර  kra","Look for the smaller shape of the second consonant."}
+            };
+            for(String[] line:lines){
+                groupTitle(form,line[0]);add(form,text(line[1],18,accent,false));gap(form,6);
+                add(form,text(line[2],14,muted,false));gap(form,18);
+            }
+            formSheet("Reading Sinhala",form,"Done",Dialog::dismiss);
         }
         void practiceMenu(){
             ToolMenu menu=new ToolMenu("More practice");
@@ -3911,26 +4180,35 @@ public class MainActivity extends Activity {
             add(col,action(label,true,()->begin(lesson)));
         }
         void begin(Alphabet.Session lesson){
+            begin(lesson,false);
+        }
+        void begin(Alphabet.Session lesson,boolean repeat){
             keepPosition();
             homeOffset=0;deck=lesson.cards;mode=lesson.mode;chapter=lesson.chapter();pos=lesson.pos;correct=lesson.correct;
+            boolean resume=!repeat&&lesson.encode().equals(prefs.getString(activeSet(),""));
+            practice=repeat||resume&&prefs.getBoolean(activeSet()+":practice",false);
+            mistakes.clear();
+            if(resume)mistakes.addAll(prefs.getStringSet(activeSet()+":miss",Collections.emptySet()));
             next();
         }
         void finished(){
             LinearLayout col=page("end",mode==4?"Alphabet complete":"Set complete");
             homeOffset=0;
             gap(col,14);center(col,correct+" of "+deck.size()+" recalled",22,ink);
-            gap(col,10);center(col,correct==deck.size()?"You’ll see these again in Review.":"Difficult forms will return sooner in Review.",14,muted);
-            gap(col,28);divider(col);gap(col,20);
+            gap(col,8);center(col,modes[mode]+"  ·  "+chapter,14,muted);
+            gap(col,24);add(col,action("Repeat lesson",true,()->replay(false,false)));
+            if(!mistakes.isEmpty())add(col,link("Practise missed letters · "+mistakes.size(),()->replay(true,false)));
+            if(deck.size()>1)add(col,link("Shuffle and repeat",()->replay(false,true)));
+            gap(col,8);divider(col);
             Alphabet.Session next=data.recommend(this::score,System.currentTimeMillis(),order);
-            if(next!=null)recommendation(col,next,false);
-            if(mode==4)add(col,link("Learn all again",()->begin(data.entire(order))));
-            if(mode==1||mode==2)add(col,link("More "+(mode==1?"listening":"recognition")+" practice",()->start(chapter,mode)));
+            if(next!=null)add(col,link("Continue · "+next.chapter(),()->begin(next)));
             add(col,link("All lessons",this::home));
         }
         void save(Bundle out){
             keepPosition();out.putInt("lessonOffset",homeOffset);out.putInt("chartOffset",chartOffset);
             out.putString("lettersKey",key);out.putString("lettersPage",pageName);out.putString("lettersChapter",chapter);
             out.putInt("lettersMode",mode);out.putInt("lettersPos",pos);out.putInt("lettersCorrect",correct);
+            out.putStringArrayList("letterErrors",new ArrayList<>(mistakes));out.putBoolean("letterPractice",practice);
             out.putBoolean("lettersShown",revealed);out.putBoolean("lettersMiss",missed);out.putString("lettersSelected",selected);
             ArrayList<String> ids=new ArrayList<>();for(Alphabet.Card c:deck)ids.add(c.id());
             out.putStringArrayList("lettersDeck",ids);
@@ -3942,6 +4220,8 @@ public class MainActivity extends Activity {
             homeOffset=b.getInt("lessonOffset");chartOffset=b.getInt("chartOffset");
             mode=b.getInt("lettersMode");pos=b.getInt("lettersPos");correct=b.getInt("lettersCorrect");
             chapter=b.getString("lettersChapter","");selected=b.getString("lettersSelected","");
+            practice=b.getBoolean("letterPractice");
+            if(b.containsKey("letterErrors"))mistakes.addAll(b.getStringArrayList("letterErrors"));
             revealed=b.getBoolean("lettersShown");missed=b.getBoolean("lettersMiss");
             Map<String,Alphabet.Card> byId=new HashMap<>();
             for(Alphabet.Card c:data.all())byId.put(c.id(),c);
@@ -4024,7 +4304,8 @@ public class MainActivity extends Activity {
             return t==Character.NON_SPACING_MARK?"◌"+c.glyph:c.glyph;
         }
         void start(String name,int kind){
-            if(kind==1&&(!ttsReady||tts.isLanguageAvailable(locale(data.code.equals("pi")?"Sinhala":study.source))<0)){
+            String language=data.code.equals("pi")?"Sinhala":study.source;
+            if(kind==1&&(!ttsReady||primarySpeech.isLanguageAvailable(locale(language))<0&&!alternateAvailable(locale(language)))){
                 toast("Listening needs a voice for "+(data.code.equals("pi")?"Sinhala":study.source)+". Try Learn or Recognise.");return;
             }
             List<Alphabet.Card> available=new ArrayList<>(kind==3?data.all():data.groups.get(name));
@@ -4037,9 +4318,9 @@ public class MainActivity extends Activity {
         void next(){
             revealed=missed=false;selected="";
             if(pos>=deck.size()){
-                prefs.edit().remove(activeSet()).apply();finished();return;
+                prefs.edit().remove(activeSet()).remove(activeSet()+":miss").remove(activeSet()+":practice").apply();finished();return;
             }
-            prefs.edit().putString(activeSet(),new Alphabet.Session(deck,mode,pos,correct).encode()).apply();
+            prefs.edit().putStringSet(activeSet()+":miss",new HashSet<>(mistakes)).putBoolean(activeSet()+":practice",practice).putString(activeSet(),new Alphabet.Session(deck,mode,pos,correct).encode()).apply();
             Alphabet.Card c=deck.get(pos);
             choices=new ArrayList<>();choices.add(c);
             List<Alphabet.Card> pool=new ArrayList<>(data.groups.get(c.group));Collections.shuffle(pool);
@@ -4126,6 +4407,8 @@ public class MainActivity extends Activity {
             if(revealed){
                 LinearLayout answer=vertical();add(col,answer);
                 if(sound)center(answer,"Initial sound",13,muted);
+                else if(data.code.equals("si")&&c.group.equals("Consonants"))center(answer,"With the built-in vowel",13,muted);
+                else if(data.code.equals("si")&&c.group.equals("Vowel changes"))center(answer,"Syllable with ක",13,muted);
                 center(answer,c.answer,sound?30:22,ink);
                 if(ref&&c.group.equals("Tone marks")){
                     LinearLayout tones=horizontal();
@@ -4194,8 +4477,11 @@ public class MainActivity extends Activity {
         }
         void rate(int grade){
             Alphabet.Card c=deck.get(pos);
-            ReviewSchedule.State s=ReviewSchedule.rate(score(c),grade,System.currentTimeMillis());
-            scores.put(c.id(),s);prefs.edit().putString(key+c.id(),s.interval+","+s.reviews+","+s.lapses+","+s.due).apply();
+            if(grade!=2)mistakes.add(c.id());
+            if(!practice){
+                ReviewSchedule.State s=ReviewSchedule.rate(score(c),grade,System.currentTimeMillis());
+                scores.put(c.id(),s);prefs.edit().putString(key+c.id(),s.interval+","+s.reviews+","+s.lapses+","+s.due).apply();
+            }
             if(grade==2)correct++;
             pos++;next();
         }
@@ -4259,11 +4545,11 @@ public class MainActivity extends Activity {
         void playVoice(String utterance){
             if(!ttsReady){toast("Voice is starting. Tap Listen again.");return;}
             String language=data.code.equals("pi")?"Sinhala":study.source;
-            if(tts.setLanguage(locale(language))<0){toast("Install a "+language+" voice in Android speech settings to listen.");return;}
+            if(selectVoice(language)<0){voiceChoices(locale(language).getLanguage(),new ArrayList<>());return;}
             preparedLanguage=null;previewPlaying=true;
             speech="alphabet-"+System.nanoTime();
             tts.setSpeechRate(.85f);
-            if(tts.speak(utterance,TextToSpeech.QUEUE_FLUSH,speechParameters(language),speech)==TextToSpeech.ERROR)
+            if(tts.speak(VoiceStyle.speech(speechStyle,utterance),TextToSpeech.QUEUE_FLUSH,speechParameters(language),speech)==TextToSpeech.ERROR)
                 toast("This voice cannot read the form.");
         }
         void event(String id,int step){
@@ -4991,6 +5277,8 @@ public class MainActivity extends Activity {
         LinearLayout col=scroll();ScrollView sc=(ScrollView)col.getParent();settingsScroll=sc;
         switch(section){
             case 0:
+                if(prefs.getBoolean("settings:autoUpdates",true)&&!getSystemService(NotificationManager.class).areNotificationsEnabled())
+                    groupRow(col,"Update notifications","Enable",this::enableAlerts);
                 category(col,"Reading");
                 destination(col,1,"sliders-horizontal");destination(col,2,"book");destination(col,3,"audio");
                 category(col,"Translation");
@@ -5087,6 +5375,7 @@ public class MainActivity extends Activity {
             toggle.toggle();boolean on=toggle.isChecked();prefs.edit().putBoolean(key,on).apply();
             if(key.equals("settings:autoUpdates")){
                 mainHandler.removeCallbacks(releaseTimer);
+                UpdateJob.schedule(this,on);
                 if(on)automaticUpdate();
             }
             if(key.equals("parallel"))parallel=on;
@@ -5131,7 +5420,7 @@ public class MainActivity extends Activity {
             String lang="Translation".equals(audioMode)?book.target:book.source;
             if(lang.equals(preparedLanguage))return;
             preparedLanguage=null;
-            if(tts.setLanguage(locale(lang))>=0){
+            if(selectVoice(lang)>=0){
                 speechParameters(lang);
                 preparedLanguage=lang;
             }
@@ -5140,14 +5429,14 @@ public class MainActivity extends Activity {
     private void initSpeech(){
         preparedLanguage=null;
         int revision=++engineRevision;ttsReady=false;
-        if(tts!=null){tts.stop();tts.shutdown();}
-        tts=new TextToSpeech(this,status->{
+        releaseVoices();
+        tts=primarySpeech=new TextToSpeech(this,status->{
             if(revision!=engineRevision||isDestroyed())return;
             ttsReady=status==TextToSpeech.SUCCESS;
             if(ttsReady)prepareReaderVoice();
             if(!ttsReady&&screen==3&&section==3)toast("Check your Android speech engine");
         },prefs.getString("settings:engine",null));
-        setupAudio();
+        setupAudio();optionalEngine();
     }
     private void speechOptions(LinearLayout col){
         option(col,"Personal dictionary",study.label(),this::chooseDictionary);
@@ -5177,7 +5466,7 @@ public class MainActivity extends Activity {
     }
     private void chooseSpeechVoice(){
         if(!ttsReady){toast("Speech engine is not ready");return;}
-        TextToSpeech engine=tts;
+        TextToSpeech engine=primarySpeech;
         io.execute(()->{
             TreeMap<String,List<String>> voices=new TreeMap<>();
             Set<android.speech.tts.Voice> all=engine.getVoices();
@@ -5186,19 +5475,75 @@ public class MainActivity extends Activity {
                 voices.computeIfAbsent(voice.getLocale().getLanguage(),k->new ArrayList<>()).add(voice.getName());
             }
             runOnUiThread(()->{
-                if(isDestroyed()||tts!=engine||screen!=3||section!=3)return;
-                if(voices.isEmpty()){toast("Install an offline voice in System settings");return;}
-                List<String> langs=new ArrayList<>(voices.keySet());String[] labels=new String[langs.size()];
-                for(int i=0;i<labels.length;i++)labels[i]=new Locale(langs.get(i)).getDisplayLanguage();
-                sheetMenu("Voice language",labels,i->{
-                    String key="settings:voice:"+langs.get(i);
-                    List<String> names=voices.get(langs.get(i));Collections.sort(names);names.add(0,"System default");
-                    sheetMenu(labels[i],names.toArray(new String[0]),names.indexOf(prefs.getString(key,"System default")),n->{
-                        prefs.edit().putString(key,n==0?null:names.get(n)).apply();toast("Voice saved");
-                    });
-                });
+                if(isDestroyed()||primarySpeech!=engine||screen!=3||section!=3)return;
+                for(String code:new String[]{study.from,study.to,"si","th"})voices.computeIfAbsent(code,k->new ArrayList<>());
+                List<String> langs=new ArrayList<>(voices.keySet());
+                langs.remove(study.from);langs.add(0,study.from);
+                String[] labels=new String[langs.size()];
+                for(int i=0;i<labels.length;i++)labels[i]=StudyProfile.name(langs.get(i));
+                sheetMenu("Voice language",labels,i->voiceChoices(langs.get(i),voices.get(langs.get(i))));
             });
         });
+    }
+    private void installVoices(){
+        Intent intent=new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+        String engine=prefs.getString("settings:engine",null);
+        if(engine!=null)intent.setPackage(engine);
+        try{startActivity(intent);}
+        catch(ActivityNotFoundException missing){
+            try{startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}
+            catch(ActivityNotFoundException e){toast("Choose a speech engine in Android settings.");}
+        }
+    }
+    private void voiceChoices(String code,List<String> names){
+        String key="settings:voice:"+code,language=StudyProfile.name(code);
+        LinearLayout form=studioForm();
+        boolean variants=alternateAvailable(locale(code));
+        boolean nativeVoices=!names.isEmpty();
+        if(variants){names.add(VoiceStyle.MALE);names.add(VoiceStyle.FEMALE);}
+        if(names.isEmpty()){
+            add(form,text("No offline voice found for "+language+". Install voice data or choose another speech engine.",14,ink,false));
+            if(!code.equals("si"))add(form,link("Install voice data",this::installVoices));
+            add(form,text("For extra offline voices, install eSpeak NG and open it once. Then return to Lingua.",14,muted,false));
+            add(form,link("Get eSpeak NG",()->openUrl("https://github.com/espeak-ng/espeak-ng/releases/latest")));
+            formSheet(language+" voices",form,"Done",Dialog::dismiss);return;
+        }
+        add(form,text("Listen to a sample, then tap a voice to use it for "+language+".",14,muted,false));
+        String sample=code.equals("si")?"ආයුබෝවන්. ඔබට කොහොමද?":code.equals("th")?"สวัสดี วันนี้สบายดีไหม":code.equals("en")?"Welcome. Let's read together.":new Locale(code).getDisplayLanguage(new Locale(code));
+        Collections.sort(names);if(nativeVoices)names.add(0,"");
+        Dialog[] dialog=new Dialog[1];
+        for(int i=0;i<names.size();i++){
+            String name=names.get(i),id=name.toLowerCase(Locale.ROOT);
+            String kind=id.contains("female")?"Female":id.contains("male")?"Male":"Voice";
+            boolean variant=VoiceStyle.variant(name);
+            String label=variant?kind:name.isEmpty()?"System default":kind+" "+i;
+            LinearLayout row=horizontal(),info=vertical();
+            boolean active=prefs.getString(key,nativeVoices?"":VoiceStyle.FEMALE).equals(name);
+            add(info,text((active?"✓  ":"")+label,16,active?accent:ink,active));
+            if(!name.isEmpty())add(info,text(variant?"eSpeak NG · Offline":"On device",12,muted,false));
+            info.setPadding(0,d(10),0,d(10));info.setMinimumHeight(d(52));
+            touch(info,Color.TRANSPARENT,6,()->{
+                preparedLanguage=null;prefs.edit().putString(key,name).apply();
+                dialog[0].dismiss();toast(language+" · "+label);
+            });
+            weight(row,info);
+            row.addView(iconButton("audio","Preview "+label,()->{
+                pauseAudio();preparedLanguage=null;
+                tts=variant?alternateSpeech:primarySpeech;
+                if(!ttsReady||tts==null||tts.setLanguage(locale(code))<0){toast("Voice unavailable");return;}
+                if(!variant&&!name.isEmpty()){
+                    Set<android.speech.tts.Voice> all=tts.getVoices();
+                    android.speech.tts.Voice voice=all==null?null:all.stream().filter(v->name.equals(v.getName())&&!v.isNetworkConnectionRequired()).findFirst().orElse(null);
+                    if(voice==null||tts.setVoice(voice)<0){toast("Voice unavailable");return;}
+                }
+                tts.setSpeechRate(1f);
+                if(tts.speak(VoiceStyle.speech(name,sample),TextToSpeech.QUEUE_FLUSH,null,"lingua-preview")==TextToSpeech.ERROR)toast("Preview unavailable");
+            }));
+            add(form,row);divider(form);
+        }
+        if(!variants)add(form,link("More voices · eSpeak NG",()->openUrl("https://github.com/espeak-ng/espeak-ng/releases/latest")));
+        add(form,link("Install voice data",this::installVoices));
+        dialog[0]=formSheet(language+" voices",form,"Done",Dialog::dismiss);
     }
     private void speechSlider(LinearLayout col,boolean speed){
         LinearLayout row=horizontal();String label=ui(speed?"Reader playback speed":"Volume");
@@ -5221,7 +5566,7 @@ public class MainActivity extends Activity {
     }
     private Bundle speechParameters(String language){
         String voice=prefs.getString("settings:voice:"+locale(language).getLanguage(),"");
-        if(!voice.isEmpty()){
+        if(!voice.isEmpty()&&!VoiceStyle.variant(voice)){
             Set<android.speech.tts.Voice> voices=tts.getVoices();
             if(voices!=null)for(android.speech.tts.Voice v:voices)if(v.getName().equals(voice)&&!v.isNetworkConnectionRequired()){tts.setVoice(v);break;}
         }
@@ -5422,7 +5767,8 @@ public class MainActivity extends Activity {
             edit.apply();parallel=true;readerSize=Design.THAI;initSpeech();settingsPage(0);
         }));
         category(col,"Software update");
-        flag(col,"Automatic update checks","Check GitHub every 12 hours while using Lingua. You choose when to install.","settings:autoUpdates",true);
+        flag(col,"Automatic update checks","Check about every 12 hours, even when closed. You choose when to install.","settings:autoUpdates",true);
+        option(col,"Update notifications","Manage alerts",this::enableAlerts);
         option(col,"Check for updates",hasUpdate()?"●  Update available":installedVersion(),this::checkUpdates);
         if(!prefs.getString("update:token","").isEmpty())option(col,"Remove old update token","",()->confirmSheet("Remove token?","Public updates work without a token.","Remove",()->{prefs.edit().remove("update:token").apply();showSettings();}));
         option(col,"Release page","",()->openUrl(OnlineBooks.RELEASE));
@@ -6069,7 +6415,7 @@ public class MainActivity extends Activity {
             ArrayList<String> fs=folders();
             if(fs.contains(n)){name.setError("That folder already exists");return;}
             fs.add(n);prefs.edit().putString("library:folders",new JSONArray(fs).toString()).apply();
-            dialog.dismiss();libraryFolder=n;showAllFolders=false;showLibrary();
+            dialog.dismiss();browseFolders=false;libraryFolder=n;showAllFolders=false;showLibrary();
         });
     }
     private void chooseFolder(boolean filter,java.util.function.Consumer<String> apply){ArrayList<String> names=folders();names.add(0,"Unfiled");if(filter)names.add(0,"All books");sheetMenu(filter?"Folders":"Move to folder",names.toArray(new String[0]),b->apply.accept(filter&&b==0?"\u0001":b==(filter?1:0)?"":names.get(b)));}
@@ -6143,6 +6489,27 @@ public class MainActivity extends Activity {
     private int checkSerial;
     private final Runnable releaseTimer=this::automaticUpdate;
     private boolean hasUpdate(){return prefs.getLong("release:latest",0)>installedCode();}
+    private void openUpdateNotice(Intent intent){
+        if(intent!=null&&UpdateJob.OPEN.equals(intent.getAction())){
+            intent.setAction(null);
+            if(hasUpdate())checkUpdates();
+        }
+    }
+    private void enableAlerts(){
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED
+                &&(!prefs.getBoolean("askedUpdateAlerts",false)||shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))){
+            prefs.edit().putBoolean("askedUpdateAlerts",true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},7413);
+        }else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] names,int[] results){
+        super.onRequestPermissionsResult(request,names,results);
+        if(request==7413){
+            UpdateJob.announce(this,prefs,prefs.getLong("release:latest",0));
+            if(screen==3)settingsPage(section);
+        }
+    }
     private void automaticUpdate(){
         mainHandler.removeCallbacks(releaseTimer);
         if(!foreground||checkingRelease||!prefs.getBoolean("settings:autoUpdates",true))return;
@@ -6163,6 +6530,7 @@ public class MainActivity extends Activity {
         });
     }
     private void recordRelease(long code){
+        UpdateJob.announce(this,prefs,code);
         boolean changed=hasUpdate()!=(code>installedCode());
         prefs.edit().putLong("release:checked",System.currentTimeMillis()).putLong("release:latest",code).apply();
         if(updateDot!=null){
@@ -7352,7 +7720,14 @@ public class MainActivity extends Activity {
         LinearLayout form=studioForm(),head=horizontal();
         add(form,text("Word or phrase",Design.LABEL,muted,true));gap(form,4);
         EditText w=field("Word or phrase",original);w.setTextLocale(locale(source));w.setTextSize(18);
-        weight(head,w);head.addView(inspectorIcon("audio","Listen to word",()->speak(w.getText().toString().trim(),source)));add(form,head);
+        weight(head,w);head.addView(inspectorIcon("audio","Listen to word",()->speak(w.getText().toString().trim(),source)));
+        TextView pictureHint=text("Choose a picture after saving",13,accent,false);
+        pictureHint.setVisibility(View.GONE);
+        head.addView(inspectorIcon("image","Choose a picture after saving",()->{
+            pictureHint.setVisibility(pictureHint.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+            pictureHint.announceForAccessibility(pictureHint.getVisibility()==View.VISIBLE?"Choose a picture after saving":"Picture selection cancelled");
+        }));
+        add(form,head);add(form,pictureHint);
         TextView roman=text("",15,accent,false);roman.setPadding(0,d(4),0,0);add(form,roman);gap(form,10);
         LinearLayout row=horizontal(),left=vertical(),right=vertical();
         if(getResources().getConfiguration().fontScale>1.15f||getResources().getConfiguration().screenWidthDp<350){
@@ -7468,7 +7843,7 @@ public class MainActivity extends Activity {
                 j.remove("meaningReviewStatus");j.remove("meaningReviewEvidence");j.remove("meaningReviewModel");
                 if("Reviewed".equals(j.optString("researchStatus")))j.put("researchStatus","Needs research");
             }
-            if(thaiManual!=null){j.put("thaiReading",manualValue).put("thaiReadingWord",token);}if(b!=null&&books.contains(b)&&!j.has("bookId"))j.put("bookId",b.id);if(old==null&&offset>=0)j.put("contextOffset",offset);if(j.has("bookContext")&&!ct.getText().toString().equals(passage))j.remove("bookContext");if(old==null)vocab.put(j.put("addedAt",System.currentTimeMillis()));prefs.edit().putString("vocab",vocab.toString()).putBoolean("learned:"+locale(source).toLanguageTag()+":"+token,learned.isChecked()).apply();dlg.dismiss();done.run();acknowledge("Saved to dictionary",CompletionMark.Kind.SAVE);}catch(Exception e){toast("Could not save entry");}});}
+            if(thaiManual!=null){j.put("thaiReading",manualValue).put("thaiReadingWord",token);}if(b!=null&&books.contains(b)&&!j.has("bookId"))j.put("bookId",b.id);if(old==null&&offset>=0)j.put("contextOffset",offset);if(j.has("bookContext")&&!ct.getText().toString().equals(passage))j.remove("bookContext");if(old==null)vocab.put(j.put("addedAt",System.currentTimeMillis()));prefs.edit().putString("vocab",vocab.toString()).putBoolean("learned:"+locale(source).toLanguageTag()+":"+token,learned.isChecked()).apply();dlg.dismiss();done.run();acknowledge("Saved to dictionary",CompletionMark.Kind.SAVE);if(pictureHint.getVisibility()==View.VISIBLE)choosePictureSense(j);}catch(Exception e){toast("Could not save entry");}});}
     private void entryMenu(int index){JSONObject j=vocab.optJSONObject(index);if(j==null)return;String key="learned:"+locale(j.optString("source")).toLanguageTag()+":"+j.optString("word");
         ToolMenu menu=new ToolMenu(j.optString("word"));
         java.util.function.IntConsumer choose=n->{
@@ -8144,6 +8519,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
+        openUpdateNotice(intent);
         receivePicture(intent);
     }
     private void receivePicture(Intent intent){
@@ -8879,6 +9255,20 @@ public class MainActivity extends Activity {
         }
         entrySection(form,"Expressions containing "+term,links);
     }
+    private void videoExamples(String word,String source){
+        String language=locale(source).getDisplayLanguage(Locale.ENGLISH).toLowerCase(Locale.ROOT);
+        LinearLayout form=studioForm();
+        add(form,text(word,Design.WORD,ink,false));gap(form,10);
+        add(form,text("Only the expression is shared when you choose a site.",14,muted,false));gap(form,12);
+        if(Arrays.asList("arabic","chinese","dutch","english","french","german","greek","hebrew","hindi",
+                "italian","japanese","korean","polish","portuguese","russian","spanish","swedish","thai","turkish","vietnamese").contains(language)){
+            groupRow(form,"YouGlish","Spoken examples",()->openUrl("https://youglish.com/pronounce/"+android.net.Uri.encode(word)+"/"+language));
+            divider(form);
+        }
+        groupRow(form,"YouTube","Video search",()->openUrl("https://www.youtube.com/results?search_query="+android.net.Uri.encode("\""+word+"\"")));
+        add(form,text("YouTube results may match a title or description. Spoken matches aren’t guaranteed.",13,muted,false));
+        formSheet("In real life",form,"Done",Dialog::dismiss);
+    }
     private void fullEntry(List<Integer> records){
         if(records.isEmpty())return;
         String key=identity(vocab.optJSONObject(records.get(0)));
@@ -8896,6 +9286,7 @@ public class MainActivity extends Activity {
                 TextView term=text(word,Design.WORD,ink,false);term.setTextLocale(locale(source));weight(row,term);
                 row.addView(iconButton("audio","Pronounce word",()->speak(word,source)));
             }else{gap(form,16);weight(row,text("Saved entry",Design.LABEL,muted,false));}
+            row.addView(iconButton("image","Visual reference",()->{dialog[0].dismiss();choosePictureSense(entry);}));
             row.addView(link("Edit",()->{dialog[0].dismiss();editEntry(null,-1,"","","","",entry,()->{if(screen==2)showWords();else{closeDictionary();refreshSelection();}});}));
             row.addView(iconButton("more","More options",()->{dialog[0].dismiss();if(screen!=2){closeDictionary();dictionaryTab=1;showWords();}entryMenu(i);}));
             add(form,row);entryToneFlow(form,entry);
@@ -8917,6 +9308,7 @@ public class MainActivity extends Activity {
                     if(i==records.get(0)){
                         exploreRow(form,"library",getString(R.string.explore_books),()->inBooks(entry));
                         exploreRow(form,"files",getString(R.string.explore_links),()->connections(entry));
+                        exploreRow(form,"audio","In real life",()->videoExamples(word,source));
                     }
                     LinearLayout grammar=vertical();
                     for(String use:functions){

@@ -316,3 +316,13 @@ The first action shows a short lesson, a due review or the next unanswered form 
 Learn all includes every lesson in a continuous run, including forms previously studied, with a separate bookmark per language and script. Changing letter order affects new sets. Progress is shared between short lessons and Learn all. Leaving before grading keeps the current form unanswered. Ratings retain the existing review intervals.
 
 Thai consonant recall asks for the initial sound. The speaker models that sound in a syllable with a long vowel. Letter name opens the traditional name and its example separately. The sound cues are approximate guides for English speakers (see the [Thai script guide](https://www.expatden.com/wlt/downloads/Thai-script-guidebook-Veradej.pdf)). A consonant class question asks for a tone class instead.
+
+### Study and language access
+
+Study uses four choices. Flashcards, Missing word and Match share the active personal dictionary and practice filters. The two short games sample up to about 500 senses, omit duplicate answer labels, and leave review dates untouched. Missing word requires a saved translated example containing a single exact occurrence. Matching is textual and cannot guarantee semantic uniqueness. Leaving a game ends its round.
+
+After a set, Repeat lesson retains the order. Shuffle and repeat randomises that set. Practise missed letters starts a shorter round. These repetitions do not change review intervals. Learn all includes rare forms. Sinhala has a reading guide covering vowels, consonants and signs. Research distinguishes written and spoken usage. Coverage is not a linguistic accuracy assessment.
+
+The image button during editing opens the picker after a successful save. In a saved entry it opens immediately. In real life opens an external YouGlish or YouTube search only on request. Video search is not transcript verification.
+
+In Settings → Speech, choose a language and preview its installed voices. Availability depends on Android. The optional separate eSpeak NG Android engine supplies synthetic male and female styles where supported. Open that engine once after installation to initialise its data. No system-wide engine change is needed. Native voice gender is only labelled if identified by name. Sinhala requires a compatible engine. Pāli playback remains approximate.

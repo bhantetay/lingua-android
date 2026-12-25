@@ -62,7 +62,7 @@ final class StudyProfile {
     String guidance(){
         switch(from){
             case "th":return "Mark Thai tones and vowel length. Distinguish classifiers, particles, regional usage and register.";
-            case "si":return "Distinguish spoken and literary Sinhala, register, case, verb forms and honorifics. Give accessible Latin readings with vowel length and retroflex distinctions. Verify Pāli and Sanskrit origins separately.";
+            case "si":return "Distinguish spoken and literary Sinhala, register, case, verb forms and honorifics. Give accessible Latin readings with vowel length and retroflex distinctions. Preserve the original Sinhala spelling and distinguish the attested form from its citation form. For nouns explain number, definiteness, postpositions and case where relevant. For verbs identify the stem, tense, polarity, modality and person marking where supported. Preserve the register of authentic examples. Explain a common conversational counterpart to a literary form or vice versa only when independently attested. Distinguish spelling from colloquial pronunciation and use one consistent reading convention for headwords and examples. Verify Pāli and Sanskrit origins separately.";
             case "pi":return "Preserve Pāli diacritics in Roman readings, including long vowels, retroflexes and niggahīta. Give the lemma, root when supported, case, gender, number or verb analysis and compound or sandhi breakdown as applicable. Cite attested passages with text and passage references. Distinguish canonical from commentarial usage.";
             case "ja":return "Give contextual kana and learner romanization. Distinguish kanji readings, particles, inflection and politeness.";
             case "es":return "Check gender, number, verb conjugation, stressed syllable, regional differences and register.";
@@ -90,6 +90,7 @@ final class StudyProfile {
     String adapt(String rules){
         if(original())return rules;
         rules=rules.replace(ResearchStandard.IMAGE_EXAMPLE,"");
+        if(!thai())rules=rules.replace("tone-marked reading","learner reading");
         if(!thai())rules=rules.replace(TranslationFidelity.THAI,"");
         if(!thai())rules=rules.replace("For Thai include nominalisations, genuine modifier patterns, relevant classifiers and attested aspect constructions where useful. ","")
             .replace("Use familiar tone-marked romanisation for Thai. ","")

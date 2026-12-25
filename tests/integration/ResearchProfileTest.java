@@ -50,6 +50,7 @@ public class ResearchProfileTest {
                 if(p!=th){
                     assert !rules.contains("For Thai")&&!rules.contains("tone-marked")&&!rules.contains("Isan");
                     assert rules.contains(p==pi?"niggahīta":"spoken and literary Sinhala");
+                    if(p==si)assert rules.contains("citation form")&&rules.contains("colloquial pronunciation");
                     assert rules.contains("standardEquivalent")&&!rules.contains("Thai");
                 }
             }

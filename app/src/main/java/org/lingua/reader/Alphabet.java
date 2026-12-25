@@ -215,7 +215,7 @@ final class Alphabet {
         if(fields.length!=3)return null;
         try{
             int mode=Integer.parseInt(fields[0]),pos=Integer.parseInt(fields[1]),correct=Integer.parseInt(fields[2]);
-            if(mode<0||mode>4||mode!=4&&rows.length>11||pos<0||pos>=rows.length-1||correct<0||correct>pos)return null;
+            if(mode<0||mode>4||mode<3&&rows.length>11||pos<0||pos>=rows.length-1||correct<0||correct>pos)return null;
             Map<String,Card> byId=new HashMap<>();
             for(Card c:all())byId.put(c.id(),c);
             List<Card> cards=new ArrayList<>();

@@ -7,6 +7,7 @@ public class AlphabetTest {
         assert th.groups.get("Consonants").size()==44;
         assert th.groups.get("Consonant classes").size()==44;
         assert si.groups.get("Consonants").size()==41;
+        assert si.resume(new Alphabet.Session(si.groups.get("Consonants"),3,1,0).encode()).cards.size()==41;
         for(int i=0;i<5;i++)assert th.groups.get("Tone marks").get(i).tone==i;
         for(Alphabet a:Arrays.asList(th,si,new Alphabet("pi",0),new Alphabet("pi",1),new Alphabet("pi",2),new Alphabet("pi",3))){
             Set<String> ids=new HashSet<>();

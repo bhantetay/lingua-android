@@ -31,3 +31,5 @@ Open a book’s menu in Library and choose Add cover or Change cover. The same p
 Fit keeps the entire picture. Fill centres it and trims the edges. The portrait JPEG is stored offline and uses the existing book backup file format. Original artwork is retained for restoration on this device. The bundled sample stores its selection locally without creating an extra book. Online image availability and resolution depend on the source.
 
 Google Images records the visible thumbnail at touch-down. A larger preview replaces it only if its sampled colours and layout match. When verification fails, the original thumbnail may be lower resolution. Check the preview before saving the cover.
+
+Library → Folders lists named folders and Unfiled. All books clears filters. Tap Grid or List to change layout and preview small, medium or large covers. On narrow screens or at large font scales the grid can use a single column or fall back to rows. The streak counts local calendar days the app is opened, starting on the first launch of this version. No reading activity is transmitted.
