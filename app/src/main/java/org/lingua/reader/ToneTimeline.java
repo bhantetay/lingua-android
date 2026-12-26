@@ -96,11 +96,12 @@ final class ToneTimeline {
     static final class Clock {
         private long last;
         private float time;
-        float read(long now,float head){
+        float read(long now,float head){return read(now,head,1f);}
+        float read(long now,float head,float speed){
             if(last==0||Math.abs(head-time)>75)time=head;
             else if(head>0){
-                float expected=time+Math.max(0,now-last);
-                time=Math.max(time,Math.min(head+24,expected+.18f*(head-expected)));
+                float expected=time+Math.max(0,now-last)*speed;
+                time=Math.max(time,Math.min(head+24*speed,expected+.18f*(head-expected)));
             }
             last=now;
             return time;

@@ -334,3 +334,5 @@ Study shows flashcards, missing-word practice and matching for the selected dict
 Voice names come from the installed engine. Preview a numbered voice before labelling it with the pencil. Labels are local to that voice, language and engine. Available voices depend on installed speech data. A label does not change the sound.
 
 Gemini word lookups use one structured answer for translation, explanation and definitions across language pairs. The translation speed check uses a fixed sample for the selected language, independent of private reading material.
+
+Sheet edits to other fields of an unchanged word and meaning can now merge with phone edits. Simultaneous changes to the same field or an incompatible meaning still pause sync. A cleared optional field requires manual review, as do changes to words and meanings. Do not edit the two ID columns. Use the research import for new entries. Sync now shows conflict details in a sheet.

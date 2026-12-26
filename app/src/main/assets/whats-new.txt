@@ -1,4 +1,6 @@
-Translations when a word is missing
-With Gemini on tap enabled, the reader opens Translation automatically when there’s no dictionary match.
-Pāli in context
-The reader uses the passage and available translations to bring likely meanings forward. Full entry still shows the alternatives.
+Sinhala offline
+Download Open Sinhala Dictionary and optional word suggestions in Settings. Lingua can also find possible base forms for common endings.
+Reader playback
+The extra male and female voices now use timed audio playback at your chosen reading speed.
+Dictionary sync
+Compatible edits to different fields can sync together. Sync now shows more detail when a change needs your attention.

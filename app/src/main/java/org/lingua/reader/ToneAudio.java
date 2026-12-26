@@ -19,6 +19,8 @@ final class ToneAudio {
     private int frames,rate,format,channels,frameSize;
     private boolean invalid;
     private long started;
+    private final float speed;
+    ToneAudio(float speed){this.speed=speed;}
     ToneTimeline timeline;
     volatile boolean cancelled;
 
@@ -57,6 +59,9 @@ final class ToneAudio {
             if(track.write(data,0,data.length)!=data.length||track.setVolume(volume)!=AudioTrack.SUCCESS){
                 release();return false;
             }
+            if(speed!=1f)track.setPlaybackParams(new android.media.PlaybackParams()
+                    .allowDefaults().setPitch(1f).setSpeed(speed)
+                    .setAudioFallbackMode(android.media.PlaybackParams.AUDIO_FALLBACK_MODE_FAIL));
             return true;
         }catch(RuntimeException unavailable){release();return false;}
     }
@@ -71,8 +76,8 @@ final class ToneAudio {
     // Negative when drained. The timeout also protects against a dead audio device.
     float position(long now){
         int head=track.getPlaybackHeadPosition();
-        if(head>=frames||now-started>frames*1000L/rate+1500)return -1;
-        return clock.read(now,head*1000f/rate);
+        if(head>=frames||now-started>frames*1000L/rate/speed+1500)return -1;
+        return clock.read(now,head*1000f/rate,speed);
     }
     void release(){
         if(track!=null){track.release();track=null;}

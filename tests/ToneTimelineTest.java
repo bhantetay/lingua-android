@@ -48,6 +48,9 @@ public class ToneTimelineTest {
         }
         assert clock.read(650,500)<=524;
         clock.reset();assert clock.read(9000,500)==500;
+        clock.reset();assert clock.read(100,10,.25f)==10;
+        assert clock.read(120,10,.25f)<=15;
+        assert clock.read(200,10,.25f)<=16;
         System.out.println("Playback timing, rotated ranges, pause gaps and marker continuity passed");
     }
 }

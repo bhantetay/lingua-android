@@ -48,3 +48,9 @@ The optional index selects English glosses, grammatical information, literal mea
 In word search, inflected DPD results display a headword when it differs from the query and whenever the lemma changes. Pāli → English and pairs unsupported by the on-device translator prioritise dictionary results. For unsupported pairs, use Choose a translator to explicitly select a different provider.
 
 Reader fallback applies only to the initial tap with automatic Gemini lookup enabled and the Translation action available. A manual return to Dictionary stays there. Pāli → English ranking uses the available word translation, parallel passage and a local cue for the teaching of the Buddha. This is a heuristic. It keeps source order, personal preferences and alternate senses. Late replies do not reorder expanded details or an active selection.
+
+## Sinhala → English
+
+Optional direct downloads in Settings → Download dictionaries. No data is bundled or mirrored. Open Sinhala Database (https://github.com/ipmanlk/OSDB, sn2en.json) is linked by the MIT-listed OSDB Project (https://github.com/ipmanlk/OSDB-Project). The data repository lacks a separate licence. Do not redistribute that database without clarification. The second download uses Wickramasinghe and de Silva’s filtered V2 parallel pairs (https://github.com/kasunw22/sinhala-para-dict, MIT), reversed and filtered for obvious noise. Treat these as suggestions only. Both files are version pinned and checked before indexing. Updating either requires a new hash and a parser check.
+
+Exact lookup precedes a small set of Sinhala suffix candidates within each dictionary. A possible base form is labelled and never changes the original selection. Paired suggestions come last and only match exact forms. Homographs and base forms can still be wrong. Test SinhalaDataTest with Gson 2.11 on the classpath and optional file arguments sn2en.json and En-Si-dict-filtered-V2.tsv.

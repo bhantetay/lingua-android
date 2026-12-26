@@ -1221,7 +1221,7 @@ public class MainActivity extends Activity {
     private boolean queueSlice(int offset,boolean first){
         int end=replayEnd>=0?replayEnd:flow.chunkEnd(offset,audioSpeed,first);
         VoiceSlice slice=new VoiceSlice("continuous-"+audioGeneration+"-"+offset,offset,end);
-        if(buffered)slice.audio=new ToneAudio();
+        if(buffered)slice.audio=new ToneAudio(VoiceStyle.variant(speechStyle)?audioSpeed:1f);
         if(first){activeSlice=slice;utterance=slice.id;}else nextSlice=slice;
         String text=VoiceStyle.speech(speechStyle,speechParts.get(audioPart).text.substring(offset,end));
         if(buffered){
@@ -1275,7 +1275,7 @@ public class MainActivity extends Activity {
         if(!audioPlaying||activeSlice!=slice||slice.started)return;
         if(slice.failed||slice.ready&&!slice.audio.play()){
             // The platform voice may not provide PCM or support static playback.
-            int start=slice.start;clearSlices();tts.stop();audioGeneration++;buffered=false;
+            int start=slice.start;clearSlices();tts.stop();audioGeneration++;buffered=false;tts.setSpeechRate(audioSpeed);
             if(!queueSlice(start,true)){pauseAudio();toast("Could not start speech");}
             return;
         }
@@ -1664,9 +1664,12 @@ public class MainActivity extends Activity {
         if((audioPlaying||held)&&flow!=null&&spokenWord>=0)resumeOffset=flow.words.get(spokenWord).start;
         replayEnd=-1;mainHandler.removeCallbacks(sleepStop);audioGeneration++;audioPlaying=false;utterance="";clearSlices();if(tts!=null)tts.stop();paintSpeech(false);updateAudio();}
     private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();previousPitch=pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
-    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:selectVoice(p.lang);preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}tts.setSpeechRate(audioSpeed);previousPitch=pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
+    private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:selectVoice(p.lang);preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}previousPitch=pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
         if(toneStatus!=null)toneStatus.setText("");
-        buffered=isThai(p.lang)&&!flow.words.isEmpty();
+        // Some eSpeak variants clamp or ignore the engine rate. Scale their
+        // synthesized audio once, keeping the pitch and the timeline in source frames.
+        buffered=(isThai(p.lang)||VoiceStyle.variant(speechStyle))&&!flow.words.isEmpty();
+        tts.setSpeechRate(buffered&&VoiceStyle.variant(speechStyle)?1f:audioSpeed);
         if(buffered)tts.stop();
         if(!queueSlice(resumeOffset,true)){pauseAudio();toast("Could not start speech");return;}if(clipStart<0)prefs.edit().putInt("audio:position:"+audioBook.id,audioParagraph).putInt("audio:part:"+audioBook.id,audioPart).apply();ensureAudioVisible();paintSpeech(true);updateAudio();}
     private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;replayEnd=-1;audioGeneration++;utterance="";stopTicks();clearSlices();tts.stop();
@@ -2988,7 +2991,9 @@ public class MainActivity extends Activity {
                         for(int k=0;k<edits.length();k++){
                             JSONArray change=edits.getJSONArray(k);
                             int c=change.getInt(3);
-                            if(c==0||c==2||c==17||c==18)review.append(rows.getJSONArray(0).getString(c)).append(" · ").append(change.getString(1)).append(" → ").append(change.getString(2)).append("\n");
+                            boolean clear=change.getString(2).trim().isEmpty();
+                            if(clear||c==0||c==2||c==17||c==18)review.append(change.getString(0)).append(" · ").append(rows.getJSONArray(0).getString(c))
+                                .append(" · ").append(change.getString(1)).append(" → ").append(clear?"Clear field":change.getString(2)).append("\n");
                         }
                         JSONArray observed=new JSONArray(rows.toString());
                         Map<String,JSONArray> keyed=new HashMap<>();
@@ -3041,7 +3046,7 @@ public class MainActivity extends Activity {
                 int meanings=DictionarySync.meaningCount(rows),words=DictionarySync.wordCount(ids);
                 runOnUiThread(()->pilotEnd("Verified "+words+" words · "+meanings+" meanings",true));
             }catch(DictionarySync.Conflict ex){
-                runOnUiThread(()->pilotEnd("Sync paused · The sheet or meaning list changed. Check both copies.",false));
+                runOnUiThread(()->pilotEnd("Sync paused · "+ex.getMessage(),false));
             }catch(Exception ex){
                 String message=id.isEmpty()?"Creation unconfirmed · Check Google Drive before retrying.":"Could not verify · Check your connection and tap Sync now.";
                 runOnUiThread(()->pilotEnd(message,false));
@@ -3057,7 +3062,13 @@ public class MainActivity extends Activity {
         if(caption!=null&&caption.isAttachedToWindow())caption.setText(message);
         if(pilotDirty){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,3500);}
         if(pilotOrigin!=body)return;
-        if(pilotManual)toast(message);
+        if(pilotManual&&!success&&message.startsWith("Sync paused")){
+            LinearLayout form=studioForm();
+            add(form,text(message.substring("Sync paused · ".length()),Design.BODY,ink,false));
+            gap(form,12);
+            add(form,link("Open spreadsheet",()->openUrl("https://docs.google.com/spreadsheets/d/"+syncState.getString("id","")+"/edit")));
+            formSheet("Sync paused",form,"Done",Dialog::dismiss);
+        }else if(pilotManual)toast(message);
         if(success&&pilotManual)dictionarySync();
     }
     private StudyProfile pendingStudy;
@@ -5142,7 +5153,7 @@ public class MainActivity extends Activity {
                     if(!pack.source.equals(src)||!pack.target.equals(dst)||!localDictionaries.installed(pack))continue;
                     try{
                         for(LocalDictionaries.Hit hit:localDictionaries.lookup(pack,word))
-                            found.add(new WordSenses.Sense(pack.label(),hit.meaning,hit.pos,hit.detail));
+                            found.add(new WordSenses.Sense(LocalDictionaries.source(pack,hit,word),hit.meaning,hit.pos,hit.detail));
                         choices.addAll(localDictionaries.suggest(pack,word));
                     }catch(Exception error){failed=true;}
                 }
@@ -7531,7 +7542,7 @@ public class MainActivity extends Activity {
                     if(Thread.currentThread().isInterrupted())return;
                     try{
                         for(LocalDictionaries.Hit hit:localDictionaries.lookup(p,word))
-                            found.add(new WordSenses.Sense(p.label(),hit.meaning,hit.pos,hit.detail));
+                            found.add(new WordSenses.Sense(LocalDictionaries.source(p,hit,word),hit.meaning,hit.pos,hit.detail));
                     }catch(Exception e){failed=true;}
                 }
                 boolean incomplete=failed;
@@ -9821,7 +9832,7 @@ public class MainActivity extends Activity {
         boolean match=false;
         for(LocalDictionaries.Pack p:catalogue)if(p.source.equals(study.from)&&p.target.equals(study.to)){
             match=true;boolean installed=localDictionaries.installed(p);
-            menu.item(installed?"book":"download",p.name+(p==PaliDictionary.PACK?(installed?" · Installed":" · 22 MB"):installed?" · Installed":""),true,()->dictionaryPackMenu(p));
+            menu.item(installed?"book":"download",p.name+(installed?" · Installed":p==PaliDictionary.PACK?" · 22 MB":p==LocalDictionaries.SINHALA?" · 5.5 MB":p==LocalDictionaries.PARALLEL?" · 10 MB":""),true,()->dictionaryPackMenu(p));
         }
         if(!match)add(menu.rows,text("No download for this pair yet. Browse other languages or import a dictionary.",14,muted,false));
         menu.item("languages","Browse all languages",true,()->browsePacks(catalogue));
@@ -9890,7 +9901,13 @@ public class MainActivity extends Activity {
             }
             info.show();return;
         }
-        boolean has=localDictionaries.installed(p);ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> commands=new ArrayList<>();if(!p.url.isEmpty()){labels.add(has?"Refresh pack":"Download pack");commands.add(()->alert().setTitle("Download dictionary?").setMessage(p.label()+"\n\n"+p.credit+"\n\nDownloads data to this device for offline use. Review the source terms before continuing.").setNeutralButton("Source terms",(a,b)->openUrl(p.id.startsWith("wikdict-")?"https://creativecommons.org/licenses/by-sa/4.0/":p.id.startsWith("lex-")?"https://github.com/brianbv/lexitron-data/blob/main/LICENSE.txt":"https://en.wiktionary.org/wiki/Wiktionary:Copyrights")).setNegativeButton("Cancel",null).setPositiveButton("Download",(a,b)->runDictionaryInstall(p,null)).show());}labels.add("Source & licence");commands.add(()->{LinearLayout form=studioForm();TextView details=text(localDictionaries.credits(p),Design.BODY,ink,false);details.setTextIsSelectable(true);add(form,details);Dialog dlg=new Dialog(this);dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout head=horizontal();head.setPadding(d(16),d(8),d(8),0);weight(head,text("Source & licence",Design.SECTION,ink,true));head.addView(iconButton("close","Close",dlg::dismiss));add(shell,head);shell.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));dlg.setContentView(shell);showSheet(dlg,getResources().getDisplayMetrics().heightPixels*75/100);});if(has){labels.add("Remove downloaded pack");commands.add(()->confirmSheet("Remove dictionary?","Saved vocabulary is retained.","Remove",()->{if(dictionaryBusy){toast("A dictionary operation is running");return;}try{localDictionaries.remove(p);toast("Dictionary removed");reloadSegmentationLexicon();}catch(Exception e){toast(e.getMessage());}}));}ToolMenu menu=new ToolMenu(p.name);
+        boolean has=localDictionaries.installed(p);ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> commands=new ArrayList<>();if(!p.url.isEmpty()){labels.add(has?"Refresh pack":"Download pack");commands.add(()->alert().setTitle("Download dictionary?").setMessage(p.label()+"\n\n"+p.credit+"\n\nDownloads data to this device for offline use. Review the source terms before continuing.").setNeutralButton("Source terms",(a,b)->openUrl(p==LocalDictionaries.SINHALA?SinhalaData.PROJECT:p==LocalDictionaries.PARALLEL?SinhalaData.DATASET+"/blob/main/LICENSE":p.id.startsWith("wikdict-")?"https://creativecommons.org/licenses/by-sa/4.0/":p.id.startsWith("lex-")?"https://github.com/brianbv/lexitron-data/blob/main/LICENSE.txt":"https://en.wiktionary.org/wiki/Wiktionary:Copyrights")).setNegativeButton("Cancel",null).setPositiveButton("Download",(a,b)->runDictionaryInstall(p,null)).show());}labels.add("Source & licence");commands.add(()->{LinearLayout form=studioForm();TextView details=text(localDictionaries.credits(p),Design.BODY,ink,false);details.setTextIsSelectable(true);add(form,details);Dialog dlg=new Dialog(this);dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout head=horizontal();head.setPadding(d(16),d(8),d(8),0);weight(head,text("Source & licence",Design.SECTION,ink,true));head.addView(iconButton("close","Close",dlg::dismiss));add(shell,head);shell.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));dlg.setContentView(shell);showSheet(dlg,getResources().getDisplayMetrics().heightPixels*75/100);});if(has){labels.add("Remove downloaded pack");commands.add(()->confirmSheet("Remove dictionary?","Saved vocabulary is retained.","Remove",()->{if(dictionaryBusy){toast("A dictionary operation is running");return;}try{localDictionaries.remove(p);toast("Dictionary removed");reloadSegmentationLexicon();}catch(Exception e){toast(e.getMessage());}}));}ToolMenu menu=new ToolMenu(p.name);
+        if(p==LocalDictionaries.SINHALA||p==LocalDictionaries.PARALLEL){
+            add(menu.rows,text(p==LocalDictionaries.SINHALA?
+                "Look up over 72,000 Sinhala words and phrases offline. When the spelling differs, you may see a possible base form.":
+                "Extra suggestions from paired Sinhala and English words. Some matches are approximate. Check them in context.",14,ink,false));
+            gap(menu.rows,12);
+        }
         int action=0;
         if(!p.url.isEmpty()){menu.item("download",labels.get(action),true,commands.get(action));action++;}
         menu.item("file-text",labels.get(action),true,commands.get(action));

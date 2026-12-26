@@ -105,3 +105,5 @@ Tone Flow checks ambiguous Thai tokens against surrounding expressions in the lo
 Long passages start with a short group of words. The next group queues during playback, with its own pitch buffer. Word offsets remain relative to the full sentence. Sentence navigation and pause settings apply at the original boundaries. Voices may pause briefly between groups. In saved entries, tap the pronunciation row to expand the tone chart.
 
 Lingua requests the current book’s voice when the engine becomes ready and when switching books. This loads the language without sending book text or playing silent audio. Cold engine startup time still depends on the device.
+
+Reader playback with eSpeak variants uses normal-rate synthesis followed by pitch-preserving AudioTrack speed adjustment. Timeline positions use source frames and the timeout includes speed. Engines without buffered playback fall back to the system speech rate, which may be limited. Dictionary pronunciation remains separate.

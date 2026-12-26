@@ -49,6 +49,14 @@ public class ResearchSyncTest {
         reject(base,local,remote);
         JSONArray notes=DictionarySync.notes(base,base,remote);
         assert notes.length()==1;
+        JSONArray other=new JSONArray(base.toString());
+        other.getJSONArray(3).put(4,"New definition");
+        assert DictionarySync.notes(base,other,remote).length()==1;
+        JSONArray clear=new JSONArray(base.toString());
+        clear.getJSONArray(3).put(3,"");
+        assert DictionarySync.notes(base,base,clear).length()==1;
+        clear.getJSONArray(3).put(2,"");
+        try{DictionarySync.notes(base,base,clear);throw new AssertionError();}catch(DictionarySync.Conflict e){assert e.getMessage().contains("Row 4");}
         detail.put("usage","=1+1");
         DictionarySync.applyNotes(entries,ids,notes,false);
         assert detail.getString("usage").equals("a sheet edit");

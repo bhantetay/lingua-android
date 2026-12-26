@@ -288,32 +288,50 @@ final class DictionarySync {
     }
     // Work on a copy. Validate every row before the caller applies any notes.
     static JSONArray notes(JSONArray base,JSONArray local,JSONArray remote)throws Exception{
-        if(remote==null||remote.length()!=base.length()||local.length()!=base.length())throw new Conflict();
+        if(remote==null||remote.length()!=base.length()||local.length()!=base.length())
+            throw new Conflict("The dictionary row count changed. Check added or deleted rows and their Sense IDs.");
+        if(!remote.getJSONArray(0).toString().equals(base.getJSONArray(0).toString()))
+            throw new Conflict("The Dictionary column headings changed. Check row 1.");
         JSONArray observed=new JSONArray(base.toString()),updates=new JSONArray();
         Map<String,JSONArray> byKey=new HashMap<>();
+        Map<String,Integer> line=new HashMap<>();
         int last=HEADER.length-1;
         for(int i=1;i<remote.length();i++){
             JSONArray r=remote.getJSONArray(i);
-            if(byKey.put(r.optString(last),r)!=null)throw new Conflict();
+            if(r.optString(last).isEmpty()||byKey.put(r.optString(last),r)!=null)
+                throw new Conflict("Check the missing or duplicate Sense ID in row "+(i+1)+".");
+            line.put(r.optString(last),i+1);
         }
         for(int i=1;i<base.length();i++){
             JSONArray before=base.getJSONArray(i),phone=local.getJSONArray(i);
             String key=before.getString(last);
             JSONArray sheet=byKey.get(key);
-            if(sheet==null)throw new Conflict();
-            if(sheet.length()!=HEADER.length)throw new Conflict();
+            if(sheet==null)throw new Conflict("Missing Sense ID "+key+" in the Dictionary tab.");
+            if(sheet.length()!=HEADER.length||!sheet.optString(last-1).equals(before.optString(last-1)))
+                throw new Conflict("Check the Family ID and columns in row "+line.get(key)+".");
             for(int c=0;c<FIELDS.length;c++){
                 String value=sheet.optString(c),old=before.getString(c);
                 if(old.equals(value))continue;
                 observed.getJSONArray(i).put(c,value);
                 if(phone.getString(c).equals(value))continue;
-                if(before.optString(0).isEmpty()||!before.toString().equals(phone.toString())||value.trim().isEmpty()
-                    ||value.trim().startsWith("=")||value.length()>4000||!(sheet.get(c) instanceof String))throw new Conflict();
-                checkReading(sheet,c);
-                if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict();
-                if(c==0&&(value.trim().isEmpty()||("Thai".equals(base.getJSONArray(0).optString(0))&&!ThaiReading.thai(value))||value.length()>180))throw new Conflict();
-                if(c==16&&!value.matches("Researched|Not researched"))throw new Conflict();
-                if((FIELDS[c].toLowerCase(Locale.ROOT).contains("source"))&&!value.startsWith("https://"))throw new Conflict();
+                String where="Row "+line.get(key)+" · "+base.getJSONArray(0).getString(c);
+                // A change to another field is compatible unless it changes which
+                // word or sense this field describes. Keep true conflicts intact.
+                if(before.optString(0).isEmpty()||phone.optString(0).isEmpty())
+                    throw new Conflict(where+" belongs to a retired meaning. Check the original entry.");
+                if(!old.equals(phone.optString(c))||!before.optString(0).equals(phone.optString(0))||
+                        !before.optString(2).equals(phone.optString(2))||
+                        ((c==0||c==2)&&!before.toString().equals(phone.toString())))
+                    throw new Conflict(where+" changed on both sides. Compare this entry before syncing.");
+                if(value.trim().startsWith("=")||value.length()>4000||!(sheet.get(c) instanceof String))
+                    throw new Conflict(where+" needs plain text up to 4,000 characters.");
+                try{checkReading(sheet,c);}catch(Conflict bad){throw new Conflict(where+" has an incomplete pronunciation.");}
+                if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict(where+" needs a single meaning.");
+                if(c==0&&(value.trim().isEmpty()||("Thai".equals(base.getJSONArray(0).optString(0))&&!ThaiReading.thai(value))||value.length()>180))
+                    throw new Conflict(where+" needs a valid headword.");
+                if(c==16&&!value.matches("Researched|Not researched"))throw new Conflict(where+" needs a research status.");
+                if(!value.isEmpty()&&FIELDS[c].toLowerCase(Locale.ROOT).contains("source")&&!value.startsWith("https://"))
+                    throw new Conflict(where+" needs a secure source link.");
                 updates.put(new JSONArray().put(key).put(old).put(value).put(c));
             }
         }
@@ -338,7 +356,7 @@ final class DictionarySync {
             String sense=meanings.get(slot);
             if(shared(c)){
                 String prior=sharedValues.put(id+":"+c,value);
-                if(prior!=null&&!prior.equals(value))throw new Conflict();
+                if(prior!=null&&!prior.equals(value))throw new Conflict("Different "+HEADER[c]+" values for the same word. Check Sense ID "+edit.getString(0)+".");
                 if(c==1&&manual(e))throw new Conflict("A saved manual reading differs from Sheets. Check the pronunciation before syncing.");
                 e.put(FIELDS[c],value);continue;
             }
@@ -346,7 +364,7 @@ final class DictionarySync {
                 Set<String> researched=new LinkedHashSet<>();
                 for(String m:meanings)if(ResearchProgress.done(e,m))researched.add(m);
                 if(c==2){
-                    if(meanings.contains(value)||!value.equals(PersonalLexicon.spelling(value)))throw new Conflict();
+                    if(meanings.contains(value)||!value.equals(PersonalLexicon.spelling(value)))throw new Conflict("Duplicate or untrimmed meaning. Check Sense ID "+edit.getString(0)+".");
                     JSONObject details=e.optJSONObject("senseDetails");
                     if(details!=null&&details.has(value))throw new Conflict();
                     if(details!=null&&details.has(sense))details.put(value,details.remove(sense));
@@ -379,7 +397,7 @@ final class DictionarySync {
             if(index==null||!key.equals(next.getString(HEADER.length-1))||!old.getString(HEADER.length-2).equals(next.getString(HEADER.length-2)))throw new Conflict();
             JSONArray actual=remote.getJSONArray(index);
             if(actual.toString().equals(next.toString()))continue;
-            if(!actual.toString().equals(old.toString()))throw new Conflict();
+            if(!actual.toString().equals(old.toString()))throw new Conflict("Row "+(index+1)+" differs in Sheets. Enable Receive edits from Sheets or review this row.");
             for(int c=0;c<HEADER.length-1;c++)if(!next.getString(c).equals(old.getString(c))){
                 checkReading(next,c);
                 edits.put(new JSONObject().put("range","Dictionary!"+(c<26?"":"A")+(char)('A'+c%26)+(index+1))
