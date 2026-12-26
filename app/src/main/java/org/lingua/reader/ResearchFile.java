@@ -159,6 +159,7 @@ final class ResearchFile {
     static class Proposal {
         final int index;
         final JSONObject before,after;
+        final Map<String,String> shared=new LinkedHashMap<>();
         Proposal(int index,JSONObject before,JSONObject after){this.index=index;this.before=before;this.after=after;}
     }
     static List<Proposal> parse(String text,JSONArray vocab)throws Exception{
@@ -231,6 +232,7 @@ final class ResearchFile {
             int index=ids.get(id);
             result.compare(index,vocab.getJSONObject(index),grouped.get(id));
         }
+        GlossContrast.compare(vocab,result.changes);
         return result;
     }
     private static String identity(String source,String target,String word){

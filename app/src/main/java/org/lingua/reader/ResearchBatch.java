@@ -322,6 +322,7 @@ final class ResearchBatch {
                 issue.index=index;result.issues.add(issue);
             }
         }
+        GlossContrast.compare(entries,result.changes);
         return result;
     }
     private static void requireExamples(JSONObject row)throws IOException{

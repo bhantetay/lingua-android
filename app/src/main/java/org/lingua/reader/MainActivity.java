@@ -3147,6 +3147,7 @@ public class MainActivity extends Activity {
                 add(content,text("Was  "+was.trim(),Design.LABEL,muted,false));gap(content,3);
             }
             add(content,equivalent(r.optString(2),r.optString(17),Design.EMPHASIS,r.optString(18)));
+            if(!item.shared.isEmpty())add(content,text("Also translated this way · "+item.shared,Design.LABEL,accent,false));
             weight(row,content);add(form,row);
         }
         LinearLayout detail=vertical();detail.setVisibility(View.GONE);add(form,detail);
@@ -3555,6 +3556,10 @@ public class MainActivity extends Activity {
                 String label=(pos.isEmpty()?first:getString(R.string.review_gloss,first,pos))+EntryText.suffix(qualifier(entry,first));
                 gloss.setText(meanings.size()>1?getString(R.string.review_more,label,meanings.size()-1):label);
                 String definition=ResearchFile.detail(entry,first).optString("definition");
+                if(showProposal&&!change.shared.isEmpty()){
+                    Map.Entry<String,String> match=change.shared.entrySet().iterator().next();
+                    definition="Also translated as “"+match.getKey()+"” · "+match.getValue();
+                }
                 note.setText(definition);note.setVisibility(definition.isEmpty()?GONE:VISIBLE);
                 check.setContentDescription("Include "+word);
                 check.setOnCheckedChangeListener(null);check.setChecked(selected.contains(change.index));
@@ -3622,6 +3627,8 @@ public class MainActivity extends Activity {
             for(String meaning:senses){
                 gap(form,16);
                 labelled(form,equivalent((senses.size()>1?(++n)+".  ":"")+meaning,ResearchFile.role(entry,meaning),Design.SECTION,qualifier(entry,meaning)),entry,meaning);
+                if(preview&&change.shared.containsKey(meaning))
+                    add(form,text("Also translated this way · "+change.shared.get(meaning),Design.LABEL,accent,false));
                 JSONObject sense=ResearchFile.detail(entry,meaning);
                 String definition=sense.optString("definition");
                 if(!definition.isEmpty()){

@@ -39,6 +39,7 @@ final class ResearchStandard {
         if(!rules.contains(IMAGERY))rules+="\n\n"+IMAGERY;
         if(!rules.contains(IMAGE_EXAMPLE))rules+="\n"+IMAGE_EXAMPLE;
         if(!rules.contains(GrammarUses.RULES))rules+="\n\n"+GrammarUses.RULES;
+        if(!rules.contains(GlossContrast.RULES))rules+="\n\n"+GlossContrast.RULES;
         if(!rules.contains(CHECK))rules+="\n\n"+CHECK;
         if(!rules.contains(ReadingQuality.RULES))rules+="\n\n"+ReadingQuality.RULES;
         if(!rules.contains(UsageLabels.RULES))rules+="\n\n"+UsageLabels.RULES;
@@ -82,7 +83,7 @@ final class ResearchStandard {
 
         14. Entry checklist
         Check the original headword and transliteration, precise English equivalent, part of speech, definition, source grammar, notes, direct word family, synonym distinctions, antonyms, origin, literal analysis, regional usage, examples, translations and links. Keep one sense per result. Each Thai word in an explanation needs its reading and English meaning. Every Thai sentence needs full transcription and translation. Use the same English anchor consistently wherever the evidence permits. Verify the grammatical role for each related word separately. Include its reading, English equivalent and part of speech. If a category is inapplicable or unverified, leave it unfilled rather than guessing. Keep the main Dictionary’s existing layout and family formulas.
-        """.trim()+"\n\n"+CHECK+"\n\n"+GrammarUses.RULES+"\n\n"+FIDELITY+"\n\n"+IMAGERY+"\n"+IMAGE_EXAMPLE+"\n\n"+ReadingQuality.RULES+"\n\n"+UsageLabels.RULES+"\n\n"+ResearchPhrases.RULES+"\n\n"+WordRelations.RULES.trim()+"\n\n"+IDEAS;
+        """.trim()+"\n\n"+CHECK+"\n\n"+GrammarUses.RULES+"\n\n"+GlossContrast.RULES+"\n\n"+FIDELITY+"\n\n"+IMAGERY+"\n"+IMAGE_EXAMPLE+"\n\n"+ReadingQuality.RULES+"\n\n"+UsageLabels.RULES+"\n\n"+ResearchPhrases.RULES+"\n\n"+WordRelations.RULES.trim()+"\n\n"+IDEAS;
 
     static String fromRows(JSONArray rows)throws Exception{
         if(rows==null||rows.length()<15)throw new IOException("The master prompt is incomplete.");

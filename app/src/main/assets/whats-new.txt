@@ -1,6 +1,4 @@
-New words from Sheets
-Review new spreadsheet entries alongside their meanings. Lingua keeps words saved on your phone while you were away.
-Review by word
-Tap a headword to compare the details before applying changes.
-Slow reading
-Offline voices read slowly first. Lingua adds any remaining slowdown for very slow playback.
+Clearer dictionary entries
+Research prompts now ask for a short distinction beside shared translations, so you can compare words as you scroll.
+Compare during review
+When translations look alike, Lingua shows the other word in research and spreadsheet reviews. You can still save genuine synonyms.
