@@ -7505,7 +7505,14 @@ public class MainActivity extends Activity {
             render[0].run();
         };
         reload[0]=showAi;
+        boolean[] firstLookup={true};
+        boolean pali=src.equals("pi")&&dst.equals("en");
+        java.util.function.Supplier<String> contextualGloss=()->cache.getString(studyKey.get()+"Translation",
+            cache.getString(bundleKey.apply(GeminiStudy.LEGACY_PROMPT)+"Translation",""));
         Runnable showLocal=()->{
+            boolean fallback=firstLookup[0]&&fromSelection&&automatic&&chosen[0].ready()&&
+                !studySection.get().isEmpty()&&actionTabs.containsKey("Translation")&&!wide[0];
+            firstLookup[0]=false;
             reset.run();dictionaryMode[0]=true;busy[0]=true;int request=sequence.get();
             String requested=prefs.getString(sourceKey,"");
             String parallelContext=dst.equals("en")?paragraphTranslation(b,i):"";
@@ -7539,7 +7546,12 @@ public class MainActivity extends Activity {
                     busy[0]=false;packs.clear();packs.addAll(installed.values());
                     sourceName[0]=picked.isEmpty()?"All sources":installed.get(picked).name;
                     JSONObject personal=findEntry(b,word);
-                    senses.addAll(ReaderLookup.results(personal==null?null:personalSense(personal),found,parallelContext,offline,picked.isEmpty()));
+                    if(pali)SenseRanking.pali(found,shortText,contextualGloss.get(),parallelContext);
+                    senses.addAll(ReaderLookup.results(personal==null?null:personalSense(personal),found,pali?"":parallelContext,offline,picked.isEmpty()));
+                    if(fallback&&senses.isEmpty()&&personal==null&&!selecting[0]&&!incomplete&&
+                            (!Ai.freeOnly.getAsBoolean()||!contextualGloss.get().isEmpty())){
+                        actionTabs.get("Translation").performClick();return;
+                    }
                     instant[0]=senses.isEmpty()?null:senses.get(0);
                     if(incomplete)message[0]="Some sources could not be read. Check Manage dictionaries.";
                     else if(!requested.equals(picked))message[0]="Preferred dictionary unavailable. Showing all sources.";
@@ -7601,6 +7613,11 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if(reply!=null){part[0]=reply.pos;studySound[0]=reply.pronunciation;}
+                if(pali&&reply!=null&&dictionaryMode[0]&&!busy[0]&&!selecting[0]&&expanded.isEmpty()&&
+                        !wide[0]&&scroll.getScrollY()==0&&senses.size()>1&&findEntry(b,word)==null){
+                    SenseRanking.pali(senses,shortText,reply.answer("Translation"),paragraphTranslation(b,i));
+                    if(instant[0]!=senses.get(0)){instant[0]=senses.get(0);render[0].run();}
+                }
                 if(!collecting[0]||dictionaryMode[0]||studySection.get().isEmpty())return;
                 if(reply!=null){
                     credit[0]=chosen[0].model;answer[0]=reply.answer(studySection.get());reused[0]=false;

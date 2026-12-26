@@ -6,6 +6,12 @@ public class ReaderLookupTest {
         assert ReaderLookup.headword("Headword: dhamma\nRoot: √dhar").equals("dhamma");
         assert ReaderLookup.headword("Headword: bhikkhū").equals("bhikkhū");
         assert ReaderLookup.headword("Grammar: noun").isEmpty();
+        WordSenses.Sense letter=new WordSenses.Sense("DPD","message; letter","nt","Headword: sāsana\nGrammar: nt");
+        WordSenses.Sense teaching=new WordSenses.Sense("DPD","teaching; instruction","nt",letter.detail);
+        java.util.List<WordSenses.Sense> options=java.util.Arrays.asList(letter,teaching);
+        SenseRanking.pali(options,"etaṃ buddhāna sāsanaṃ.","","");assert options.get(0)==teaching;
+        SenseRanking.pali(options,"sāsanaṃ","letter","teaching instruction");assert options.get(0)==letter;
+        SenseRanking.pali(options,"sāsanaṃ","instruction","");assert options.get(0)==teaching;
 
         assert ReaderLookup.snap(100,180,360,540)==-1;
         assert ReaderLookup.snap(180,180,360,540)==0;

@@ -1,4 +1,4 @@
-Pāli word forms
-Look up dhammo and see its headword, dhamma, above the meanings. Add Digital Pāḷi Dictionary under Settings → Download dictionaries.
-Clearer offline results
-For languages such as Sinhala and Pāli, Lingua shows your dictionary results first and skips unsupported translation requests.
+Translations when a word is missing
+With Gemini on tap enabled, the reader opens Translation automatically when there’s no dictionary match.
+Pāli in context
+The reader uses the passage and available translations to bring likely meanings forward. Full entry still shows the alternatives.
