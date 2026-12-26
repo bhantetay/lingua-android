@@ -37,7 +37,11 @@ final class SheetSenses {
         }
         List<JSONArray> rows=new ArrayList<>();
         for(int i=0;i<added.length();i++)rows.add(added.getJSONArray(i));
-        rows.sort(Comparator.comparingInt(r->Integer.parseInt(r.optString(LAST).split("-")[1])));
+        rows.sort(Comparator.comparingInt((JSONArray r)->Integer.parseInt(r.optString(LAST).split("-")[1]))
+            .thenComparingInt(r->Integer.parseInt(r.optString(LAST).substring(1).split("-")[0])));
+        StudyProfile pair=new StudyProfile(observed.getJSONArray(0).getString(0),observed.getJSONArray(0).getString(2));
+        Set<String> words=new HashSet<>();
+        for(JSONObject item:entries.values())if(pair.includes(item))words.add(PersonalLexicon.spelling(item.optString("word")));
         JSONArray checks=new JSONArray().put("");
         for(JSONArray row:rows)checks.put(row);
         DictionarySync.checkNewReadings(checks,1);
@@ -47,6 +51,19 @@ final class SheetSenses {
             String where="Row "+positions.get(key)+" · ";
             JSONArray parent=parents.get(prefix+"-1");
             JSONObject e=entries.get(ids.optString(index));
+            if(slot==1&&index==ids.length()&&index<500&&parent==null){
+                String word=r.optString(0);
+                if(!prefix.equals("W"+index)||!r.optString(LAST-1).matches("F[0-9]{1,3}")||
+                        word.isEmpty()||word.length()>180||!word.equals(PersonalLexicon.spelling(word))||
+                        (pair.thai()&&!ThaiReading.thai(word))||!words.add(word))
+                    throw new DictionarySync.Conflict(where+"check the new headword or duplicate.");
+                String id=UUID.randomUUID().toString();
+                e=new JSONObject().put("source",pair.source).put("target",pair.target).put("researchId",id)
+                    .put("word",word).put("meaning","").put("context","");
+                for(int c=1;c<DictionarySync.FIELDS.length;c++)if(DictionarySync.shared(c)&&!r.optString(c).isEmpty())
+                    e.put(DictionarySync.FIELDS[c],r.optString(c));
+                ids.put(id);copy.put(e);entries.put(id,e);parents.put(key,r);parent=r;
+            }
             if(parent==null||e==null||!r.optString(0).equals(e.optString("word"))||
                     !r.optString(LAST-1).equals(parent.optString(LAST-1)))
                 throw new DictionarySync.Conflict(where+"check the word and family for "+key+".");

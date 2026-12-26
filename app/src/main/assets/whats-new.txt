@@ -1,6 +1,6 @@
+New words from Sheets
+Review new spreadsheet entries alongside their meanings. Lingua keeps words saved on your phone while you were away.
 Review by word
-See new and updated meanings together under each word. Tap a headword to compare the details before applying changes from Google Sheets.
-Clearer slow speech
-Offline voices read slowly first. Lingua measures the result and adds only the extra slowdown needed for very slow playback.
-Sinhala offline
-Open Sinhala Dictionary and additional word suggestions are available in Settings under Download dictionaries.
+Tap a headword to compare the details before applying changes.
+Slow reading
+Offline voices read slowly first. Lingua adds any remaining slowdown for very slow playback.

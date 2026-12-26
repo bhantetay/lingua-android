@@ -25,6 +25,24 @@ public class SheetSensesTest {
         assert DictionarySync.rows(entries,ids).toString().equals(base.toString());
         try{new SheetSenses(base,new JSONArray(remote.toString()).put(second));throw new AssertionError();}
         catch(DictionarySync.Conflict expected){}
+        JSONArray linked=new JSONArray(ids.toString()),both=new JSONArray(entries.toString());
+        both.put(new JSONObject().put("word","น้ำ").put("source","Thai").put("target","English").put("meaning","water").put("researchId","b"));
+        JSONArray fresh=new JSONArray(base.getJSONArray(1).toString()).put(0,"ทางไกล").put(16,"Researched").put(2,"long-distance").put(36,"F1").put(37,"W1-1");
+        JSONArray extra=new JSONArray(fresh.toString()).put(2,"remote").put(37,"W1-2");
+        JSONArray newRemote=new JSONArray(base.toString()).put(extra).put(fresh);
+        JSONArray received=new JSONArray(base.toString()),updates=new JSONArray();
+        new SheetSenses(base,newRemote).append(both,linked,received,updates);
+        assert new SheetReview(base,received,updates).newWords==1;
+        ResearchIndex updated=new ResearchIndex(both.toString(),"[]",e->e.optString("word"),StudyProfile.THAI);
+        assert updated.groups.get(ResearchProgress.DONE).size()==1;
+        assert updated.groups.get(ResearchProgress.NEW).size()==2;
+        JSONArray verified=DictionarySync.aligned(received,DictionarySync.rows(both,linked),linked.length());
+        assert DictionarySync.changes(received,verified,newRemote).getJSONArray("data").length()==0;
+        JSONArray extended=DictionarySync.extend(linked,both);
+        JSONArray outgoing=DictionarySync.aligned(received,DictionarySync.rows(both,extended),linked.length());
+        assert outgoing.getJSONArray(4).getString(37).equals("W2-1");
+        assert outgoing.getJSONArray(4).getString(0).equals("น้ำ");
+        assert DictionarySync.expandedBase(received,outgoing,newRemote).length()==5;
         third.put(37,"W0-4");
         try{new SheetSenses(base,remote).append(new JSONArray(entries.toString()),ids,new JSONArray(base.toString()),new JSONArray());throw new AssertionError();}
         catch(DictionarySync.Conflict expected){}

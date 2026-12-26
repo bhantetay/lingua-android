@@ -340,3 +340,6 @@ Sheet edits to other fields of an unchanged word and meaning can now merge with 
 Linked words can also receive additional senses from Sheets. Use the existing family and word ID with the next consecutive sense number. Sorting is supported. Repeated English glosses require a distinguishing qualifier, which is included in the local key and kept separate in Sheets. Unknown IDs, gaps, invalid fields and missing rows are not silently imported.
 
 The Sheets review groups by headword, shows prior and incoming meanings and reveals changed fields when the heading is tapped. Apply all changes commits the complete verified batch.
+
+When new linked IDs arrive from both sides, validate and review the consecutive sheet slots first. Unsent local words retain their identities and receive fresh slots on the next pass. Adding entirely new words replaces the last spreadsheet undo point. Individual words can be removed separately.
+The active dictionary and research screens rebuild their status index on receipt and undo, without waiting for a tab switch.

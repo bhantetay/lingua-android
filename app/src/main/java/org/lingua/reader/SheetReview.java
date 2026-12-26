@@ -11,7 +11,7 @@ final class SheetReview {
         Item(JSONArray prior,JSONArray next){this.prior=prior;this.next=next;}
     }
     final Map<String,List<Item>> words=new LinkedHashMap<>();
-    int additions,changes;
+    int additions,changes,newWords;
     boolean approval;
     SheetReview(JSONArray oldRows,JSONArray incoming,JSONArray edits)throws JSONException{
         int last=DictionarySync.HEADER.length-1;
@@ -33,7 +33,7 @@ final class SheetReview {
             if(item==null){
                 item=new Item(saved.get(key),sheet.get(key));items.put(key,item);
                 words.computeIfAbsent(item.next.getString(0),k->new ArrayList<>()).add(item);
-                if(item.prior==null)additions++;else changes++;
+                if(item.prior==null){additions++;if(key.endsWith("-1"))newWords++;}else changes++;
             }
             if(field>=0)item.fields.add(field);
             if(field<=0||field==2||field==17||field==18||edit.optString(2).trim().isEmpty())approval=true;
