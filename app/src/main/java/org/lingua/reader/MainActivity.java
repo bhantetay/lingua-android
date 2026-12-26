@@ -1208,6 +1208,8 @@ public class MainActivity extends Activity {
         volatile VoicePitch track;
         ToneAudio audio;
         boolean ready,failed,started;
+        volatile int referenceBytes;
+        String rateKey;
         Runnable timeout;
         VoiceSlice(String id,int start,int end){this.id=id;this.start=start;this.end=end;}
     }
@@ -1218,10 +1220,19 @@ public class MainActivity extends Activity {
         if(current!=null&&id.equals(current.id))return current;
         return next!=null&&id.equals(next.id)?next:null;
     }
+    private final Map<String,Float> voiceRates=new HashMap<>();
     private boolean queueSlice(int offset,boolean first){
         int end=replayEnd>=0?replayEnd:flow.chunkEnd(offset,audioSpeed,first);
         VoiceSlice slice=new VoiceSlice("continuous-"+audioGeneration+"-"+offset,offset,end);
-        if(buffered)slice.audio=new ToneAudio(VoiceStyle.playbackRate(speechStyle,audioSpeed));
+        float requested=audioSpeed;
+        if(buffered){
+            android.speech.tts.Voice voice=tts.getVoice();
+            String key=voice==null||voice.isNetworkConnectionRequired()?null:
+                    speechStyle+"|"+voice.getName()+"|"+requested;
+            boolean measure=key!=null&&requested<.6f;
+            if(measure&&!voiceRates.containsKey(key))slice.rateKey=key;
+            slice.audio=new ToneAudio(measure?voiceRates.getOrDefault(key,1f):1f);
+        }
         if(first){activeSlice=slice;utterance=slice.id;}else nextSlice=slice;
         String text=VoiceStyle.speech(speechStyle,speechParts.get(audioPart).text.substring(offset,end));
         if(buffered){
@@ -1233,8 +1244,18 @@ public class MainActivity extends Activity {
             mainHandler.postDelayed(slice.timeout,12000);
             Bundle params=voiceParams;
             File cache=getCacheDir();
+            TextToSpeech engine=tts;
             analyze(()->{
-                if(!slice.audio.cancelled&&!ToneAudio.synthesize(cache,tts,text,params,slice.id))
+                if(slice.audio.cancelled)return;
+                // Android snapshots the rate with each request. Measure the first
+                // offline clip once per voice and speed, counting bytes only.
+                if(slice.rateKey!=null){
+                    engine.setSpeechRate(1f);
+                    ToneAudio.synthesize(cache,engine,text,params,"reference-"+slice.id);
+                    if(slice.audio.cancelled)return;
+                    engine.setSpeechRate(requested);
+                }
+                if(!slice.audio.cancelled&&!ToneAudio.synthesize(cache,engine,text,params,slice.id))
                     mainHandler.post(slice.timeout);
             });
             return true;
@@ -1261,11 +1282,14 @@ public class MainActivity extends Activity {
     private void finishBuffer(VoiceSlice slice){
         final ToneFlow model=flow;
         float volume=voiceParams.getFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,1f);
+        float requested=audioSpeed;
         analyze(()->{
+            float correction=slice.audio.adjust(requested,slice.referenceBytes);
             boolean ok=slice.audio.prepare(model,slice.start,slice.end,slice.track,volume);
             mainHandler.post(()->{
                 if(slice.audio.cancelled||sliceFor(slice.id)!=slice){slice.audio.release();return;}
                 mainHandler.removeCallbacks(slice.timeout);
+                if(ok&&slice.rateKey!=null&&slice.referenceBytes>0)voiceRates.put(slice.rateKey,correction);
                 slice.ready=ok;slice.failed=!ok;
                 if(slice==activeSlice)startBuffer(slice);
             });
@@ -1355,6 +1379,11 @@ public class MainActivity extends Activity {
                 if(bytes!=0)slice.track=new VoicePitch(rate,bytes,channels);
             }
             @Override public void onAudioAvailable(String id,byte[] pcm){
+                if(id!=null&&id.startsWith("reference-")){
+                    VoiceSlice ref=sliceFor(id.substring(10));
+                    if(ref!=null&&pcm!=null)ref.referenceBytes+=pcm.length;
+                    return;
+                }
                 VoiceSlice slice=sliceFor(id);
                 VoicePitch capture=slice==null?null:slice.track;
                 if(capture==null||pcm==null)return;
@@ -1666,11 +1695,8 @@ public class MainActivity extends Activity {
     private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();previousPitch=pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
     private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:selectVoice(p.lang);preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}previousPitch=pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
         if(toneStatus!=null)toneStatus.setText("");
-        // Render slow speech at normal speed, then stretch the audio without
-        // shifting pitch. Some installed voices ignore low synthesis rates.
-        float rate=VoiceStyle.playbackRate(speechStyle,audioSpeed);
-        buffered=(isThai(p.lang)||rate!=1f)&&!flow.words.isEmpty();
-        tts.setSpeechRate(buffered&&rate!=1f?1f:audioSpeed);
+        buffered=(isThai(p.lang)||audioSpeed<.6f)&&!flow.words.isEmpty();
+        tts.setSpeechRate(audioSpeed);
         if(buffered)tts.stop();
         if(!queueSlice(resumeOffset,true)){pauseAudio();toast("Could not start speech");return;}if(clipStart<0)prefs.edit().putInt("audio:position:"+audioBook.id,audioParagraph).putInt("audio:part:"+audioBook.id,audioPart).apply();ensureAudioVisible();paintSpeech(true);updateAudio();}
     private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;replayEnd=-1;audioGeneration++;utterance="";stopTicks();clearSlices();tts.stop();
@@ -2988,14 +3014,6 @@ public class MainActivity extends Activity {
                         JSONArray copy=new JSONArray(original);
                         if(!DictionarySync.aligned(base,DictionarySync.rows(copy,ids,pair),ids.length()).toString().equals(rows.toString()))throw new DictionarySync.Conflict();
                         DictionarySync.applyNotes(copy,ids,edits,false);
-                        StringBuilder review=new StringBuilder();
-                        for(int k=0;k<edits.length();k++){
-                            JSONArray change=edits.getJSONArray(k);
-                            int c=change.getInt(3);
-                            boolean clear=change.getString(2).trim().isEmpty();
-                            if(clear||c==0||c==2||c==17||c==18)review.append(change.getString(0)).append(" · ").append(rows.getJSONArray(0).getString(c))
-                                .append(" · ").append(change.getString(1)).append(" → ").append(clear?"Clear field":change.getString(2)).append("\n");
-                        }
                         JSONArray observed=new JSONArray(rows.toString());
                         Map<String,JSONArray> keyed=new HashMap<>();
                         for(int k=1;k<remote.length();k++){
@@ -3003,7 +3021,8 @@ public class MainActivity extends Activity {
                             keyed.put(r.getString(DictionarySync.HEADER.length-1),r);
                         }
                         for(int k=1;k<rows.length();k++)observed.put(k,keyed.get(rows.getJSONArray(k).getString(DictionarySync.HEADER.length-1)));
-                        incoming.append(copy,ids,observed,edits,review);
+                        incoming.append(copy,ids,observed,edits);
+                        SheetReview review=new SheetReview(rows,observed,edits);
                         String merged=DictionarySync.aligned(observed,DictionarySync.rows(copy,ids,pair),ids.length()).toString();
                         DictionarySync.changes(observed,new JSONArray(merged),remote);
                         Runnable accept=()->{
@@ -3021,11 +3040,10 @@ public class MainActivity extends Activity {
                         };
                         runOnUiThread(()->{
                             if(study!=pair){pilotBusy=false;return;}
-                            if(review.length()==0){accept.run();return;}
+                            if(!review.approval){accept.run();return;}
                             if(!manual||!foreground||isDestroyed()||pilotOrigin!=body){pilotEnd("Review changes with Sync now",false);return;}
-                            LinearLayout form=studioForm();
-                            add(form,text(review.toString(),Design.BODY,ink,false));
-                            Dialog confirm=formSheet("Review spreadsheet edits",form,"Apply changes",d->{d.setOnDismissListener(null);d.dismiss();accept.run();});
+                            LinearLayout form=sheetReview(review);
+                            Dialog confirm=formSheet("Review from Sheets",form,"Apply all changes",d->{d.setOnDismissListener(null);d.dismiss();accept.run();});
                             confirm.setOnDismissListener(d->pilotEnd("Changes left in Sheets",false));
                         });
                         return;
@@ -3055,6 +3073,80 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->pilotEnd(message,false));
             }
         });
+    }
+    private LinearLayout sheetReview(SheetReview review){
+        LinearLayout form=studioForm(),summary=horizontal();
+        int[] counts={review.words.size(),review.additions,review.changes};
+        String[] titles={"Words","New meanings","Updated"};
+        for(int i=0;i<counts.length;i++){
+            LinearLayout metric=vertical();metric.setGravity(Gravity.CENTER_HORIZONTAL);
+            add(metric,text(""+counts[i],Design.TITLE,i==1&&counts[i]>0?accent:ink,true));
+            add(metric,text(titles[i],Design.CAPTION,muted,false));
+            weight(summary,metric);
+        }
+        gap(form,8);add(form,summary);gap(form,16);divider(form);
+        Iterator<List<SheetReview.Item>> groups=review.words.values().iterator();
+        class More implements Runnable {
+            public void run(){
+                for(int i=0;i<10&&groups.hasNext();i++)sheetWord(form,groups.next());
+                if(groups.hasNext()){
+                    TextView more=link("Show more words",()->{});
+                    more.setOnClickListener(v->{form.removeView(more);run();});add(form,more);
+                }
+            }
+        }
+        new More().run();
+        return form;
+    }
+    private void sheetWord(LinearLayout form,List<SheetReview.Item> items){
+        JSONArray first=items.get(0).next;
+        LinearLayout heading=horizontal(),caption=vertical();
+        add(caption,text(first.optString(0),Design.WORD,ink,false));
+        if(!first.optString(1).isEmpty())add(caption,text(first.optString(1),Design.LABEL,muted,false));
+        weight(heading,caption);
+        Glyph arrow=new Glyph("next",accent);arrow.setRotation(90);
+        heading.addView(arrow,d(18),d(18));
+        heading.setMinimumHeight(d(48));gap(form,12);add(form,heading);
+        for(SheetReview.Item item:items){
+            JSONArray r=item.next;
+            boolean fresh=item.prior==null;
+            gap(form,10);
+            LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label=text(fresh?"New":"Updated",Design.CAPTION,fresh?accent:muted,true);
+            row.addView(label,d(62),-2);
+            LinearLayout content=vertical();
+            if(!fresh&&(item.fields.contains(2)||item.fields.contains(17)||item.fields.contains(18)||item.fields.contains(0))){
+                JSONArray old=item.prior;
+                String was=(item.fields.contains(0)?old.optString(0)+" · ":"")+old.optString(2)+" "+EntryText.marker(old.optString(17))+EntryText.suffix(old.optString(18));
+                add(content,text("Was  "+was.trim(),Design.LABEL,muted,false));gap(content,3);
+            }
+            add(content,equivalent(r.optString(2),r.optString(17),Design.EMPHASIS,r.optString(18)));
+            weight(row,content);add(form,row);
+        }
+        LinearLayout detail=vertical();detail.setVisibility(View.GONE);add(form,detail);
+        String name=first.optString(0);
+        heading.setContentDescription(name+", show details");
+        touch(heading,Color.TRANSPARENT,Design.RADIUS,()->{
+            boolean open=detail.getVisibility()!=View.VISIBLE;
+            if(open&&detail.getChildCount()==0)for(SheetReview.Item item:items){
+                JSONArray r=item.next;
+                gap(detail,16);divider(detail);gap(detail,12);
+                add(detail,equivalent(r.optString(2),r.optString(17),Design.BODY,r.optString(18)));
+                for(int c=0;c<DictionarySync.FIELDS.length;c++){
+                    String value=r.optString(c);
+                    if(item.prior==null?(c<3||c==17||c==18||value.isEmpty()):!item.fields.contains(c))continue;
+                    gap(detail,12);add(detail,text(c==0?study.source:c==2?study.target:c==20&&!study.thai()?"Standard equivalent":DictionarySync.HEADER[c],Design.LABEL,accent,true));
+                    if(item.prior!=null&&!item.prior.optString(c).isEmpty()){
+                        gap(detail,4);add(detail,text("Was  "+item.prior.optString(c),Design.LABEL,muted,false));
+                    }
+                    gap(detail,4);TextView next=text(value.isEmpty()?"Clear field":value,Design.BODY,ink,false);
+                    next.setTextIsSelectable(true);add(detail,next);
+                }
+            }
+            arrow.setRotation(open?-90:90);detail.setVisibility(open?View.VISIBLE:View.GONE);
+            heading.setContentDescription(name+(open?", hide details":", show details"));
+        });
+        gap(form,16);divider(form);
     }
     private void pilotEnd(String message,boolean success){
         syncState.edit().putString("status",message).apply();

@@ -338,3 +338,5 @@ Gemini word lookups use one structured answer for translation, explanation and d
 Sheet edits to other fields of an unchanged word and meaning can now merge with phone edits. Simultaneous changes to the same field or an incompatible meaning still pause sync. A cleared optional field requires manual review, as do changes to words and meanings. Do not edit the two ID columns. Use the research import for new entries. Sync now shows conflict details in a sheet.
 
 Linked words can also receive additional senses from Sheets. Use the existing family and word ID with the next consecutive sense number. Sorting is supported. Repeated English glosses require a distinguishing qualifier, which is included in the local key and kept separate in Sheets. Unknown IDs, gaps, invalid fields and missing rows are not silently imported.
+
+The Sheets review groups by headword, shows prior and incoming meanings and reveals changed fields when the heading is tapped. Apply all changes commits the complete verified batch.

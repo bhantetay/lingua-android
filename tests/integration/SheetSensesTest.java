@@ -13,9 +13,11 @@ public class SheetSensesTest {
         SheetSenses incoming=new SheetSenses(base,remote);
         JSONArray edits=DictionarySync.notes(base,base,incoming.existing);
         JSONArray observed=new JSONArray(base.toString());
-        incoming.append(entries,ids,observed,edits,new StringBuilder());
+        incoming.append(entries,ids,observed,edits);
         assert entries.getJSONObject(0).getString("meaning").equals("plate\ndish\ndish [antenna]");
         assert entries.getJSONObject(0).getString("notes").equals("private");
+        SheetReview review=new SheetReview(base,observed,edits);
+        assert review.approval&&review.words.size()==1&&review.additions==2&&review.changes==0;
         JSONArray merged=DictionarySync.aligned(observed,DictionarySync.rows(entries,ids),1);
         assert DictionarySync.changes(observed,merged,remote).getJSONArray("data").length()==0;
         assert new SheetSenses(observed,remote).added.length()==0;
@@ -24,7 +26,7 @@ public class SheetSensesTest {
         try{new SheetSenses(base,new JSONArray(remote.toString()).put(second));throw new AssertionError();}
         catch(DictionarySync.Conflict expected){}
         third.put(37,"W0-4");
-        try{new SheetSenses(base,remote).append(new JSONArray(entries.toString()),ids,new JSONArray(base.toString()),new JSONArray(),new StringBuilder());throw new AssertionError();}
+        try{new SheetSenses(base,remote).append(new JSONArray(entries.toString()),ids,new JSONArray(base.toString()),new JSONArray());throw new AssertionError();}
         catch(DictionarySync.Conflict expected){}
     }
 }

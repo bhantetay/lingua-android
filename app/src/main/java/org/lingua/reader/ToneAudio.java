@@ -19,7 +19,11 @@ final class ToneAudio {
     private int frames,rate,format,channels,frameSize;
     private boolean invalid;
     private long started;
-    private final float speed;
+    private float speed;
+    float adjust(float requested,int referenceBytes){
+        if(referenceBytes>0)speed=VoiceStyle.correction(requested,referenceBytes,pcm.size());
+        return speed;
+    }
     ToneAudio(float speed){this.speed=speed;}
     ToneTimeline timeline;
     volatile boolean cancelled;

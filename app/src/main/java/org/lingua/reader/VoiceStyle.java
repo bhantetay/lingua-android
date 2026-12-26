@@ -11,8 +11,10 @@ final class VoiceStyle {
         return "Voice";
     }
     static boolean variant(String id){return MALE.equals(id)||FEMALE.equals(id);}
-    static float playbackRate(String style,float speed){
-        return variant(style)||speed<1f?speed:1f;
+    static float correction(float requested,int reference,int actual){
+        if(reference<=0||actual<=0||requested>=1f)return 1f;
+        float rate=requested*actual/reference;
+        return rate>=.93f?1f:Math.max(requested,rate);
     }
     static String speech(String style,String plain){
         if(!variant(style))return plain;

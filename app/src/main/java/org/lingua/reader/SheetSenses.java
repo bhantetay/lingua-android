@@ -23,7 +23,7 @@ final class SheetSenses {
         if(!known.isEmpty())throw new DictionarySync.Conflict("Missing Sense ID "+known.iterator().next()+". Restore that row in Sheets.");
     }
     // Work exclusively on the candidate copy. Align by stable slots even after sorting.
-    void append(JSONArray copy,JSONArray ids,JSONArray observed,JSONArray changes,StringBuilder review)throws Exception{
+    void append(JSONArray copy,JSONArray ids,JSONArray observed,JSONArray changes)throws Exception{
         if(added.length()==0)return;
         Map<String,JSONObject> entries=new HashMap<>();
         for(int i=0;i<copy.length();i++){
@@ -88,7 +88,6 @@ final class SheetSenses {
             JSONObject prior=new JSONObject();
             for(String f:new String[]{"researchStatus","researchedSenses"})if(before.has(f))prior.put(f,before.get(f));
             changes.put(new JSONArray().put(key).put(prior).put(meaning).put(-1));
-            review.append(r.getString(0)).append(" · Add ").append(meaning).append("\n");
             observed.put(r);
         }
     }

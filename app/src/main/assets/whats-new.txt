@@ -1,6 +1,6 @@
-New meanings from Sheets
-Review additional meanings for linked words in Dictionary sync. Distinct uses of the same translation retain their qualifiers.
-Slower reading
-At speeds below 1×, Lingua adjusts the recorded playback speed for Google voices too. Dictionary pronunciation stays independent.
+Review by word
+See new and updated meanings together under each word. Tap a headword to compare the details before applying changes from Google Sheets.
+Clearer slow speech
+Offline voices read slowly first. Lingua measures the result and adds only the extra slowdown needed for very slow playback.
 Sinhala offline
-Download Open Sinhala Dictionary and optional word suggestions from Settings. Possible base forms are labelled.
+Open Sinhala Dictionary and additional word suggestions are available in Settings under Download dictionaries.

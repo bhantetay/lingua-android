@@ -106,4 +106,4 @@ Long passages start with a short group of words. The next group queues during pl
 
 Lingua requests the current book’s voice when the engine becomes ready and when switching books. This loads the language without sending book text or playing silent audio. Cold engine startup time still depends on the device.
 
-Slow reader playback with all voices and faster playback with eSpeak variants uses normal-rate synthesis followed by pitch-preserving AudioTrack speed adjustment. Timeline positions use source frames and the timeout includes speed. Engines without buffered playback fall back to the system speech rate, which may be limited. Dictionary pronunciation remains separate.
+Reader playback requests the selected speech rate from the engine. Below 0.6×, an offline voice is timed against a normal-speed synthesis of the first clip per voice and rate. Only the residual slowdown is applied to AudioTrack. Cached ratios are approximate and depend on the sample. Dictionary pronunciation stays separate.
