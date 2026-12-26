@@ -76,7 +76,7 @@ final class Ai {
             url="https://generativelanguage.googleapis.com/v1beta/models/"+c.model+":generateContent";
             header="x-goog-api-key";value=c.key;
             body=new JSONObject().put("contents",new JSONArray().put(new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text",prompt))))).put("generationConfig",new JSONObject().put("maxOutputTokens",2048));
-            if(GeminiStudy.PROMPT.equals(instruction)){
+            if(GeminiStudy.structured(instruction)){
                 body.getJSONObject("generationConfig").put("responseMimeType","application/json")
                     .put("responseJsonSchema",GeminiStudy.schema());
             }

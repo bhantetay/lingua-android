@@ -6,6 +6,10 @@ public class PracticeTest {
         assert VoiceStyle.speech("","a<b").equals("a<b");
         assert VoiceStyle.speech(VoiceStyle.MALE,"<test> &").equals("<speak><voice gender=\"male\">&lt;test&gt; &amp;</voice></speak>");
         assert VoiceStyle.speech(VoiceStyle.FEMALE,"අ").contains("female");
+        assert VoiceStyle.label("si-LK-Female-1").equals("Female");
+        assert VoiceStyle.label("Thai (MALE)").equals("Male");
+        assert VoiceStyle.label("th-th-x-tha-local").equals("Voice");
+        assert VoiceStyle.label("Somale").equals("Voice");
         assert Practice.streak(300,300,5)==5;
         assert Practice.streak(301,300,5)==6;
         assert Practice.streak(302,300,5)==1;

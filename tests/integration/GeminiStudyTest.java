@@ -16,6 +16,17 @@ public class GeminiStudyTest {
         catch(IOException expected){assert !expected.getMessage().contains(WORD);}
     }
     public static void main(String[] args)throws Exception{
+        for(String code:new String[]{"si","th","pi","fr","ja"}){
+            String prompt=new StudyProfile(code,"en").lookupPrompt();
+            assert GeminiStudy.structured(prompt);
+            if(!code.equals("th"))assert !prompt.contains("Thai tones");
+            String[] words=SpeedSample.words(code);
+            assert words[1].toLowerCase(java.util.Locale.ROOT).contains(words[0].toLowerCase(java.util.Locale.ROOT));
+        }
+        assert !GeminiStudy.structured("Translate a paragraph.");
+        String[] si=SpeedSample.words("si");
+        assert si[0].equals("පොත");
+        assert GeminiStudy.parse(sample().put("translation","book").put("phrase",si[1]).toString(),si[0],si[1]).answer("Translation").equals("book");
         assert GeminiStudy.schema().getJSONArray("required").length()==7;
         assert GeminiStudy.schema().getJSONObject("properties").getJSONObject("definitions").getInt("maxItems")==3;
         for(String tab:new String[]{"Translation","Definitions","Explanation"}){

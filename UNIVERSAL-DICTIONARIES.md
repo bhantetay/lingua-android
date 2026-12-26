@@ -34,3 +34,7 @@ The custom import form requires name, source/target ISO codes and source/licence
 5. Import synthetic TSV and a compatible StarDict ZIP, verify multiple senses, remove pack and confirm saved vocabulary stays. Test failed download, corrupt import, and refresh preserving previous pack.
 6. Switch AI/dictionary tabs quickly; stale results must not replace current word. Test navigation, large font, dark mode and rotation.
 7. Confirm lookup default preference changes the initial panel. AI paragraph translation unchanged. Validate real-device rendering, speed and accessibility before claiming product quality.
+
+### Finding a dictionary
+
+Settings → Languages → Download dictionaries lists the current direction first. Browse all languages searches the included catalogue by source language. The catalogue includes Kaikki (including Sinhala, published under Sinhalese) and recommended WikDict TEI files. The catalogue is a snapshot, so live availability, coverage and pack size vary. Import a local dictionary when a direction is missing. Downloads use the same size limits, transactional indexing and source credits as existing packs. Only installed extra packs participate in offline lookups.

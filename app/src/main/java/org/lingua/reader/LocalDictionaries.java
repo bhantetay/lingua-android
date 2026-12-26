@@ -17,15 +17,64 @@ final class LocalDictionaries {
     static final String LEX_CREDIT="This product is created by the adaptation of LEXiTRON developed by NECTEC (http://www.nectec.or.th/).";
     static final String WIKI_CREDIT="Wiktionary contributors; data extracted by Wiktextract / Kaikki.org. CC BY-SA 4.0; https://en.wiktionary.org/wiki/Wiktionary:Copyrights";
     static final long MAX=192L*1024*1024;
-    static final class Pack {final String id,name,source,target,format,url,credit;Pack(String id,String n,String s,String t,String f,String u,String c){this.id=id;name=n;source=s;target=t;format=f;url=u;credit=c;}String label(){return name+" · "+source+" → "+target;}}
+    static final class Pack {final String id,name,source,target,format,url,credit;Pack(String id,String n,String s,String t,String f,String u,String c){this.id=id;name=n;source=s;target=t;format=f;url=u;credit=c;}String label(){return StudyProfile.name(source)+" → "+StudyProfile.name(target)+" · "+name;}}
     static final Pack[] BUILTIN={new Pack("lex-th-en","LEXiTRON · NECTEC","th","en","TH",LEX_BASE+"telex.utf-8",LEX_CREDIT),new Pack("lex-en-th","LEXiTRON · NECTEC","en","th","EN",LEX_BASE+"etlex.utf-8",LEX_CREDIT),new Pack("wiki-th-en","Wiktionary · Kaikki","th","en","JSONL","https://kaikki.org/dictionary/Thai/kaikki.org-dictionary-Thai.jsonl",WIKI_CREDIT)};
+    // Snapshot of the recommended WikDict catalogue. Keep unavailable packs off the lookup path.
+    static final class Catalogue {
+        static final Map<String,Pack> packs=new LinkedHashMap<>();
+        static {
+            for(String pair:"bn:Bengali da:Danish fa:Persian gu:Gujarati he:Hebrew hi:Hindi id:Indonesian km:Khmer kn:Kannada lo:Lao ml:Malayalam mr:Marathi ms:Malay my:Burmese ne:Nepali pa:Punjabi pi:Pali sa:Sanskrit si:Sinhalese sw:Swahili ta:Tamil te:Telugu tl:Tagalog ur:Urdu vi:Vietnamese".split(" ")){
+                String[] fields=pair.split(":");String code=fields[0],name=fields[1],id="wiki-"+code+"-en";
+                packs.put(id,new Pack(id,"Wiktionary · Kaikki",code,"en","JSONL",
+                    "https://kaikki.org/dictionary/"+name+"/kaikki.org-dictionary-"+name+".jsonl",WIKI_CREDIT));
+            }
+            String[] directions={
+                "bul deu eng",
+                "cat bul ces dan deu ell eng est fin fra gle ind ita jpn lat lit nld pol por rus spa swe tur",
+                "ces bul cat dan deu ell eng est fin fra gle ind ita jpn lat lit nld nor pol por rus spa swe tur zho",
+                "dan bul cat ces deu eng fin fra jpn nld pol rus spa swe tur",
+                "deu bul cat ces dan ell eng est fin fra gle ind ita jpn kur lat lit mlg nld nor pol por rus spa swe tur zho",
+                "ell bul cat ces dan deu eng est fin fra gle ind ita jpn lat lit nld nor pol por rus spa swe tur zho",
+                "eng bul cat ces dan deu ell est fin fra gle ind ita jpn kur lat lit nld nor pol por rus spa swe tur zho",
+                "est cat deu eng fin fra ita jpn rus spa",
+                "fin bul cat ces dan deu ell eng est fra gle ind ita jpn lat lit nld nor pol por rus spa swe tur zho",
+                "fra bul cat ces dan deu ell eng est fin gle ind ita jpn lat lit nld nor pol por rus spa swe tur zho",
+                "ita bul cat ces dan deu ell eng est fin fra gle ind jpn lat lit nld nor pol por rus spa swe tur",
+                "jpn bul cat ces deu eng est fin fra gle ind ita nld nor pol por rus spa swe zho",
+                "kur deu eng fin fra ita nld pol por rus spa swe tur zho",
+                "nld bul cat ces dan deu ell eng est fin fra gle ind ita jpn lat lit nor pol por rus spa swe tur zho",
+                "nor bul cat ces dan deu ell eng est fin fra gle ind ita jpn lat nld pol por rus swe tur",
+                "pol bul cat ces dan deu ell eng est fin fra gle ind ita jpn lat lit nld nor por rus spa swe tur zho",
+                "por bul cat ces dan deu ell eng est fin fra gle ind ita jpn lat nld nor pol rus spa swe tur",
+                "rus bul cat ces dan deu ell eng est fin fra ind ita jpn lat lit nld nor pol por spa swe tur zho",
+                "spa bul cat ces dan deu ell eng est fin fra gle ind ita jpn lat lit nld nor pol por rus swe tur zho",
+                "swe bul cat ces dan deu ell eng est fin fra gle ind ita jpn lat lit nld nor pol por rus spa tur zho",
+                "tur bul cat ces dan deu ell eng est fin fra gle ind ita jpn kur lat lit nld nor pol por rus spa swe",
+                "zho cat ces deu eng fin fra ita jpn kur mlg nld nor pol por rus spa swe",
+            };
+            Map<String,String> languages=new HashMap<>();
+            for(String direction:directions){
+                String[] codes=direction.split(" ");
+                for(int i=1;i<codes.length;i++){
+                    String pair=codes[0]+"-"+codes[i],id="wikdict-"+pair;
+                    String url="https://download.wikdict.com/dictionaries/tei/recommended/"+pair+".tei";
+                    packs.put(id,new Pack(id,"WikDict",languages.computeIfAbsent(codes[0],DictionaryFormats::language),languages.computeIfAbsent(codes[i],DictionaryFormats::language),"TEI",url,
+                        "FreeDict + WikDict · Karl Bartel. Wiktionary contributors via DBnary. CC BY-SA 4.0. "+url));
+                }
+            }
+        }
+    }
     static final class Hit {final String word,meaning,pos,detail;Hit(String w,String m,String p,String d){word=w;meaning=m;pos=p;detail=d;}}
     final File dir;
     private final android.content.SharedPreferences settings;
     LocalDictionaries(Context c){settings=c.getSharedPreferences("lingua",Context.MODE_PRIVATE);dir=new File(c.getFilesDir(),"lexical-packs");}
     File file(Pack p){return new File(dir,p.id+".sqlite");}
     boolean installed(Pack p){return file(p).isFile();}
-    List<Pack> packs(){List<Pack> r=new ArrayList<>(Arrays.asList(BUILTIN));File[] fs=dir.listFiles((d,n)->n.startsWith("custom-")&&n.endsWith(".sqlite"));if(fs!=null)for(File f:fs){try(SQLiteDatabase db=SQLiteDatabase.openDatabase(f.getPath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT id,name,src,dst,format,credit FROM metadata",null)){if(c.moveToFirst())r.add(new Pack(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),"",c.getString(5)));}catch(Exception ignored){}}return r;}
+    List<Pack> packs(){List<Pack> r=new ArrayList<>(Arrays.asList(BUILTIN));String[] files=dir.list();
+        if(files!=null)for(String file:files)if(file.endsWith(".sqlite")&&file.startsWith("wiki")){
+            Pack pack=Catalogue.packs.get(file.substring(0,file.length()-7));if(pack!=null)r.add(pack);
+        }
+        File[] fs=dir.listFiles((d,n)->n.startsWith("custom-")&&n.endsWith(".sqlite"));if(fs!=null)for(File f:fs){try(SQLiteDatabase db=SQLiteDatabase.openDatabase(f.getPath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT id,name,src,dst,format,credit FROM metadata",null)){if(c.moveToFirst())r.add(new Pack(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),"",c.getString(5)));}catch(Exception ignored){}}return r;}
     List<Hit> lookup(Pack p,String word)throws Exception{if(!installed(p))return Collections.emptyList();try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file(p).getPath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT head,meaning,pos,detail FROM entries WHERE k=? ORDER BY rowid LIMIT 60",new String[]{DictionaryFormats.key(word)})){List<Hit> hits=new ArrayList<>();while(c.moveToNext())hits.add(new Hit(c.getString(0),c.getString(1),c.getString(2),c.getString(3)));return hits;}}
     List<String> suggest(Pack pack,String prefix){
         String key=DictionaryFormats.key(prefix);

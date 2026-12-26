@@ -40,7 +40,9 @@ final class StudyProfile {
     String lookupPrompt(){
         return thai()?GeminiStudy.PROMPT:GeminiStudy.LEGACY_PROMPT+
             " Also give partOfSpeech in English for this use and a short learner pronunciation for the expression only. Leave uncertain fields empty. "+
-            guidance()+" Apply only the relevant reading and sense guidance. Keep the requested structure.";
+            "Give the translation, explanation, equivalents and definitions in "+target+". "+
+            (from.equals("si")?"Use consistent Latin readings with vowel length. Respect spoken and literary usage. ":guidance())+
+            " Keep all requested fields.";
     }
     String label(){return source+" → "+target;}
     String key(String name){return original()?name:"study:"+id+":"+name;}

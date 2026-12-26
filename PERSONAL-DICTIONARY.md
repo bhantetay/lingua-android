@@ -326,3 +326,11 @@ After a set, Repeat lesson retains the order. Shuffle and repeat randomises that
 The image button during editing opens the picker after a successful save. In a saved entry it opens immediately. In real life opens an external YouGlish or YouTube search only on request. Video search is not transcript verification.
 
 In Settings → Speech, choose a language and preview its installed voices. Availability depends on Android. The optional separate eSpeak NG Android engine supplies synthetic male and female styles where supported. Open that engine once after installation to initialise its data. No system-wide engine change is needed. Native voice gender is only labelled if identified by name. Sinhala requires a compatible engine. Pāli playback remains approximate.
+
+### Study and pronunciation
+
+Study shows flashcards, missing-word practice and matching for the selected dictionary. Thai, Sinhala and Pāli include script lessons. Other languages get listening practice using the selected speech engine. In Alphabet, More practice offers an unscored lesson. Repeating or shuffling it leaves the scheduled lesson and its scores intact.
+
+Voice names come from the installed engine. Preview a numbered voice before labelling it with the pencil. Labels are local to that voice, language and engine. Available voices depend on installed speech data. A label does not change the sound.
+
+Gemini word lookups use one structured answer for translation, explanation and definitions across language pairs. The translation speed check uses a fixed sample for the selected language, independent of private reading material.

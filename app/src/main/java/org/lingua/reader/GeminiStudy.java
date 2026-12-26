@@ -13,6 +13,10 @@ final class GeminiStudy {
         +"If unavailable leave both phrase fields empty. Give 1 to 3 distinct dictionary senses, best match first. Each sense has a short equivalent and a definition of at most 16 words. "
         +"Use the target language except for the copied phrase. No Markdown, labels, numbering or commentary.";
     static final String PROMPT=LEGACY_PROMPT+" Also give partOfSpeech in English for this use, and pronunciation in IPA for the expression only, with Thai tones if applicable. Use an empty string when unsure.";
+    // Every combined word lookup needs the same schema, including language-specific instructions.
+    static boolean structured(String instruction){
+        return instruction!=null&&instruction.startsWith(LEGACY_PROMPT);
+    }
     static String section(String provider,String action,String targetCode){
         if(!"Gemini".equals(provider))return "";
         switch(action){
