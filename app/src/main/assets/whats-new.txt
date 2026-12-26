@@ -1,6 +1,4 @@
-Pāli dictionary
-Choose Download dictionaries in Settings to add Bodhirasa Bhikkhu’s Digital Pāḷi Dictionary for offline reading.
-Study at your pace
-Repeat a lesson or practise missed letters. Free practice keeps your scores intact.
-More languages
-Find dictionaries at the top of Settings and get Sinhala translations, explanations and definitions with Gemini.
+Pāli word forms
+Look up dhammo and see its headword, dhamma, above the meanings. Add Digital Pāḷi Dictionary under Settings → Download dictionaries.
+Clearer offline results
+For languages such as Sinhala and Pāli, Lingua shows your dictionary results first and skips unsupported translation requests.

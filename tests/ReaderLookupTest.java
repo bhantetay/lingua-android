@@ -3,6 +3,10 @@ import java.util.*;
 
 public class ReaderLookupTest {
     public static void main(String[] args){
+        assert ReaderLookup.headword("Headword: dhamma\nRoot: √dhar").equals("dhamma");
+        assert ReaderLookup.headword("Headword: bhikkhū").equals("bhikkhū");
+        assert ReaderLookup.headword("Grammar: noun").isEmpty();
+
         assert ReaderLookup.snap(100,180,360,540)==-1;
         assert ReaderLookup.snap(180,180,360,540)==0;
         assert ReaderLookup.snap(269,180,360,540)==0;

@@ -4882,6 +4882,11 @@ public class MainActivity extends Activity {
                                  java.util.function.Consumer<WordSenses.Sense> save){
         LinearLayout section=vertical();add(parent,section);
         boolean define="Definition".equals(prefs.getString("settings:translator","Translation"));Ai.Config profile=define?definitionProfile():config("translator");String instruction=define?"Define the selected word in the target language in one short line under 180 characters.":TRANSLATE_WORD;
+        if(profile.device()&&!DeviceTranslation.available(source,target)){
+            groupRow(section,"Choose a translator",source+" → "+target,()->
+                selectProvider("translator","Translation provider",()->{if(screen==2&&dictionaryTab==0)showWords();}));
+            return;
+        }
         Book standalone=new Book("lookup","",source,target,Collections.singletonList(""));
         String key=studioKey(profile,standalone,0,word,instruction);
         String credit="AI · "+profile.provider+" · "+profile.model;
@@ -5171,12 +5176,26 @@ public class MainActivity extends Activity {
             }
             String[] pair=starter.isEmpty()?null:DictionarySearch.example(word,src.equals("en"));
             String context=saved!=null?saved.optString("context"):pair==null?"":pair[src.equals("en")?3:2];
-            translationLine(results,word,source,target,sense->save(word,sense,context));
-            String previous="";
+            boolean offlineFirst=!found.isEmpty()&&((src.equals("pi")&&dst.equals("en"))||
+                !DeviceTranslation.available(source,target));
+            Runnable translate=()->translationLine(results,word,source,target,sense->save(word,sense,context));
+            if(!offlineFirst)translate.run();
+            String previous="",lastLemma="";
+            String paliLabel=src.equals("pi")?PaliDictionary.PACK.label():null;
             int index=0;
             for(WordSenses.Sense sense:found){
+                boolean dpd=sense.source.equals(paliLabel);
                 if(!previous.equals(sense.source)){
-                    gap(results,16);add(results,text(sense.source,Design.LABEL,accent,true));previous=sense.source;
+                    gap(results,16);
+                    add(results,text(dpd?PaliDictionary.PACK.name:sense.source,Design.LABEL,accent,true));
+                    gap(results,6);previous=sense.source;lastLemma="";
+                }
+                if(dpd){
+                    String lemma=ReaderLookup.headword(sense.detail);
+                    if(!lemma.isEmpty()&&!lemma.equals(lastLemma)&&(!lastLemma.isEmpty()||!lemma.equalsIgnoreCase(word))){
+                        gap(results,4);add(results,text("Headword · "+lemma,14,ink,true));gap(results,6);
+                    }
+                    lastLemma=lemma;
                 }
                 LinearLayout row=horizontal(),definition=vertical();
                 row.setMinimumHeight(d(52));
@@ -5203,6 +5222,7 @@ public class MainActivity extends Activity {
                 }
                 divider(results);
             }
+            if(offlineFirst)translate.run();
             if(saved==null&&!context.isEmpty()){
                 gap(results,18);
                 if(pair!=null&&context.equals(pair[src.equals("en")?3:2]))example(results,pair,src.equals("en"));
@@ -6612,7 +6632,7 @@ public class MainActivity extends Activity {
             }catch(Exception unavailable){return;}
             if(getIntent().getData()!=null)return;
         }
-        io.execute(()->{
+        statusIo.execute(()->{
             try{
                 List<String[]> notes=ReleaseNotes.read(getAssets().open(ReleaseNotes.FILE));
                 runOnUiThread(()->{

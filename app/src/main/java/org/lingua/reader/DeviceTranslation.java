@@ -14,6 +14,13 @@ import java.util.concurrent.TimeoutException;
 final class DeviceTranslation {
     private DeviceTranslation() {}
 
+    /** Only checks local language metadata. No model is requested. */
+    static boolean available(String source,String target) {
+        String from=TranslateLanguage.fromLanguageTag(TranslationPolicy.modelLanguage(source));
+        String to=TranslateLanguage.fromLanguageTag(TranslationPolicy.modelLanguage(target));
+        return from!=null && to!=null && !from.equals(to);
+    }
+
     static String translate(String source, String target, String text) throws IOException, InterruptedException {
         String from = TranslateLanguage.fromLanguageTag(TranslationPolicy.modelLanguage(source));
         String to = TranslateLanguage.fromLanguageTag(TranslationPolicy.modelLanguage(target));

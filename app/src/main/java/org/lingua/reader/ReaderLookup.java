@@ -5,6 +5,12 @@ import java.util.*;
 /** Source selection and presentation rules for a single reader lookup. */
 final class ReaderLookup {
     private ReaderLookup(){}
+    static String headword(String detail){
+        String prefix="Headword: ";
+        if(!detail.startsWith(prefix))return "";
+        int end=detail.indexOf('\n');
+        return detail.substring(prefix.length(),end<0?detail.length():end).trim();
+    }
     // The smallest stop still needs room to distinguish a downward dismissal.
     static int snap(int height,int compact,int standard,int expanded){
         if(height<compact*2/3)return -1;
