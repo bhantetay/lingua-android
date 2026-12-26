@@ -1221,7 +1221,7 @@ public class MainActivity extends Activity {
     private boolean queueSlice(int offset,boolean first){
         int end=replayEnd>=0?replayEnd:flow.chunkEnd(offset,audioSpeed,first);
         VoiceSlice slice=new VoiceSlice("continuous-"+audioGeneration+"-"+offset,offset,end);
-        if(buffered)slice.audio=new ToneAudio(VoiceStyle.variant(speechStyle)?audioSpeed:1f);
+        if(buffered)slice.audio=new ToneAudio(VoiceStyle.playbackRate(speechStyle,audioSpeed));
         if(first){activeSlice=slice;utterance=slice.id;}else nextSlice=slice;
         String text=VoiceStyle.speech(speechStyle,speechParts.get(audioPart).text.substring(offset,end));
         if(buffered){
@@ -1666,10 +1666,11 @@ public class MainActivity extends Activity {
     private void closeAudio(){if(audioBook==null&&audioBar==null){if(tts!=null&&previewPlaying){tts.stop();previewPlaying=false;}return;}pauseAudio();previousPitch=pitch=null;flowModes=null;learningMode=naturalMode=null;audioBook=null;flow=null;ribbon=null;clipStart=-1;speechParts.clear();if(audioBar!=null&&audioBar.getParent() instanceof ViewGroup)((ViewGroup)audioBar.getParent()).removeView(audioBar);audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;}
     private void playSpeech(){if(!audioPlaying||audioBook==null||audioPart<0||audioPart>=speechParts.size()){pauseAudio();return;}SpeechPart p=speechParts.get(audioPart);int status=p.lang.equals(preparedLanguage)?TextToSpeech.LANG_AVAILABLE:selectVoice(p.lang);preparedLanguage=null;if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED){pauseAudio();toast("Install a voice for "+p.lang+" in Android text-to-speech settings");return;}previousPitch=pitch=null;voiceTime=0;voiceStart=android.os.SystemClock.uptimeMillis();audioGeneration++;voiceParams=speechParameters(p.lang);flow=speechFlow(p);spokenWord=-1;speechMotion=motion();
         if(toneStatus!=null)toneStatus.setText("");
-        // Some eSpeak variants clamp or ignore the engine rate. Scale their
-        // synthesized audio once, keeping the pitch and the timeline in source frames.
-        buffered=(isThai(p.lang)||VoiceStyle.variant(speechStyle))&&!flow.words.isEmpty();
-        tts.setSpeechRate(buffered&&VoiceStyle.variant(speechStyle)?1f:audioSpeed);
+        // Render slow speech at normal speed, then stretch the audio without
+        // shifting pitch. Some installed voices ignore low synthesis rates.
+        float rate=VoiceStyle.playbackRate(speechStyle,audioSpeed);
+        buffered=(isThai(p.lang)||rate!=1f)&&!flow.words.isEmpty();
+        tts.setSpeechRate(buffered&&rate!=1f?1f:audioSpeed);
         if(buffered)tts.stop();
         if(!queueSlice(resumeOffset,true)){pauseAudio();toast("Could not start speech");return;}if(clipStart<0)prefs.edit().putInt("audio:position:"+audioBook.id,audioParagraph).putInt("audio:part:"+audioBook.id,audioPart).apply();ensureAudioVisible();paintSpeech(true);updateAudio();}
     private void advanceSpeech(int direction){if(audioBook==null)return;boolean running=audioPlaying;replayEnd=-1;audioGeneration++;utterance="";stopTicks();clearSlices();tts.stop();
@@ -2980,13 +2981,13 @@ public class MainActivity extends Activity {
                 }
                 JSONArray base=previous,remote=read;
                 if(state.getBoolean("notes",false)){
-                    JSONArray edits=DictionarySync.notes(base,rows,remote);
-                    if(edits.length()>0){
+                    SheetSenses incoming=new SheetSenses(base,remote);
+                    JSONArray edits=DictionarySync.notes(base,rows,incoming.existing);
+                    if(edits.length()>0||incoming.added.length()>0){
                         String original=prefs.getString("vocab","[]");
                         JSONArray copy=new JSONArray(original);
                         if(!DictionarySync.aligned(base,DictionarySync.rows(copy,ids,pair),ids.length()).toString().equals(rows.toString()))throw new DictionarySync.Conflict();
                         DictionarySync.applyNotes(copy,ids,edits,false);
-                        String merged=DictionarySync.aligned(base,DictionarySync.rows(copy,ids,pair),ids.length()).toString();
                         StringBuilder review=new StringBuilder();
                         for(int k=0;k<edits.length();k++){
                             JSONArray change=edits.getJSONArray(k);
@@ -3002,6 +3003,8 @@ public class MainActivity extends Activity {
                             keyed.put(r.getString(DictionarySync.HEADER.length-1),r);
                         }
                         for(int k=1;k<rows.length();k++)observed.put(k,keyed.get(rows.getJSONArray(k).getString(DictionarySync.HEADER.length-1)));
+                        incoming.append(copy,ids,observed,edits,review);
+                        String merged=DictionarySync.aligned(observed,DictionarySync.rows(copy,ids,pair),ids.length()).toString();
                         DictionarySync.changes(observed,new JSONArray(merged),remote);
                         Runnable accept=()->{
                             try{

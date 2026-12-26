@@ -1,6 +1,6 @@
+New meanings from Sheets
+Review additional meanings for linked words in Dictionary sync. Distinct uses of the same translation retain their qualifiers.
+Slower reading
+At speeds below 1×, Lingua adjusts the recorded playback speed for Google voices too. Dictionary pronunciation stays independent.
 Sinhala offline
-Download Open Sinhala Dictionary and optional word suggestions in Settings. Lingua can also find possible base forms for common endings.
-Reader playback
-The extra male and female voices now use timed audio playback at your chosen reading speed.
-Dictionary sync
-Compatible edits to different fields can sync together. Sync now shows more detail when a change needs your attention.
+Download Open Sinhala Dictionary and optional word suggestions from Settings. Possible base forms are labelled.

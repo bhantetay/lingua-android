@@ -336,3 +336,5 @@ Voice names come from the installed engine. Preview a numbered voice before labe
 Gemini word lookups use one structured answer for translation, explanation and definitions across language pairs. The translation speed check uses a fixed sample for the selected language, independent of private reading material.
 
 Sheet edits to other fields of an unchanged word and meaning can now merge with phone edits. Simultaneous changes to the same field or an incompatible meaning still pause sync. A cleared optional field requires manual review, as do changes to words and meanings. Do not edit the two ID columns. Use the research import for new entries. Sync now shows conflict details in a sheet.
+
+Linked words can also receive additional senses from Sheets. Use the existing family and word ID with the next consecutive sense number. Sorting is supported. Repeated English glosses require a distinguishing qualifier, which is included in the local key and kept separate in Sheets. Unknown IDs, gaps, invalid fields and missing rows are not silently imported.

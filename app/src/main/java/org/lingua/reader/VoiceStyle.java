@@ -11,6 +11,9 @@ final class VoiceStyle {
         return "Voice";
     }
     static boolean variant(String id){return MALE.equals(id)||FEMALE.equals(id);}
+    static float playbackRate(String style,float speed){
+        return variant(style)||speed<1f?speed:1f;
+    }
     static String speech(String style,String plain){
         if(!variant(style))return plain;
         String safe=plain.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");

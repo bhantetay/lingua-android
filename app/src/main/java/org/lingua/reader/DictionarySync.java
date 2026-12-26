@@ -135,6 +135,8 @@ final class DictionarySync {
                     .put(d.optString("literalMeaning")).put(d.optString("distinction")).put(d.optString("antonyms"))
                     .put(e.optString("etymology")).put(e.optString("region")).put(ResearchProgress.done(e,m)?"Researched":"Not researched");
                 for(int c=17;c<FIELDS.length;c++)row.put(c==17?ResearchFile.role(e,m):(shared(c)?e:d).optString(FIELDS[c]));
+                if(d.has("sheetGloss")&&m.equals(d.optString("sheetGloss")+" ["+d.optString("sheetQualifier")+"]"))
+                    row.put(2,d.getString("sheetGloss")).put(18,d.getString("sheetQualifier"));
                 row
                     .put("F"+g).put("W"+n+"-"+(++slot));
                 if(out.length()>1500||row.toString().length()>30000)throw new Conflict();
@@ -344,6 +346,10 @@ final class DictionarySync {
             JSONObject e=entries.getJSONObject(i);
             if(index.put(e.getString("researchId"),e)!=null)throw new Conflict();
         }
+        if(undo)for(int i=updates.length()-1;i>=0;i--){
+            JSONArray edit=updates.getJSONArray(i);
+            if(edit.getInt(3)==-1)SheetSenses.undo(index.get(ids.getString(Integer.parseInt(edit.getString(0).substring(1).split("-")[0]))),edit);
+        }
         Map<String,String> sharedValues=new HashMap<>();
         for(int i=0;i<updates.length();i++){
             JSONArray edit=updates.getJSONArray(i);
@@ -351,6 +357,7 @@ final class DictionarySync {
             String id=ids.getString(Integer.parseInt(key[0]));
             JSONObject e=index.get(id);
             int slot=Integer.parseInt(key[1])-1,c=edit.getInt(3);
+            if(c==-1)continue;
             String value=edit.getString(undo?1:2);
             List<String> meanings=PersonalLexicon.meanings(e.getString("meaning"));
             String sense=meanings.get(slot);
@@ -378,6 +385,7 @@ final class DictionarySync {
             }
             JSONObject d=ResearchFile.detail(e,sense);
             if(e.optJSONObject("senseDetails")==null)e.put("senseDetails",new JSONObject());
+            if(c==18&&d.has("sheetGloss"))throw new Conflict("Check the qualifier for "+edit.getString(0)+" in Lingua before changing a repeated translation.");
             e.getJSONObject("senseDetails").put(sense,d.put(FIELDS[c],value));
         }
     }

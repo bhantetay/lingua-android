@@ -3,6 +3,9 @@ import java.util.*;
 
 public class PracticeTest {
     public static void main(String[] args){
+        assert VoiceStyle.playbackRate("",.25f)==.25f;
+        assert VoiceStyle.playbackRate("",1.5f)==1f;
+        assert VoiceStyle.playbackRate(VoiceStyle.FEMALE,1.5f)==1.5f;
         assert VoiceStyle.speech("","a<b").equals("a<b");
         assert VoiceStyle.speech(VoiceStyle.MALE,"<test> &").equals("<speak><voice gender=\"male\">&lt;test&gt; &amp;</voice></speak>");
         assert VoiceStyle.speech(VoiceStyle.FEMALE,"අ").contains("female");
