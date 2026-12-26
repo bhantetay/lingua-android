@@ -53,4 +53,4 @@ jobs:
             exit 0
           fi
           tag="build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" Lingua.apk --target "$GITHUB_SHA" --title "Lingua 0.1.${GITHUB_RUN_NUMBER}" --notes "Signed Android build. Install over your existing Lingua app to retain local data. Commit: $GITHUB_SHA" --latest
+          gh release create "$tag" Lingua.apk --target "$GITHUB_SHA" --title "Lingua 0.1.${GITHUB_RUN_NUMBER}" --notes-file app/src/main/assets/whats-new.txt --latest

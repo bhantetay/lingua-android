@@ -1706,7 +1706,9 @@ public class MainActivity extends Activity {
         UpdateJob.schedule(this,prefs.getBoolean("settings:autoUpdates",true));
         UpdateJob.announce(this,prefs,prefs.getLong("release:latest",0));
         if(updateDot!=null)updateDot.setVisibility(hasUpdate()?View.VISIBLE:View.GONE);
+        boolean updateOpened=UpdateJob.OPEN.equals(getIntent().getAction());
         openUpdateNotice(getIntent());
+        if(!updateOpened)showReleaseNotes(true);
         automaticUpdate();schedulePrefetch();
         prefs.registerOnSharedPreferenceChangeListener(pilotListener);
         if(pilotPrefs().getBoolean("auto",false)){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,2500);}
@@ -3861,16 +3863,21 @@ public class MainActivity extends Activity {
                 }
             }
         };
-        tile.addView(art,-1,d(compact?76:100));
+        boolean landscape=getResources().getConfiguration().screenHeightDp<450;
+        if(landscape){
+            tile.setOrientation(LinearLayout.HORIZONTAL);tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.addView(art,d(64),d(64));
+        }else tile.addView(art,-1,d(compact?76:100));
+        LinearLayout captions=landscape?vertical():tile;
         TextView label=text(title,16,ink,true),detail=text(subtitle,13,muted,false);
-        for(TextView t:new TextView[]{label,detail}){t.setGravity(Gravity.CENTER);t.setPadding(d(5),0,d(5),0);add(tile,t);gap(tile,4);}
-        gap(tile,10);
+        for(TextView t:new TextView[]{label,detail}){t.setGravity(Gravity.CENTER);t.setPadding(d(5),0,d(5),0);add(captions,t);gap(captions,4);}
+        if(landscape)weight(tile,captions);else gap(tile,10);
         GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{tintColor,paper});
         wash.setCornerRadius(d(6));wash.setStroke(1,line);
         tile.setBackground(new RippleDrawable(ColorStateList.valueOf(dark?0x24ffffff:0x14000000),wash,shape(Color.WHITE,6)));
         tile.setOnClickListener(v->open.run());tile.setFocusable(true);tile.setContentDescription(title+", "+subtitle);
         if(compact)add(col,tile);
-        else{tile.setMinimumHeight(d(187));weight(col,tile);}
+        else{tile.setMinimumHeight(d(landscape?72:187));weight(col,tile);}
     }
 
     private final class Game {
@@ -5038,6 +5045,20 @@ public class MainActivity extends Activity {
             }
             int daily=(Calendar.getInstance().get(Calendar.DAY_OF_YEAR)-1)%DictionarySearch.EXAMPLES.length;
             gap(results,22);
+            if(src.equals("pi")&&dst.equals("en")&&!localDictionaries.installed(PaliDictionary.PACK)){
+                add(results,text("Digital Pāḷi Dictionary",16,ink,true));
+                add(results,text("Optional · 22 MB download · 98 MB installed",13,muted,false));
+                groupRow(results,"Download for offline use","",()->dictionaryPackMenu(PaliDictionary.PACK));
+            }
+            if(src.equals("pi")&&dst.equals("en")&&localDictionaries.installed(PaliDictionary.PACK)){
+                add(results,text("Digital Pāḷi Dictionary",16,ink,true));
+                add(results,text("Bodhirasa Bhikkhu  ·  Offline",13,muted,false));
+                gap(results,10);
+                add(results,text("Search a headword or the form you see in a text. Try one of these examples.",14,muted,false));
+                for(String sample:new String[]{"dhammo","bhikkhu","saṅgho"})
+                    groupRow(results,sample,"",()->{search.setText(sample);search.setSelection(sample.length());});
+                if(recent().isEmpty()){groupRow(results,"Source and licence","",()->dictionaryPackMenu(PaliDictionary.PACK));return;}
+            }
             if(starter.isEmpty()&&recent().isEmpty()){
                 add(results,text("Look up a word in "+source+" or tap one in a book to save it here.",Design.BODY,muted,false));
                 gap(results,12);groupRow(results,"Offline dictionaries","Manage",MainActivity.this::dictionaryManager);return;
@@ -5810,6 +5831,7 @@ public class MainActivity extends Activity {
         option(col,"Update notifications","Manage alerts",this::enableAlerts);
         option(col,"Check for updates",hasUpdate()?"●  Update available":installedVersion(),this::checkUpdates);
         if(!prefs.getString("update:token","").isEmpty())option(col,"Remove old update token","",()->confirmSheet("Remove token?","Public updates work without a token.","Remove",()->{prefs.edit().remove("update:token").apply();showSettings();}));
+        option(col,"What’s new",installedVersion(),()->showReleaseNotes(false));
         option(col,"Release page","",()->openUrl(OnlineBooks.RELEASE));
     }
     private void privacyNotice(){
@@ -6578,6 +6600,44 @@ public class MainActivity extends Activity {
         }
         if(changed&&screen==3&&(section==0||section==7))settingsPage(section);
     }
+    private void showReleaseNotes(boolean automatic){
+        long version=installedCode();
+        if(automatic){
+            if(prefs.getLong("release:seen",0)>=version)return;
+            try{
+                android.content.pm.PackageInfo pkg=getPackageManager().getPackageInfo(getPackageName(),0);
+                if(pkg.firstInstallTime==pkg.lastUpdateTime){
+                    prefs.edit().putLong("release:seen",version).apply();return;
+                }
+            }catch(Exception unavailable){return;}
+            if(getIntent().getData()!=null)return;
+        }
+        io.execute(()->{
+            try{
+                List<String[]> notes=ReleaseNotes.read(getAssets().open(ReleaseNotes.FILE));
+                runOnUiThread(()->{
+                    if(!foreground||isFinishing()||isDestroyed()||notes.isEmpty())return;
+                    if(automatic&&prefs.getLong("release:seen",0)>=version)return;
+                    releaseSheet(notes,false);
+                    prefs.edit().putLong("release:seen",version).apply();
+                });
+            }catch(IOException unavailable){if(!automatic)runOnUiThread(()->toast("Release notes unavailable"));}
+        });
+    }
+    private void releaseSheet(List<String[]> notes,boolean install){
+        ToolMenu sheet=new ToolMenu(install?"Ready to install":"What’s new");
+        LinearLayout col=sheet.rows;gap(col,14);
+        add(col,text(install?"What’s new in this update":"Lingua  "+installedVersion(),13,accent,true));
+        for(String[] entry:notes){
+            gap(col,16);add(col,text(entry[0],16,ink,true));gap(col,4);
+            add(col,text(entry[1],14,muted,false));
+        }
+        if(install&&notes.isEmpty())add(col,text("A verified update is ready.",14,ink,false));
+        gap(col,20);
+        add(col,action(install?"Install update":"Got it",true,()->{sheet.dialog.dismiss();if(install)requestInstall();}));
+        if(install)add(col,link("Check latest",()->{sheet.dialog.dismiss();checkLatestRelease();}));
+        sheet.show();
+    }
     private void checkUpdates(){
         File ready=updateFile();
         if(!ready.isFile()){checkLatestRelease();return;}
@@ -6589,11 +6649,9 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{if(request==checkSerial&&!isDestroyed()&&!isFinishing())checkLatestRelease();});
                 return;
             }
+            List<String[]> notes=ReleaseNotes.downloaded(ready);
             runOnUiThread(()->{
-                if(request!=checkSerial||isDestroyed()||isFinishing())return;
-                alert().setTitle("Downloaded update").setMessage("A verified newer version is ready to install.")
-                    .setNegativeButton("Later",null).setNeutralButton("Check latest",(a,b)->checkLatestRelease())
-                    .setPositiveButton("Install",(a,b)->requestInstall()).show();
+                if(request==checkSerial&&!isDestroyed()&&!isFinishing())releaseSheet(notes,true);
             });
         });
     }
@@ -6610,7 +6668,8 @@ public class MainActivity extends Activity {
                 UpdateJob.fetch(getApplicationContext(),release,token,version,n->runOnUiThread(()->{
                     if(progress.isShowing())progress.setProgress(n);
                 }));
-                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){progress.dismiss();requestInstall();}});
+                List<String[]> notes=ReleaseNotes.downloaded(updateFile());
+                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){progress.dismiss();releaseSheet(notes,true);}});
             }catch(Exception e){runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
                 progress.dismiss();alert().setTitle("Update download failed").setMessage(e.getMessage())
@@ -9725,7 +9784,7 @@ public class MainActivity extends Activity {
         boolean match=false;
         for(LocalDictionaries.Pack p:catalogue)if(p.source.equals(study.from)&&p.target.equals(study.to)){
             match=true;boolean installed=localDictionaries.installed(p);
-            menu.item(installed?"book":"download",p.name+(installed?" · Installed":""),true,()->dictionaryPackMenu(p));
+            menu.item(installed?"book":"download",p.name+(p==PaliDictionary.PACK?(installed?" · Installed":" · 22 MB"):installed?" · Installed":""),true,()->dictionaryPackMenu(p));
         }
         if(!match)add(menu.rows,text("No download for this pair yet. Browse other languages or import a dictionary.",14,muted,false));
         menu.item("languages","Browse all languages",true,()->browsePacks(catalogue));
@@ -9768,7 +9827,33 @@ public class MainActivity extends Activity {
         render.accept("");watchField(query,v->render.accept(v));
         sheet[0]=formSheet("Language to learn",form,"Done",Dialog::dismiss);
     }
-    private void dictionaryPackMenu(LocalDictionaries.Pack p){boolean has=localDictionaries.installed(p);ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> commands=new ArrayList<>();if(!p.url.isEmpty()){labels.add(has?"Refresh pack":"Download pack");commands.add(()->alert().setTitle("Download dictionary?").setMessage(p.label()+"\n\n"+p.credit+"\n\nDownloads data to this device for offline use. Review the source terms before continuing.").setNeutralButton("Source terms",(a,b)->openUrl(p.id.startsWith("wikdict-")?"https://creativecommons.org/licenses/by-sa/4.0/":p.id.startsWith("lex-")?"https://github.com/brianbv/lexitron-data/blob/main/LICENSE.txt":"https://en.wiktionary.org/wiki/Wiktionary:Copyrights")).setNegativeButton("Cancel",null).setPositiveButton("Download",(a,b)->runDictionaryInstall(p,null)).show());}labels.add("Source & licence");commands.add(()->{LinearLayout form=studioForm();TextView details=text(localDictionaries.credits(p),Design.BODY,ink,false);details.setTextIsSelectable(true);add(form,details);Dialog dlg=new Dialog(this);dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout head=horizontal();head.setPadding(d(16),d(8),d(8),0);weight(head,text("Source & licence",Design.SECTION,ink,true));head.addView(iconButton("close","Close",dlg::dismiss));add(shell,head);shell.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));dlg.setContentView(shell);showSheet(dlg,getResources().getDisplayMetrics().heightPixels*75/100);});if(has){labels.add("Remove downloaded pack");commands.add(()->confirmSheet("Remove dictionary?","Saved vocabulary is retained.","Remove",()->{if(dictionaryBusy){toast("A dictionary operation is running");return;}try{localDictionaries.remove(p);toast("Dictionary removed");reloadSegmentationLexicon();}catch(Exception e){toast(e.getMessage());}}));}ToolMenu menu=new ToolMenu(p.name);
+    private void dictionaryPackMenu(LocalDictionaries.Pack p){
+        if(p==PaliDictionary.PACK){
+            ToolMenu info=new ToolMenu("Digital Pāḷi Dictionary");
+            boolean ready=localDictionaries.installed(p);
+            info.group("Bodhirasa Bhikkhu  ·  "+(ready?"Installed":"Optional"));
+            add(info.rows,text("The main Pāli → English dictionary. Search offline in Roman, Sinhala, Thai or Devanagari script.",14,ink,false));
+            gap(info.rows,10);
+            if(!ready){
+                add(info.rows,text("22 MB download  ·  98 MB installed",13,muted,false));
+                gap(info.rows,14);
+                add(info.rows,action("Download dictionary",true,()->{info.dialog.dismiss();runDictionaryInstall(p,null);}));
+            }else if(study.id.equals("pi:en"))info.item("search","Look up a Pāli word",true,()->{dictionaryTab=0;lookupQuery="";showWords();});
+            info.group("Source and licence");
+            add(info.rows,text(p.credit,13,muted,false));
+            info.item("book","Original release",true,()->openUrl(PaliDictionary.SITE));
+            info.item("file-text","Read licence",true,()->openUrl(PaliDictionary.TERMS));
+            if(ready){
+                divider(info.rows);
+                info.item("trash-2","Remove offline dictionary",true,()->confirmSheet("Remove dictionary?",
+                    "Only the downloaded dictionary will be removed. Your words and lesson progress will stay here.","Remove",()->{
+                        try{localDictionaries.remove(p);toast("Dictionary removed");}
+                        catch(IOException e){toast("Could not remove this dictionary");}
+                    }));
+            }
+            info.show();return;
+        }
+        boolean has=localDictionaries.installed(p);ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> commands=new ArrayList<>();if(!p.url.isEmpty()){labels.add(has?"Refresh pack":"Download pack");commands.add(()->alert().setTitle("Download dictionary?").setMessage(p.label()+"\n\n"+p.credit+"\n\nDownloads data to this device for offline use. Review the source terms before continuing.").setNeutralButton("Source terms",(a,b)->openUrl(p.id.startsWith("wikdict-")?"https://creativecommons.org/licenses/by-sa/4.0/":p.id.startsWith("lex-")?"https://github.com/brianbv/lexitron-data/blob/main/LICENSE.txt":"https://en.wiktionary.org/wiki/Wiktionary:Copyrights")).setNegativeButton("Cancel",null).setPositiveButton("Download",(a,b)->runDictionaryInstall(p,null)).show());}labels.add("Source & licence");commands.add(()->{LinearLayout form=studioForm();TextView details=text(localDictionaries.credits(p),Design.BODY,ink,false);details.setTextIsSelectable(true);add(form,details);Dialog dlg=new Dialog(this);dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout head=horizontal();head.setPadding(d(16),d(8),d(8),0);weight(head,text("Source & licence",Design.SECTION,ink,true));head.addView(iconButton("close","Close",dlg::dismiss));add(shell,head);shell.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));dlg.setContentView(shell);showSheet(dlg,getResources().getDisplayMetrics().heightPixels*75/100);});if(has){labels.add("Remove downloaded pack");commands.add(()->confirmSheet("Remove dictionary?","Saved vocabulary is retained.","Remove",()->{if(dictionaryBusy){toast("A dictionary operation is running");return;}try{localDictionaries.remove(p);toast("Dictionary removed");reloadSegmentationLexicon();}catch(Exception e){toast(e.getMessage());}}));}ToolMenu menu=new ToolMenu(p.name);
         int action=0;
         if(!p.url.isEmpty()){menu.item("download",labels.get(action),true,commands.get(action));action++;}
         menu.item("file-text",labels.get(action),true,commands.get(action));
@@ -9776,5 +9861,5 @@ public class MainActivity extends Activity {
         menu.show();}
     private void customDictionary(){if(dictionaryBusy){toast("A dictionary operation is running");return;}LinearLayout form=studioForm();EditText name=studioField(form,"Dictionary name","",false),source=studioField(form,"Source language (ISO code)",study.from,false),target=studioField(form,"Target language (ISO code)",study.to,false),credit=studioField(form,"Source / attribution / licence","",true);String[] formats={"TSV","CSV","TEI","JSONL","StarDict ZIP"};final String[] format={formats[0]};TextView type=link("Format · TSV",()->{});type.setOnClickListener(v->pickOption("Dictionary format",formats,x->{format[0]=x;type.setText("Format · "+x);}));add(form,type);add(form,text("UTF-8 TSV/CSV: word, meaning, optional part of speech, optional details. TEI: uncompressed XML or gzip. JSONL: Wiktionary senses with glosses (target must match the edition). StarDict ZIP: one .ifo/.idx/.dict or .dict.dz pack, single text field (m/h/g). Only import data you are permitted to use.",Design.CAPTION,muted,false));formSheet("Import dictionary",form,dlg->{String n=name.getText().toString().trim(),src=DictionaryFormats.language(source.getText().toString()),dst=DictionaryFormats.language(target.getText().toString()),c=credit.getText().toString().trim();if(n.isEmpty()||!src.matches("[a-z]{2,3}")||!dst.matches("[a-z]{2,3}")||c.isEmpty()){toast("Enter a name, ISO language codes and source/licence");return;}prefs.edit().putString("dict:pendingName",n).putString("dict:pendingSource",src).putString("dict:pendingTarget",dst).putString("dict:pendingCredit",c).putString("dict:pendingFormat",format[0]).apply();dlg.dismiss();Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,DICT_IMPORT);});}
     private void importDictionaryResult(android.net.Uri uri){String name=prefs.getString("dict:pendingName",""),source=prefs.getString("dict:pendingSource",""),target=prefs.getString("dict:pendingTarget",""),credit=prefs.getString("dict:pendingCredit",""),format=prefs.getString("dict:pendingFormat","");if(name.isEmpty()||source.isEmpty()||target.isEmpty()||credit.isEmpty()){toast("Missing import details; reopen dictionary import");return;}LocalDictionaries.Pack p=new LocalDictionaries.Pack("custom-"+UUID.randomUUID(),name,source,target,format,"",credit);runDictionaryInstall(p,uri);}
-    private void runDictionaryInstall(LocalDictionaries.Pack p,android.net.Uri uri){if(dictionaryBusy){toast("A dictionary operation is running");return;}dictionaryBusy=true;Dialog progress=new Dialog(this);progress.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout status=studioForm();add(status,text("Preparing dictionary",16,ink,false));add(status,text("Downloading or importing and indexing entries…",13,muted,false));ProgressBar spinner=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);add(status,spinner);status.setBackground(sheetShape());progress.setContentView(status);progress.setCancelable(false);showSheet(progress,d(180));dictionaryIo.execute(()->{try{int count;if(uri==null)count=localDictionaries.installRemote(p);else try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open dictionary file");count=localDictionaries.install(p,in,p.credit,false);}final int n=count;runOnUiThread(()->{dictionaryBusy=false;if(isDestroyed()||isFinishing())return;progress.dismiss();toast("Dictionary ready · "+n+" records");reloadSegmentationLexicon();if(screen==2&&dictionaryTab==0)showWords();});}catch(Exception e){runOnUiThread(()->{dictionaryBusy=false;if(isDestroyed()||isFinishing())return;progress.dismiss();toast("Dictionary unavailable: "+e.getMessage());});}});}
+    private void runDictionaryInstall(LocalDictionaries.Pack p,android.net.Uri uri){if(dictionaryBusy){toast("A dictionary operation is running");return;}dictionaryBusy=true;Dialog progress=new Dialog(this);progress.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout status=studioForm();add(status,text("Preparing dictionary",16,ink,false));add(status,text(p==PaliDictionary.PACK?"Downloading and checking Digital Pāḷi Dictionary…":"Downloading or importing and indexing entries…",13,muted,false));ProgressBar spinner=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);add(status,spinner);status.setBackground(sheetShape());progress.setContentView(status);progress.setCancelable(false);showSheet(progress,d(180));dictionaryIo.execute(()->{try{int count;if(uri==null)count=localDictionaries.installRemote(p);else try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open dictionary file");count=localDictionaries.install(p,in,p.credit,false);}final int n=count;runOnUiThread(()->{dictionaryBusy=false;if(isDestroyed()||isFinishing())return;progress.dismiss();toast("Dictionary ready · "+n+" records");reloadSegmentationLexicon();if(screen==2&&dictionaryTab==0)showWords();});}catch(Exception e){runOnUiThread(()->{dictionaryBusy=false;if(isDestroyed()||isFinishing())return;progress.dismiss();toast("Dictionary unavailable: "+e.getMessage());});}});}
 }

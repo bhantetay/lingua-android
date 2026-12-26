@@ -38,3 +38,9 @@ The custom import form requires name, source/target ISO codes and source/licence
 ### Finding a dictionary
 
 Settings → Languages → Download dictionaries lists the current direction first. Browse all languages searches the included catalogue by source language. The catalogue includes Kaikki (including Sinhala, published under Sinhalese) and recommended WikDict TEI files. The catalogue is a snapshot, so live availability, coverage and pack size vary. Import a local dictionary when a direction is missing. Downloads use the same size limits, transactional indexing and source credits as existing packs. Only installed extra packs participate in offline lookups.
+
+### Optional Pāli → English
+
+Lingua offers a separate offline adaptation of [Digital Pāḷi Dictionary v0.4.20261124](https://github.com/digitalpalidictionary/dpd-db/releases/tag/v0.4.20261124) by Bodhirasa Bhikkhu, [DOI 10.5281/zenodo.22979413](https://doi.org/10.5281/zenodo.22979413). The adapted dictionary data is distributed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep the attribution, non-commercial restriction, licence and change notice with redistributions.
+
+The optional index selects English glosses, grammatical information, literal meanings, constructions and roots. It links inflected forms in Roman, Sinhala, Thai and Devanagari scripts, normalising case, joiners and ṁ/ṃ. It does not include the full DPD website, all examples or inflection tables. Personal meanings and explicit dictionary preferences remain first. For Pāli → English, DPD precedes other installed offline sources by default. Open Settings → Download dictionaries → Digital Pāḷi Dictionary to see attribution and search. The 22 MB download uses 98 MB of private storage. Removing it leaves personal vocabulary intact. The APK contains no DPD database.
