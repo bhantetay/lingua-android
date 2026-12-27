@@ -33,3 +33,15 @@ Fit keeps the entire picture. Fill centres it and trims the edges. The portrait 
 Google Images records the visible thumbnail at touch-down. A larger preview replaces it only if its sampled colours and layout match. When verification fails, the original thumbnail may be lower resolution. Check the preview before saving the cover.
 
 Library → Folders lists named folders and Unfiled. All books clears filters. Tap Grid or List to change layout and preview small, medium or large covers. On narrow screens or at large font scales the grid can use a single column or fall back to rows. The streak counts local calendar days the app is opened, starting on the first launch of this version. No reading activity is transmitted.
+
+## Library and folders · polish phase 2
+
+Books opened from Library now return to Library. Books opened from Read return to Read. The two shelves share artwork, reading position and motion. The reader and dictionary still use their existing language profiles, paragraph anchors and private storage.
+
+- Use the collection selector to switch reading status, open Folders or see Unfiled. The plus opens Add, including free books and folder creation. Library options groups layout, sort and filters. A small flame shows active days in a row.
+- The default Medium grid fits two covers on a 360dp phone. An explicit Small, Large or List preference survives updates. Cover size previews use the current matching books. Library creates rows for the viewport. Row margins and equal-height cells align metadata even with an odd last row.
+- Use the on-cover menu or hold the book to move it, change artwork or mark it finished. List rows keep a separate options target so a small cover remains easy to open. Folder stacks show up to three covers. Empty folders support moving a book in, adding one or removing the empty folder after confirmation.
+- Progress is the position at the start of the current paragraph, divided by the total paragraph count and rounded down. Only explicit completion gives 100%. Page one of a one-paragraph book shows 0% until marked finished. The visit count remains separate. Older page-only records fall back to the first paragraph of that page.
+- Check shelf position after returning, including the case where an unread book drops out of the Unread filter. A cover transition runs only for an available matching cover with motion enabled. Cover replacement crossfades in place. Reduced motion skips snapshots and animations.
+
+Run LibraryShelfTest for column sizing, sorting, migration of page-only anchors and completion boundaries. Verify on a populated phone in both themes with mixed scripts, filters and actual artwork.

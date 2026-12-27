@@ -1,6 +1,6 @@
-Smoother navigation
-Follow the underline as you switch tabs. Expand a section or tap again to close it, even while it opens.
-Keep your place
-Return to the same spot in your library, personal dictionary and settings during your session.
-Simpler choices
-Export menus skip empty and repeated options. Search and form screens give clearer guidance.
+A quieter library
+Find books from the collection menu. Open Library options to sort, filter or preview different cover sizes.
+Folders at a glance
+Recognise folders by their covers. Hold a book to move it or change its cover.
+Consistent reading progress
+Your shelves now show the same reading position. Mark a book as finished when you reach the end.
