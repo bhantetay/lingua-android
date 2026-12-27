@@ -311,13 +311,19 @@ Writing system references for maintenance: [Thai](https://r12a.github.io/scripts
 
 ### Starting or resuming Alphabet
 
-The first action shows a short lesson, a due review or the next unanswered form from the last short set. After a set, due reviews come first, followed by new forms in curriculum order. More practice opens listening and recognition exercises. The chart remembers its scroll position while inspecting individual letters.
+The first action shows a short lesson, a due review or the next unanswered form from the last short set. After a set, due reviews come first, followed by new forms in curriculum order. Listen and choose opens listening exercises. More practice includes recognition exercises. The chart remembers its scroll position while inspecting individual letters.
 
 Learn all includes every lesson in a continuous run, including forms previously studied, with a separate bookmark per language and script. Changing letter order affects new sets. Progress is shared between short lessons and Learn all. Leaving before grading keeps the current form unanswered. Ratings retain the existing review intervals.
 
 Thai consonant recall asks for the initial sound. The speaker models that sound in a syllable with a long vowel. Letter name opens the traditional name and its example separately. The sound cues are approximate guides for English speakers (see the [Thai script guide](https://www.expatden.com/wlt/downloads/Thai-script-guidebook-Veradej.pdf)). A consonant class question asks for a tone class instead.
 
 ### Study and language access
+
+The recommendation uses the current dictionary and active practice filters. The daily review goal counts up to 20 distinct entries reviewed today or still due. Reviewing the same entry twice in one day counts once. A previously reviewed word can become due again. Only scheduled ratings change word review dates. In free practice, swipe either way to reveal. Once revealed, swipe left for Again or right for Got it. The buttons work without swiping. Scheduled ratings always need a tap. Again and Hard feed a separate, ungraded retry. Tap a picture to enlarge it. Listen first works without pictures.
+
+Letter progress shows learned, practising and new forms for each lesson. A positive review interval counts as learned. Tracing and comparing shapes never grade a form. Open Trace on a revealed card or in the chart. Ink stays in memory until the pad closes. Handwriting offers replayable demonstrations for selected Thai and Sinhala shapes, including matching forms in Pāli. Other forms use the current script as a tracing guide. A stroke demonstration shows one handwriting model. The app does not score penmanship.
+
+The centre lines in LetterGuides are drawn for Lingua. Teaching references include [DLI Thai SOLT I, Module 1 Lesson 1, pp. 4–6](https://www.yojik.eu/languages/DLI/Thai/Thai%20Txtbk%20M1-10/Thai%20Std%20Txtbk%20M1-10/Thai%20Std%20Txtbk%20M1/THAI%20M1L1_Stu_forpdf.pdf), [Thai stroke direction and head positions](https://www.phayan.com/blog/thai-stroke-order) and the writing exercises in [FSI Sinhala, Module 1, sections I–V](https://fsi-language-courses-media.nyc3.cdn.digitaloceanspaces.com/languages/Sinhala/Basic/Module%201/FSI%20-%20Sinhala%20Basic%20Course%20-%20Module%201%20-%20Student%20Text.pdf). Compare new guides against pen direction and lifting points before enabling animation.
 
 Study uses four choices. Flashcards, Missing word and Match share the active personal dictionary and practice filters. The two short games sample up to about 500 senses, omit duplicate answer labels, and leave review dates untouched. Missing word requires a saved translated example containing a single exact occurrence. Matching is textual and cannot guarantee semantic uniqueness. Leaving a game ends its round.
 

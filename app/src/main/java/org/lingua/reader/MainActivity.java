@@ -132,13 +132,13 @@ public class MainActivity extends Activity {
                     restoreAnchor(new ReaderAnchor(at,b.getInt("reader:offset"),b.getInt("reader:delta")),true);
                 }
             }
-        }else if(restore==READ_SHELF)showReadShelf();else if(restore==2){
+        }else if(restore==READ_SHELF)showReadShelf();else if(restore==2||restore==6){
             dictionaryTab=b.getInt("dictionaryTab",1);cardsOpen=b.getBoolean("cardsOpen");lookupQuery=b.getString("lookupQuery","");
             collectionFilter=b.getString("collectionFilter","");researchFilter=b.getString("researchFilter","");
             usageFilter=b.getString("usageFilter","");entryFilter=b.getString("entryFilter","");
             savedPart=b.getString("savedPart","");dateFrom=b.getString("dateFrom","");dateTo=b.getString("dateTo","");
             savedBook=b.getString("savedBook","");savedLanguage=b.getString("savedLanguage","");alphabetical=b.getBoolean("alphabetical");
-            wordQuery=b.getString("lingua:query","");wordFilter=b.getString("lingua:filter","All");showWords();}else if(restore==3)settingsPage(b.getInt("settingsPage",0));else showLibrary();loadReadings();reloadSegmentationLexicon();if(b!=null)restoreImageSearch(b);receivePicture(getIntent());}
+            wordQuery=b.getString("lingua:query","");wordFilter=b.getString("lingua:filter","All");if(restore==6)restorePractice();else showWords();}else if(restore==3)settingsPage(b.getInt("settingsPage",0));else showLibrary();loadReadings();reloadSegmentationLexicon();if(b!=null)restoreImageSearch(b);receivePicture(getIntent());}
     @Override protected void onSaveInstanceState(Bundle state){state.putString("libraryOrigin",libraryOrigin);state.putBoolean("browseFolders",browseFolders);state.putBoolean("searchingLibrary",searchingLibrary);state.putString("pictureTarget",pictureTarget);state.putString("cameraName",cameraName);state.putInt("settingsPage",section);state.putInt("lingua:screen",screen);
         if(screen==1){
             ReaderAnchor anchor=pendingReflowAnchor!=null?pendingReflowAnchor:captureAnchor();
@@ -469,6 +469,8 @@ public class MainActivity extends Activity {
         if(receipt!=null){receipt.animate().cancel();receipt=null;}
         if(tab!=LETTERS&&alphabet!=null){alphabet.stop();alphabet=null;}
         if(tab!=2&&tab!=6)cardsOpen=false;
+        if(tab!=6){playing=null;reviewing=null;}
+        if(screen==6&&tts!=null)tts.stop();
         settingsNav=updateDot=null;showingReport=false;waitingMeanings=Collections.emptyMap();
         readingBindings.clear();
         if(tab!=1||audioBook!=null&&audioBook!=current)closeAudio();if(tab!=1){stopAuto();manualQueue.clear();}audioBar=null;audioLabel=null;audioPlay=null;toneHeader=null;toneStatus=null;ribbon=null;rateButton=null;repeatButton=null;toneChevron=null;audioProgress=null;autoControl=null;autoStatus=null;
@@ -4687,42 +4689,106 @@ public class MainActivity extends Activity {
     private boolean cardsOpen;
     private AlphabetStudy alphabet;
     private static final int LETTERS=9;
+    private StudyPlan dailyPlan(List<Integer> matches){
+        Calendar day=Calendar.getInstance();
+        long now=day.getTimeInMillis();
+        day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);day.set(Calendar.SECOND,0);day.set(Calendar.MILLISECOND,0);
+        StudyPlan plan=new StudyPlan();
+        for(int i:matches){
+            JSONObject entry=vocab.optJSONObject(i);
+            plan.add(reviewState(entry),entry.optLong("reviewLast"),day.getTimeInMillis(),now);
+        }
+        return plan;
+    }
     private void studyHome(){
         LinearLayout col=scroll();rememberScroll(col,"study:"+study.id);
-        int total=0,due=0;
-        long now=System.currentTimeMillis();
-        for(int i=0;i<vocab.length();i++){
-            JSONObject entry=vocab.optJSONObject(i);
-            if(!study.includes(entry))continue;
-            total++;
-            if(ReviewSchedule.due(reviewState(entry),now))due++;
-        }
-        Configuration cfg=getResources().getConfiguration();
-        boolean stacked=cfg.screenWidthDp<340||cfg.fontScale>1.24f;
-        LinearLayout first=stacked?col:horizontal(),second=stacked?col:horizontal();
-        gap(col,14);
-        if(!stacked)add(col,first);
-        studyChoice(first,"Flashcards",total==0?"Review words":due==0?"All caught up":due+" due today",0,()->{
-            cardsOpen=true;showWords(1);
-        });
-        if(stacked)gap(col,12);else space(first,12);
+        List<Integer> matches=matchingWords();
+        int total=matches.size();
+        StudyPlan plan=dailyPlan(matches);
         AlphabetStudy lesson=new AlphabetStudy();
         boolean available=!lesson.data.groups.isEmpty();
-        if(available)studyChoice(first,"Alphabet",lesson.pathLabel(),1,()->{alphabet=lesson;lesson.home();});
+        boolean filtered=!activeFilters().isEmpty();
+        Runnable letters=()->{alphabet=lesson;lesson.home();};
+        Runnable cards=()->{cardsOpen=true;showWords(1);};
+        LinearLayout today=horizontal(),copy=vertical();
+        today.setMinimumHeight(d(62));
+        today.setPadding(0,d(6),0,d(6));
+        String suggestion;
+        Runnable open;
+        int value=plan.reviewed,goal=plan.goal();
+        if(plan.due>0){
+            suggestion="Review "+plan.next()+(plan.next()==1?" word":" words");
+            open=()->{cardsOpen=true;reviewSession(false);};
+        }else if(filtered&&total==0){
+            suggestion="No matches · Change filters";open=this::savedFilters;
+        }else if(available){
+            Alphabet.Session saved=lesson.data.resume(prefs.getString(lesson.sessionKey(),""));
+            Alphabet.Session next=saved!=null?saved:lesson.data.recommend(lesson::score,System.currentTimeMillis(),lesson.order);
+            if(next!=null){
+                value=next.pos;goal=next.cards.size();
+                suggestion=(saved!=null?"Resume ":"Start ")+next.chapter().toLowerCase(Locale.ROOT)+" · "+(goal-value)+" left";
+                open=()->{alphabet=lesson;lesson.begin(next);};
+            }else{suggestion="Explore the alphabet";open=letters;}
+        }else if(total==0){suggestion="Save your first word";open=()->{dictionaryTab=0;lookupQuery="";showWords();};}
+        else{suggestion="Caught up · Free practice";open=cards;}
+        if(goal>0)today.addView(new StudyViews.Ring(this,line,accent,value,goal),d(40),d(40));
+        else today.addView(new Glyph("book",accent),d(28),d(28));
+        space(today,14);
+        String label=plan.due==0?"Today’s practice":value>=goal?"Daily goal reached · "+value+" reviewed":
+            "Today’s review · "+value+" of "+goal;
+        add(copy,text(label,Design.LABEL,muted,false));gap(copy,2);
+        add(copy,text(suggestion,Design.SECTION,ink,true));weight(today,copy);
+        today.addView(new Glyph("next",accent),d(18),d(18));
+        touch(today,Color.TRANSPARENT,6,open);add(col,today);gap(col,12);
+
+        Configuration cfg=getResources().getConfiguration();
+        boolean stacked=cfg.screenWidthDp<340||cfg.fontScale>1.24f;
+        LinearLayout first=stacked?col:new StudyViews.PairRow(this),second=stacked?col:new StudyViews.PairRow(this);
+        if(!stacked)add(col,first);
+        studyChoice(first,"Flashcards",total==0?"Review words":plan.due==0?"All caught up":plan.due+" due",0,cards);
+        if(stacked)gap(col,12);else space(first,12);
+        if(available)studyChoice(first,"Alphabet",lesson.pathLabel(),1,letters);
         else studyChoice(first,"Listening","Hear and choose",1,()->new Game(true,true).open());
         gap(col,12);
         if(!stacked)add(col,second);
-        studyChoice(second,"Missing word","Read in context",2,()->new Game(true).open());
+        studyChoice(second,"Missing word","Read in context",2,()->new Game(true,false).open());
         if(stacked)gap(col,12);else space(second,12);
-        studyChoice(second,"Match","Find the pairs",3,()->new Game(false).open());
+        studyChoice(second,"Match","Find the pairs",3,()->new Game(false,false).open());
         gap(col,12);
-        if(total==0){
+        if(total==0&&!filtered){
             add(col,text("Save words while reading to build your "+study.source+" practice set.",14,muted,false));
             groupRow(col,"Download dictionaries",study.source,this::dictionaryManager);
         }else{
-            divider(col);groupRow(col,"Practice filters",activeFilters().isEmpty()?total+" saved":"Change",this::savedFilters);
+            groupRow(col,"Practice filters",total+(total==1?" word":" words")+(filtered?" · Filtered":""),this::savedFilters);
+            if(filtered){
+                add(col,text(activeFilters(),Design.LABEL,muted,false));
+                add(col,link("Clear filters",()->{clearWordFilters();showWords();}));
+            }
         }
-        gap(col,12);
+    }
+    private int successInk(){return dark?0xff87d9bb:0xff217055;}
+    private void studyFeedback(View view,boolean success){
+        if(success){
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if(motion()){
+                view.setScaleX(.97f);view.setScaleY(.97f);
+                view.animate().scaleX(1).scaleY(1).setDuration(165).setInterpolator(SharedMotion.EASE).start();
+            }
+        }
+    }
+    private void resultSummary(LinearLayout col,int count,int total,String label){
+        LinearLayout block=vertical();block.setGravity(Gravity.CENTER);
+        gap(block,20);
+        FrameLayout dial=new FrameLayout(this);
+        int side=d(Math.min(160,108*getResources().getConfiguration().fontScale));
+        dial.addView(new StudyViews.Ring(this,line,successInk(),count,total),side,side);
+        TextView score=text(count+" / "+total,Design.WORD,ink,true);score.setGravity(Gravity.CENTER);
+        dial.addView(score,new FrameLayout.LayoutParams(-1,-1));
+        block.addView(dial,side,side);
+        gap(block,16);
+        TextView summary=text(label,Design.SECTION,ink,true);summary.setGravity(Gravity.CENTER);add(block,summary);
+        gap(block,18);add(col,block);
+        block.post(()->{if(block.isAttachedToWindow())studyFeedback(block,true);});
     }
     private void studyChoice(LinearLayout col,String title,String subtitle,int kind,Runnable open){
         LinearLayout tile=vertical();
@@ -4780,10 +4846,11 @@ public class MainActivity extends Activity {
             }
         };
         boolean landscape=getResources().getConfiguration().screenHeightDp<450;
+        tile.setGravity(Gravity.CENTER_VERTICAL);
         if(landscape){
-            tile.setOrientation(LinearLayout.HORIZONTAL);tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.setOrientation(LinearLayout.HORIZONTAL);
             tile.addView(art,d(64),d(64));
-        }else tile.addView(art,-1,d(compact?76:100));
+        }else tile.addView(art,-1,d(compact?70:getResources().getConfiguration().screenHeightDp<730?76:90));
         LinearLayout captions=landscape?vertical():tile;
         TextView label=text(title,16,ink,true),detail=text(subtitle,13,muted,false);
         for(TextView t:new TextView[]{label,detail}){t.setGravity(Gravity.CENTER);t.setPadding(d(5),0,d(5),0);add(captions,t);gap(captions,4);}
@@ -4793,126 +4860,203 @@ public class MainActivity extends Activity {
         tile.setBackground(new RippleDrawable(ColorStateList.valueOf(dark?0x24ffffff:0x14000000),wash,shape(Color.WHITE,6)));
         tile.setOnClickListener(v->open.run());tile.setFocusable(true);tile.setContentDescription(title+", "+subtitle);
         if(compact)add(col,tile);
-        else{tile.setMinimumHeight(d(landscape?72:187));weight(col,tile);}
+        else weight(col,tile);
     }
 
+    private Practice.Round playing;
     private final class Game {
-        final boolean gaps;
-        final LinearLayout form=studioForm();
-        final List<Practice.Item> pool=new ArrayList<>(),questions=new ArrayList<>();
-        Dialog dialog;
-        int position,correct;
-        boolean tried;
-        TextView selected;
-        Practice.Item chosen;
-        final boolean listen;
-        Game(boolean gaps){this(gaps,false);}
-        Game(boolean gaps,boolean listen){this.gaps=gaps;this.listen=listen;}
+        final Practice.Round round;
+        final boolean gaps,listen;
+        LinearLayout form;
+        TextView status,step;
+        ProgressBar progress;
+        ScrollView viewport;
+        final Map<Practice.Item,TextView> left=new HashMap<>();
+        Game(boolean gaps,boolean listen){this(new Practice.Round(study.id,gaps,listen));}
+        Game(Practice.Round round){
+            this.round=round;gaps=round.gaps;listen=round.listen;
+        }
         void open(){
             List<Integer> indices=matchingWords();Collections.shuffle(indices);
             for(int i:indices){
                 JSONObject entry=vocab.optJSONObject(i);
                 String word=entry.optString("word").trim();
                 for(String gloss:ResearchFile.senses(entry)){
+                    if(!usageFilter.isEmpty()&&!usageSense(entry).equals(gloss))continue;
                     JSONObject detail=ResearchFile.detail(entry,gloss);
                     String meaning=glossLabel(entry,gloss);
                     if(word.isEmpty()||meaning.trim().isEmpty())continue;
-                    if(listen){
-                        Practice.Item audio=new Practice.Item(word,meaning,word,meaning,"",false);
-                        pool.add(audio);questions.add(audio);continue;
+                    if(listen||!gaps){
+                        round.add(new Practice.Item(word,meaning,word,meaning,"",false));continue;
                     }
                     Practice.Item item=null;
                     for(int n=1;n<=3;n++){
                         String line=detail.optString(n==1?"example":"example"+n),translation=detail.optString(n==1?"exampleTranslation":"translation"+n);
                         item=new Practice.Item(word,meaning,line,translation,detail.optString(n==1?"exampleReading":"reading"+n),
                             study.thai()||study.from.equals("zh")||study.from.equals("ja"));
-                        if(!gaps||!item.question.isEmpty()&&!translation.isEmpty())break;
+                        if(!item.question.isEmpty()&&!translation.isEmpty())break;
                     }
-                    pool.add(item);
-                    if(gaps&&!item.question.isEmpty()&&!item.translation.isEmpty())questions.add(item);
+                    round.add(item);
                 }
-                if(pool.size()>500)break;
+                if(round.pool.size()>500)break;
             }
-            dialog=formSheet(listen?"Listening":gaps?"Missing word":"Match",form,"Done",Dialog::dismiss);
-            start();
+            round.start(false);render();
         }
-        void start(){
-            position=correct=0;selected=null;chosen=null;
-            Collections.shuffle(pool);Collections.shuffle(questions);
-            List<Practice.Item> unique=Practice.distinct(gaps?questions:pool,gaps?8:5);
-            questions.clear();questions.addAll(unique);
-            form.removeAllViews();
-            if(questions.isEmpty()||Practice.distinct(pool,2).size()<2){
-                add(form,text(gaps&&!listen?"Choose at least two different words, including one with a translated example.":"Choose at least two words with distinct meanings.",16,ink,false));
-                add(form,link("Practice filters",()->{dialog.dismiss();savedFilters();}));return;
+        void render(){
+            playing=round;base(6);
+            LinearLayout header=horizontal();header.setPadding(d(8),d(6),d(20),d(6));
+            header.addView(iconButton("back","Back to Study",MainActivity.this::showWords));
+            weight(header,text(listen?"Listening":gaps?"Missing word":"Match",Design.SECTION,ink,true));
+            step=text("",Design.LABEL,muted,false);header.addView(step);add(body,header);
+            progress=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
+            progress.setProgressTintList(ColorStateList.valueOf(accent));progress.setProgressBackgroundTintList(ColorStateList.valueOf(line));
+            progress.setPadding(0,0,0,0);progress.setMax(Math.max(1,round.questions.size()));
+            body.addView(progress,-1,d(3));
+            viewport=new ScrollView(MainActivity.this);
+            form=scroll(viewport);viewport.setFillViewport(true);
+            if(round.questions.isEmpty()){
+                gap(form,20);
+                add(form,sectionTitle("A few more words needed"));gap(form,8);
+                add(form,text(gaps&&!listen?"Choose words with translated examples and at least one other answer to choose from.":"Choose at least two words with different meanings.",16,muted,false));
+                add(form,link("Practice filters",()->{showWords();savedFilters();}));return;
             }
-            if(gaps)question();else match();
+            showStep();
+            if(round.position==round.questions.size())finish();
+            else if(!gaps)match();
+            else if(round.revealed)answer();
+            else question();
+        }
+        void showStep(){
+            int done=round.position+(round.revealed?1:0);
+            step.setText(getString(R.string.study_progress,gaps?Math.min(round.position+1,round.questions.size()):done,round.questions.size()));
+            progress.setProgress(Math.min(done,round.questions.size()),motion());
+        }
+        void clear(){
+            form.removeAllViews();form.setGravity(Gravity.CENTER_VERTICAL);viewport.scrollTo(0,0);gap(form,12);
+            enter(form,6,false,160);
         }
         void finish(){
-            form.removeAllViews();gap(form,16);
-            groupTitle(form,"Round complete");
-            add(form,text(correct+" of "+questions.size()+" correct on the first try",16,ink,false));
-            gap(form,24);add(form,action("Play again",true,this::start));
+            clear();showStep();
+            int total=round.questions.size(),errors=round.missed.size();
+            resultSummary(form,total-errors,total,errors==0?"All correct on the first try":"Correct on the first try");
+            if(errors>0){
+                for(Practice.Item item:round.questions)if(round.missed.contains(item)){
+                    divider(form);gap(form,10);
+                    LinearLayout row=horizontal();weight(row,text(item.word,18,ink,false));space(row,10);
+                    weight(row,text(item.meaning,14,muted,false));add(form,row);gap(form,10);
+                }
+                gap(form,12);
+            }
+            boolean retry=errors>0;
+            if(retry)add(form,action("Practise missed words",true,()->{round.start(true);render();}));
+            add(form,action("Play again",!retry,()->{round.start(false);render();}));
+            add(form,link("Back to Study",MainActivity.this::showWords));
         }
         TextView button(String label){
-            TextView b=text(label,16,ink,false);b.setGravity(Gravity.CENTER);b.setMinHeight(d(60));
-            b.setPadding(d(8),d(10),d(8),d(10));return b;
+            TextView b=text(label,16,ink,false);b.setGravity(Gravity.CENTER);b.setMinHeight(d(68));
+            b.setPadding(d(10),d(10),d(10),d(10));return b;
+        }
+        void feedback(TextView tile,boolean success){
+            int color=success?successInk():dark?0xffffb49a:0xff923e28;
+            tile.setTextColor(color);
+            GradientDrawable face=shape(androidx.core.graphics.ColorUtils.setAlphaComponent(color,dark?32:19),6);
+            face.setStroke(d(1),color);tile.setBackground(face);
+            studyFeedback(tile,success);
         }
         void question(){
-            tried=false;form.removeAllViews();
-            Practice.Item item=questions.get(position);
-            add(form,text((listen?"Listen, then choose  ·  ":"Choose the missing word  ·  ")+(position+1)+" of "+questions.size(),13,muted,false));
-            gap(form,10);progressLine(form,position,questions.size());gap(form,20);
-            if(listen)add(form,action("Listen",false,()->speak(item.word,study.source)));
-            else{add(form,text(item.question,21,ink,false));gap(form,8);add(form,text(item.translation,15,muted,false));}
-            gap(form,16);
-            List<Practice.Item> candidates=new ArrayList<>();candidates.add(item);
-            Collections.shuffle(pool);
-            for(Practice.Item other:pool)if(!item.line.contains(other.word))candidates.add(other);
-            List<Practice.Item> options=Practice.distinct(candidates,4);Collections.shuffle(options);
-            for(Practice.Item option:options){
-                TextView b=button(listen?option.meaning:option.word);add(form,b);gap(form,8);
-                touch(b,bg,6,()->{
-                    if(option!=item){tried=true;b.setText(option.word+" · "+option.meaning);b.setTextColor(muted);b.setEnabled(false);return;}
-                    if(!tried)correct++;
-                    form.removeAllViews();groupTitle(form,tried?"Well done":"Correct");
-                    LinearLayout row=horizontal();weight(row,text(item.line,20,ink,false));
-                    row.addView(iconButton("audio","Play sentence",()->speak(item.line,study.source)));add(form,row);
-                    if(!item.reading.isEmpty()&&prefs.getBoolean(study.key("exampleRoman"),true))
-                        add(form,text(item.reading,14,muted,false));
-                    gap(form,8);if(!listen)add(form,text(item.translation,16,ink,false));
-                    gap(form,18);add(form,text(item.word+"  ·  "+item.meaning,16,accent,true));gap(form,22);
-                    add(form,action(position+1==questions.size()?"Finish":"Next",true,()->{if(++position==questions.size())finish();else question();}));
+            clear();showStep();
+            Practice.Item item=round.questions.get(round.position);
+            add(form,sectionTitle(listen?"Listen and choose the meaning":"Which word fits?"));gap(form,18);
+            if(listen){
+                TextView play=action("Listen",false,()->speak(item.word,study.source));add(form,play);
+            }else{
+                TextView sentence=text(item.question,22,ink,false);sentence.setLineSpacing(d(4),1);
+                add(form,sentence);gap(form,10);add(form,text(item.translation,15,muted,false));
+            }
+            status=text("",14,muted,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            status.setMinHeight(d(36));status.setGravity(Gravity.CENTER_VERTICAL);add(form,status);
+            for(Practice.Item option:round.options){
+                TextView b=button(listen?option.meaning:option.word);add(form,b);gap(form,10);
+                touch(b,paper,6,()->{
+                    if(!b.isAttachedToWindow())return;
+                    if(round.answer(option)){studyFeedback(b,true);answer();}
+                    else{reject(b,option);status.setText(R.string.study_try_again);}
                 });
+                if(round.rejected.contains(option))reject(b,option);
             }
         }
+        void reject(TextView tile,Practice.Item option){
+            tile.setText(getString(R.string.study_wrong_word,option.word,option.meaning));tile.setEnabled(false);feedback(tile,false);
+        }
+        void answer(){
+            clear();showStep();Practice.Item item=round.questions.get(round.position);
+            String result=round.rejected.isEmpty()?"Correct":"You found it";
+            add(form,text("✓  "+result,16,successInk(),true));form.announceForAccessibility(result);gap(form,16);
+            LinearLayout row=horizontal();
+            TextView example=text("",21,ink,false);example.setText(emphasis(item.line,item.word,"",""));weight(row,example);
+            row.addView(iconButton("audio","Listen",()->speak(item.line,study.source)));add(form,row);
+            if(!item.reading.isEmpty()&&prefs.getBoolean(study.key("exampleRoman"),true))
+                add(form,text(LearnerReading.display(item.line,item.reading),14,muted,false));
+            gap(form,8);if(!listen)add(form,text(item.translation,16,ink,false));
+            gap(form,18);add(form,text(item.word+"  ·  "+item.meaning,16,accent,true));gap(form,24);
+            add(form,action(round.position+1==round.questions.size()?"Finish":"Next",true,()->{
+                round.revealed=false;
+                if(++round.position==round.questions.size())finish();
+                else{round.pickOptions();question();}
+            }));
+        }
         void match(){
-            List<Practice.Item> right=new ArrayList<>(questions);
-            Collections.shuffle(right);if(right.equals(questions))Collections.rotate(right,1);
-            TextView status=text("Choose a word, then its meaning.",14,muted,false);add(form,status);gap(form,12);
-            Set<Practice.Item> missed=new HashSet<>();
-            for(int i=0;i<questions.size();i++){
-                Practice.Item a=questions.get(i),b=right.get(i);
-                LinearLayout row=horizontal();
-                TextView left=button(a.word),meaning=button(b.meaning);
-                weight(row,left);space(row,10);weight(row,meaning);add(form,row);gap(form,10);
-                touch(left,bg,6,()->{
-                    if(selected!=null){selected.setTextColor(ink);selected.setSelected(false);}
-                    selected=left;chosen=a;left.setTextColor(accent);left.setSelected(true);
-                    status.setText("Find the meaning of "+a.word);
-                });
-                touch(meaning,bg,6,()->{
-                    if(chosen==null){status.setText("Choose a word on the left first.");return;}
-                    if(chosen!=b){missed.add(chosen);status.setText("Try another meaning for "+chosen.word);return;}
-                    if(!missed.contains(chosen))correct++;
-                    for(TextView tile:new TextView[]{selected,meaning}){
-                        tile.setEnabled(false);tile.setTextColor(muted);
-                        tile.animate().alpha(.35f).setDuration(motion()?170:0).start();
+            left.clear();gap(form,14);
+            status=text(round.chosen==null?"Choose a word, then its meaning.":getString(R.string.study_choose_meaning,round.chosen.word),15,ink,false);
+            status.setMinHeight(d(48));status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            add(form,status);
+            LinearLayout labels=horizontal();
+            weight(labels,eyebrow(study.source));space(labels,10);weight(labels,eyebrow(study.target));
+            add(form,labels);gap(form,10);
+            for(int i=0;i<round.questions.size();i++){
+                Practice.Item a=round.questions.get(i),b=round.options.get(i);
+                LinearLayout row=new StudyViews.PairRow(MainActivity.this);
+                TextView word=button(a.word),meaning=button(b.meaning);
+                word.setTextSize(19);left.put(a,word);
+                for(TextView tile:new TextView[]{word,meaning}){
+                    if(tile==meaning)space(row,10);
+                    weight(row,tile);
+                }
+                add(form,row);gap(form,10);
+                touch(word,paper,6,()->{
+                    if(round.chosen!=null){
+                        TextView old=left.get(round.chosen);
+                        old.setTextColor(ink);old.setSelected(false);old.setBackground(buttonFace(paper));
                     }
-                    selected=null;chosen=null;
-                    if(++position==questions.size())finish();else status.setText(position+" of "+questions.size()+" matched");
+                    round.chosen=a;pick(word);status.setText(getString(R.string.study_choose_meaning,a.word));
                 });
+                touch(meaning,paper,6,()->{
+                    if(round.chosen==null){status.setText(R.string.study_choose_word);return;}
+                    if(!round.pair(b)){
+                        status.setText(getString(R.string.study_other_meaning,round.chosen.word));
+                        feedback(meaning,false);
+                        meaning.postDelayed(()->{if(meaning.isAttachedToWindow()&&meaning.isEnabled()){
+                            meaning.setBackground(buttonFace(paper));meaning.setTextColor(ink);
+                        }},480);
+                        return;
+                    }
+                    matched(left.get(b));matched(meaning);showStep();
+                    status.setText(getString(R.string.study_pair,b.word,b.meaning));
+                    if(round.position==round.questions.size())finish();
+                });
+                if(round.matched.contains(a))matched(word);
+                if(round.matched.contains(b))matched(meaning);
+                if(round.chosen==a)pick(word);
             }
+        }
+        RippleDrawable buttonFace(int color){
+            return new RippleDrawable(ColorStateList.valueOf(dark?0x24ffffff:0x16000000),shape(color,6),shape(Color.WHITE,6));
+        }
+        void pick(TextView tile){
+            tile.setBackground(buttonFace(tint));tile.setTextColor(accent);tile.setSelected(true);
+        }
+        void matched(TextView tile){
+            tile.setSelected(false);tile.setEnabled(false);tile.setText(getString(R.string.study_matched,tile.getText()));feedback(tile,true);
         }
     }
 
@@ -5012,6 +5156,10 @@ public class MainActivity extends Activity {
             LinearLayout tools=horizontal();
             weight(tools,link("Alphabet chart",this::chart));space(tools,5);
             weight(tools,link("More practice",this::practiceMenu));add(col,tools);
+            divider(col);
+            toolRow(col,"pencil","Handwriting",true,this::handwriting);
+            toolRow(col,"audio","Listen and choose",true,()->choosePractice(1));
+            toolRow(col,"list-checks","Letter progress",true,this::mastery);
             if(data.code.equals("si"))groupRow(col,"Reading Sinhala","Sounds and signs",this::sinhalaGuide);
             gap(col,18);
             LinearLayout head=horizontal();weight(head,text("Lessons",16,ink,true));
@@ -5064,6 +5212,110 @@ public class MainActivity extends Activity {
             }
             formSheet("Reading Sinhala",form,"Done",Dialog::dismiss);
         }
+        void handwriting(){
+            LinearLayout form=studioForm();
+            Map<String,Alphabet.Card> cards=new LinkedHashMap<>();
+            for(Alphabet.Card c:data.all())if(LetterGuides.strokes(c.glyph).length>0)cards.putIfAbsent(c.glyph,c);
+            if(!cards.isEmpty()){
+                add(form,text("Choose a letter to watch the pen move, then trace it yourself.",14,muted,false));gap(form,12);
+                letterGrid(form,new ArrayList<>(cards.values()));
+                gap(form,12);divider(form);gap(form,12);
+            }
+            add(form,sectionTitle("Trace any form"));gap(form,6);
+            add(form,text("Open a form in the alphabet chart and tap Trace. Your handwriting stays on the pad until you close it.",14,muted,false));
+            formSheet("Handwriting",form,"Alphabet chart",d->{d.dismiss();chart();});
+        }
+        void letterGrid(LinearLayout form,List<Alphabet.Card> cards){
+            Configuration cfg=getResources().getConfiguration();
+            int columns=Math.max(1,Math.min(6,(int)((cfg.screenWidthDp-40)/(52*Math.max(1,cfg.fontScale)))));
+            int index=0;
+            while(index<cards.size()){
+                LinearLayout row=horizontal();
+                for(int i=0;i<columns;i++){
+                    if(index==cards.size()){weight(row,new View(MainActivity.this));continue;}
+                    Alphabet.Card c=cards.get(index++);
+                    TextView item=text(c.glyph,26,ink,false);item.setGravity(Gravity.CENTER);item.setMinHeight(d(60));
+                    touch(item,Color.TRANSPARENT,6,()->trace(c));weight(row,item);
+                }
+                add(form,row);divider(form);
+            }
+        }
+        void trace(Alphabet.Card c){
+            stop();
+            LinearLayout form=studioForm();
+            String glyph=display(c);
+            LinearLayout caption=horizontal();
+            caption.addView(text(glyph,28,ink,false));space(caption,14);
+            weight(caption,text(c.answer,18,accent,false));
+            if(c.audible())caption.addView(iconButton("audio","Listen to "+glyph,()->play(c)));
+            add(form,caption);gap(form,12);
+            WritingPad pad=new WritingPad(MainActivity.this,glyph,type().ui(glyph,false),accent,line,muted);
+            int area=getResources().getConfiguration().screenHeightDp;
+            pad.setBackground(shape(bg,6));
+            form.addView(pad,-1,d(Math.max(148,Math.min(300,area*0.36f))));
+            LinearLayout controls=horizontal();
+            boolean demo=pad.guided()&&motion();
+            if(demo)weight(controls,link("Replay",pad::replay));
+            weight(controls,link("Undo",pad::undo));weight(controls,link("Clear",pad::clear));add(form,controls);
+            add(form,text(demo?"Follow the moving dot. Touch the guide to trace it.":"Trace the faint shape with your finger.",14,muted,false));
+            Dialog sheet=formSheet("Trace",form,"Done",Dialog::dismiss);
+            sheet.setOnDismissListener(d->stop());
+            if(demo)pad.postDelayed(()->{if(pad.isAttachedToWindow()&&sheet.isShowing())pad.demoIfEmpty();},300);
+        }
+        void compare(Alphabet.Card card,List<Alphabet.Card> related){
+            LinearLayout form=studioForm();
+            List<Alphabet.Card> set=new ArrayList<>();set.add(card);set.addAll(related);
+            if(data.code.equals("pi"))add(form,text("Audio uses a Sinhala approximation.",13,muted,false));
+            for(Alphabet.Card c:set){
+                LinearLayout row=horizontal(),caption=vertical();
+                TextView symbol=text(display(c),32,ink,false);symbol.setGravity(Gravity.CENTER);
+                row.addView(symbol,d(80),-2);space(row,8);
+                add(caption,text(c.answer,17,accent,true));
+                if(!c.syllable.isEmpty())add(caption,text(c.syllable,14,muted,false));
+                if(!c.example.isEmpty()&&!c.example.equals(c.answer))add(caption,text(c.example,13,muted,false));
+                weight(row,caption);
+                if(c.audible())row.addView(iconButton("audio","Hear "+display(c),()->play(c)));
+                row.setMinimumHeight(d(76));add(form,row);divider(form);
+            }
+            gap(form,12);add(form,text("Compare the shapes and listen for differences. Some letters share a sound.",14,muted,false));
+            formSheet("Similar forms",form,"Done",Dialog::dismiss).setOnDismissListener(d->stop());
+        }
+        void mastery(){
+            keepPosition();
+            LinearLayout col=page("mastery","Letter progress");
+            List<Alphabet.Card> all=data.all();
+            int known=0;
+            for(Alphabet.Card c:all)if(score(c).interval>0)known++;
+            LinearLayout head=horizontal();
+            head.addView(new StudyViews.Ring(MainActivity.this,line,successInk(),known,all.size()),d(54),d(54));
+            space(head,16);weight(head,text(progress(all),19,ink,false));add(col,head);gap(col,16);
+            add(col,text("Each bar shows the forms you’ve learned, those you’re practising and those you haven’t tried yet.",14,muted,false));gap(col,16);
+            for(Map.Entry<String,List<Alphabet.Card>> group:data.groups.entrySet()){
+                List<Alphabet.Card> cards=group.getValue();
+                int learned=0,learning=0;
+                for(Alphabet.Card c:cards){
+                    if(score(c).interval>0)learned++;
+                    else if(score(c).reviews>0)learning++;
+                }
+                int fresh=cards.size()-learned-learning;
+                LinearLayout row=vertical();row.setPadding(0,d(12),0,d(12));
+                LinearLayout title=horizontal();weight(title,sectionTitle(group.getKey()));
+                title.addView(new Glyph("next",muted),d(17),d(17));add(row,title);gap(row,10);
+                LinearLayout bar=horizontal();
+                int[] sizes={learned,learning,fresh},colors={successInk(),accent,line};
+                for(int j=0;j<sizes.length;j++)if(sizes[j]>0){
+                    View band=new View(MainActivity.this);band.setBackgroundColor(colors[j]);
+                    bar.addView(band,new LinearLayout.LayoutParams(0,d(5),sizes[j]));
+                }
+                add(row,bar);gap(row,8);
+                add(row,text(learned+" learned · "+learning+" practising · "+fresh+" new",13,muted,false));
+                touch(row,Color.TRANSPARENT,6,()->{
+                    Alphabet.Session saved=data.resume(prefs.getString(sessionKey(),""));
+                    if(saved!=null&&saved.mode==0&&saved.chapter().equals(group.getKey()))begin(saved);
+                    else start(group.getKey(),0);
+                });add(col,row);
+            }
+        }
         void practiceMenu(){
             ToolMenu menu=new ToolMenu("More practice");
             int due=0;long now=System.currentTimeMillis();
@@ -5076,7 +5328,6 @@ public class MainActivity extends Activity {
                     begin(new Alphabet.Session(cards,0,0,0),true);
                 });
             });
-            menu.item("audio","Listen and choose a letter",true,()->choosePractice(1));
             menu.item("list-checks","Match a letter to its sound",true,()->choosePractice(2));
             menu.item("book","From your reading",true,this::reading);menu.show();
         }
@@ -5139,7 +5390,7 @@ public class MainActivity extends Activity {
         void finished(){
             LinearLayout col=page("end",mode==4?"Alphabet complete":"Set complete");
             homeOffset=0;
-            gap(col,14);center(col,correct+" of "+deck.size()+" recalled",22,ink);
+            resultSummary(col,correct,deck.size(),"Recalled on the first try");
             gap(col,8);center(col,modes[mode]+"  ·  "+chapter,14,muted);
             gap(col,24);add(col,action("Repeat lesson",true,()->replay(false,false)));
             if(!mistakes.isEmpty())add(col,link("Practise missed letters · "+mistakes.size(),()->replay(true,false)));
@@ -5177,6 +5428,7 @@ public class MainActivity extends Activity {
             if(page.equals("chart"))chart();
             else if(page.equals("reference")&&pos<deck.size())reference();
             else if(page.equals("card")&&pos<deck.size())card();
+            else if(page.equals("mastery"))mastery();
             else if(page.equals("reading"))reading();
             else if(page.equals("end"))finished();
             else home();
@@ -5351,6 +5603,11 @@ public class MainActivity extends Activity {
                 gap(col,8);
             }
             if(revealed){
+                if(quiz){
+                    String message=missed?(mode==1?"Listen and try this form again":"Try this form again"):"✓  Correct";
+                    TextView feedback=text(message,14,missed?muted:successInk(),true);
+                    feedback.setGravity(Gravity.CENTER);add(col,feedback);gap(col,8);
+                }
                 LinearLayout answer=vertical();add(col,answer);
                 if(sound)center(answer,"Initial sound",13,muted);
                 else if(data.code.equals("si")&&c.group.equals("Consonants"))center(answer,"With the built-in vowel",13,muted);
@@ -5387,6 +5644,11 @@ public class MainActivity extends Activity {
                 if(blind)listen.post(()->{if(listen.isAttachedToWindow())play(c);});
             }
             if(revealed&&(ref||!quiz)){
+                LinearLayout writing=horizontal();
+                weight(writing,link("Trace",()->trace(c)));
+                List<Alphabet.Card> related=LetterGuides.similar(c,data.groups.get(c.group));
+                if(!related.isEmpty())weight(writing,link("Similar forms",()->compare(c,related)));
+                add(col,writing);
                 gap(col,8);divider(col);gap(col,12);examples(col,c);
             }
             LinearLayout footer=vertical();
@@ -5412,7 +5674,7 @@ public class MainActivity extends Activity {
             if(!revealed){
                 add(footer,action(quiz?"Show answer":sound?"Reveal sound":"Reveal answer",!quiz,()->{revealed=true;missed=quiz;card();}));
             }else if(quiz){
-                center(footer,selected.isEmpty()?"Review again":missed?"You chose "+selected:"Correct",Design.BODY,missed?muted:accent);
+                center(footer,selected.isEmpty()?"Review again":"You chose "+selected,Design.BODY,missed?muted:accent);
                 gap(footer,9);add(footer,action(pos+1==deck.size()?"Finish set":"Next",true,()->rate(missed?0:2)));
             }else{
                 center(footer,"How did you do?",Design.LABEL,muted);gap(footer,8);
@@ -5423,7 +5685,7 @@ public class MainActivity extends Activity {
         }
         void rate(int grade){
             Alphabet.Card c=deck.get(pos);
-            if(grade!=2)mistakes.add(c.id());
+            if(grade!=2)mistakes.add(c.id());else studyFeedback(lessonScroll,true);
             if(!practice){
                 ReviewSchedule.State s=ReviewSchedule.rate(score(c),grade,System.currentTimeMillis());
                 scores.put(c.id(),s);prefs.edit().putString(key+c.id(),s.interval+","+s.reviews+","+s.lapses+","+s.due).apply();
@@ -5520,14 +5782,13 @@ public class MainActivity extends Activity {
         LinearLayout col=scroll(),hero=horizontal(),summary=vertical();
         topTitle(col,"Flashcards","Study",()->{cardsOpen=false;showWords(-1);});
         ArrayList<Integer> matches=matchingWords();
-        long now=System.currentTimeMillis();int due=0;
-        for(int index:matches)if(ReviewSchedule.due(reviewState(vocab.optJSONObject(index)),now))due++;
-        gap(col,14);
+        int due=dailyPlan(matches).due;
+        gap(col,4);
         add(summary,text(matches.size()+(matches.size()==1?" word":" words"),Design.TITLE,ink,false));
         gap(summary,5);
         add(summary,text(matches.isEmpty()?"No cards to practise":due==0?"All caught up":due+" due for review",Design.BODY,muted,false));
         weight(hero,summary);
-        hero.addView(dictionaryArt(),new LinearLayout.LayoutParams(d(94),d(80)));
+        hero.addView(dictionaryArt(),new LinearLayout.LayoutParams(d(72),d(60)));
         add(col,hero);gap(col,10);
         String filters=activeFilters();
         divider(col);groupRow(col,"Practice filters",filters.isEmpty()?"All words":"Change",this::savedFilters);
@@ -5537,26 +5798,26 @@ public class MainActivity extends Activity {
         }
         divider(col);
         int style=practiceStyle(),count=matches.size();
-        groupRow(col,"Free practice",CARD_STYLES[style],()->sheetMenu("Practice style",CARD_STYLES,style,i->{
+        groupRow(col,"Card style",CARD_STYLES[style],()->sheetMenu("Practice style",CARD_STYLES,style,i->{
             prefs.edit().putInt(study.key("practiceStyle"),i).apply();showWords();
         }));
-        divider(col);gap(col,18);
-        if(style>=2){
+        divider(col);gap(col,12);
+        if(pictureStyle(style)){
             count=0;
             for(int i:matches){
                 JSONObject j=vocab.optJSONObject(i);
-                for(String meaning:ResearchFile.senses(j))if(pictures().contains(pictureKey(j,meaning)))count++;
+                for(String meaning:ResearchFile.senses(j))if((usageFilter.isEmpty()||meaning.equals(usageSense(j)))&&pictures().contains(pictureKey(j,meaning)))count++;
             }
         }
         if(!matches.isEmpty()){
             if(count>0)add(col,action("Free practice · "+count,true,()->reviewSession(true)));
             gap(col,6);
             add(col,text(count==0?"No matching pictures. Open a saved word and choose Visual reference from its menu.":
-                style>=2?"Practise pictured meanings without changing review dates.":"Practise every matching word without changing your review dates.",Design.LABEL,muted,false));
+                pictureStyle(style)?"Practise pictured meanings without changing review dates.":"Practise every matching word without changing your review dates.",Design.LABEL,muted,false));
             gap(col,18);
             if(due>0){
-                add(col,action("Scheduled review · "+Math.min(20,due),false,()->reviewSession(false)));
-                add(col,text("Rate up to 20 due words to schedule your next review.",Design.LABEL,muted,false));
+                add(col,action("Scheduled review · "+Math.min(StudyPlan.REVIEW_LIMIT,due),false,()->reviewSession(false)));
+                add(col,text("Your ratings set the next review date.",Design.LABEL,muted,false));
             }
         }else if(dictionarySize()==0)add(col,action("Look up a word",true,()->{dictionaryTab=0;lookupQuery="";showWords();}));
         else add(col,text("No words match. Change the filters to practise a different group.",Design.BODY,muted,false));
@@ -6239,10 +6500,15 @@ public class MainActivity extends Activity {
         });
     }
     private void showSaved(){
-        RecyclerView rv=new RecyclerView(this);rv.setLayoutManager(new LinearLayoutManager(this));rv.setItemAnimator(null);rv.setClipToPadding(false);rv.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));body.addView(rv,new LinearLayout.LayoutParams(-1,0,1));LinearLayout col=vertical();col.setFocusableInTouchMode(true);
+        RecyclerView rv=new RecyclerView(this);
+        rv.setLayoutManager(new LinearLayoutManager(this));rv.setItemAnimator(null);
+        rv.setClipToPadding(false);
+        rv.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));
+        LinearLayout col=vertical();col.setFocusableInTouchMode(true);
         gap(col,3);
         LinearLayout controls=horizontal();
         if(justImported!=null){
+            body.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
             List<Integer> entries=justImported;justImported=null;
             weight(controls,text("Recently imported",Design.SECTION,ink,true));
             controls.addView(link("All saved",this::showWords));add(col,controls);divider(col);
@@ -6255,7 +6521,23 @@ public class MainActivity extends Activity {
         LinearLayout searchBar=vertical();
         searchBar.setPadding(d(Design.INSET),d(12),d(Design.INSET),d(10));
         add(searchBar,controls);
-        body.addView(searchBar,body.indexOfChild(rv),new LinearLayout.LayoutParams(-1,-2));
+        // Measure the search inset once per layout. Scroll frames move only the overlay,
+        // keeping the recycler and the touch coordinate system stationary.
+        searchBar.setBackgroundColor(bg);
+        searchBar.setClickable(true);
+        searchBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout viewport=new FrameLayout(this){
+            @Override protected void onMeasure(int width,int height){
+                measureChild(searchBar,width,height);
+                int inset=searchBar.getMeasuredHeight()+d(Design.X2);
+                if(rv.getPaddingTop()!=inset)
+                    rv.setPadding(rv.getPaddingLeft(),inset,rv.getPaddingRight(),rv.getPaddingBottom());
+                super.onMeasure(width,height);
+            }
+        };
+        viewport.addView(rv,-1,-1);
+        viewport.addView(searchBar,-1,-2);
+        body.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout filters=new SharedMotion.Tabs(this,accent,-1);VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);TextView count=text("",Design.CAPTION,muted,false);visibleWordRows=list;visibleWordCount=count;for(String f:new String[]{"All","Due","Learning","Learned"}){TextView v=link(f,()->{});v.setTextSize(Design.LABEL);v.setPadding(0,0,0,0);stripTab(v,f.equals(wordFilter));v.setOnClickListener(w->{wordFilter=f;wordLimit=60;for(int n=0;n<filters.getChildCount();n++){TextView child=(TextView)filters.getChildAt(n);boolean active=child.getText().toString().equals(f);stripTab(child,active);}wordRows(list,count);rv.scrollToPosition(0);});weight(filters,v);}add(col,filters);gap(col,4);
         LinearLayout actions=horizontal();weight(actions,count);
         TextView sort=link(alphabetical?"A–Z":"Newest",()->sheetMenu("Sort saved words",
@@ -6266,47 +6548,52 @@ public class MainActivity extends Activity {
         if(searchShortcut!=null)followWordSearch(rv,list,searchBar,search,searchShortcut);
     }
     private void followWordSearch(RecyclerView rv,VocabularyAdapter list,View bar,EditText field,View shortcut){
+        SearchBarMotion state=new SearchBarMotion(d(58),d(20));
+        shortcut.setVisibility(View.INVISIBLE);
         class SearchScroll extends RecyclerView.OnScrollListener {
-            int distance;
-            void reveal(boolean show){
-                distance=0;
-                if(show==!SharedMotion.closed(bar))return;
-                shortcut.setVisibility(show?View.GONE:View.VISIBLE);
-                SharedMotion.fold(bar,null,show);
+            void render(){
+                boolean shown=state.shown();
+                shortcut.setVisibility(shown?View.INVISIBLE:View.VISIBLE);
+                bar.animate().cancel();
+                bar.setVisibility(View.VISIBLE);
+                float target=shown?0:-bar.getHeight();
+                if(motion()&&bar.isLaidOut()){
+                    bar.animate().translationY(target).setDuration(shown?150:130)
+                        .setInterpolator(SharedMotion.EASE).withEndAction(()->{
+                            if(!state.shown())bar.setVisibility(View.INVISIBLE);
+                        }).start();
+                }else{
+                    bar.setTranslationY(target);
+                    if(!shown)bar.setVisibility(View.INVISIBLE);
+                }
             }
-            @Override public void onScrollStateChanged(RecyclerView view,int state){
-                if(state==RecyclerView.SCROLL_STATE_DRAGGING&&field.hasFocus()){
+            @Override public void onScrollStateChanged(RecyclerView view,int mode){
+                if(mode==RecyclerView.SCROLL_STATE_IDLE)state.resetDistance();
+                if(mode==RecyclerView.SCROLL_STATE_DRAGGING&&field.hasFocus()){
                     field.clearFocus();
                     getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(),0);
                 }
             }
             @Override public void onScrolled(RecyclerView view,int dx,int dy){
-                if(visibleWordRows!=list||dy==0||field.hasFocus())return;
-                if(Integer.signum(distance)!=Integer.signum(dy))distance=0;
-                distance+=dy;
-                if(!view.canScrollVertically(-1)||distance<=-d(20))reveal(true);
-                else if(distance>=d(58))reveal(false);
+                if(visibleWordRows!=list)return;
+                View first=view.getLayoutManager().findViewByPosition(0);
+                boolean nearTop=first!=null&&first.getTop()>d(Design.X2);
+                if(state.move(dy,nearTop,field.hasFocus()))render();
             }
         }
         SearchScroll scroll=new SearchScroll();
         rv.addOnScrollListener(scroll);
         shortcut.setOnClickListener(v->{
             rv.stopScroll();
-            scroll.reveal(true);
-            // During the first frame of the reveal the field can still be clipped to zero.
-            field.postOnAnimation(new Runnable(){
-                @Override public void run(){
-                    if(visibleWordRows!=list||!field.isAttachedToWindow()||!field.hasWindowFocus()
-                        ||SharedMotion.closed(bar)||rv.getScrollState()==RecyclerView.SCROLL_STATE_DRAGGING)return;
-                    if(SharedMotion.folding(bar)&&bar.getHeight()<field.getHeight()){
-                        field.postOnAnimation(this);return;
-                    }
-                    field.setFocusableInTouchMode(true);
-                    if(!field.requestFocus())return;
-                    field.setSelection(field.length());
-                    androidx.core.view.WindowCompat.getInsetsController(getWindow(),field)
-                        .show(androidx.core.view.WindowInsetsCompat.Type.ime());
-                }
+            if(state.reveal())scroll.render();
+            field.postOnAnimation(()->{
+                if(visibleWordRows!=list||!field.isAttachedToWindow()||!field.hasWindowFocus()
+                    ||!state.shown()||rv.getScrollState()==RecyclerView.SCROLL_STATE_DRAGGING)return;
+                field.setFocusableInTouchMode(true);
+                if(!field.requestFocus())return;
+                field.setSelection(field.length());
+                androidx.core.view.WindowCompat.getInsetsController(getWindow(),field)
+                    .show(androidx.core.view.WindowInsetsCompat.Type.ime());
             });
         });
     }
@@ -9813,10 +10100,11 @@ public class MainActivity extends Activity {
     private void saveReviews(){prefs.edit().putString("vocab",vocab.toString()).apply();}
     private void reviewSession(boolean practice){
         ArrayList<JSONObject> session=new ArrayList<>();long now=System.currentTimeMillis();
+        int style=practice?practiceStyle():0;
         for(int index:matchingWords()){
             JSONObject entry=vocab.optJSONObject(index);
-            if(practice&&practiceStyle()>=2){
-                for(String meaning:ResearchFile.senses(entry))if(pictures().contains(pictureKey(entry,meaning))){
+            if(pictureStyle(style)){
+                for(String meaning:ResearchFile.senses(entry))if((usageFilter.isEmpty()||meaning.equals(usageSense(entry)))&&pictures().contains(pictureKey(entry,meaning))){
                     JSONObject copy=new JSONObject();
                     try{
                         for(Iterator<String> it=entry.keys();it.hasNext();){
@@ -9831,17 +10119,63 @@ public class MainActivity extends Activity {
         if(practice)Collections.shuffle(session);
         else{
             session.sort(Comparator.comparingLong(j->reviewState(j).due));
-            if(session.size()>20)session=new ArrayList<>(session.subList(0,20));
+            if(session.size()>StudyPlan.REVIEW_LIMIT)session=new ArrayList<>(session.subList(0,StudyPlan.REVIEW_LIMIT));
         }
-        reviewCard(session,0,practice);
+        reviewCard(new Cards(study.id,session,practice,style),0);
     }
-    private void reviewCard(ArrayList<JSONObject> session,int index,boolean practice){
+    private static final class Cards {
+        final String pair;
+        final ArrayList<JSONObject> items;
+        final StudyPlan.Results results=new StudyPlan.Results();
+        final boolean practice;
+        final int style;
+        int index;
+        boolean revealed;
+        Cards(String pair,ArrayList<JSONObject> items,boolean practice,int style){
+            this.pair=pair;this.items=items;this.practice=practice;this.style=style;
+        }
+    }
+    private Cards reviewing;
+    @Override public Object onRetainNonConfigurationInstance(){
+        return screen==6?(playing!=null?playing:reviewing):null;
+    }
+    private void restorePractice(){
+        Object state=getLastNonConfigurationInstance();
+        if(state instanceof Practice.Round round&&round.pair.equals(study.id))new Game(round).render();
+        else if(state instanceof Cards cards&&cards.pair.equals(study.id))reviewCard(cards,cards.index);
+        else showWords();
+    }
+    private JSONObject liveCard(JSONObject snapshot){
+        JSONObject match=null;
+        String id=snapshot.optString("researchId"),key=identity(snapshot);
+        for(int i=0;i<vocab.length();i++){
+            JSONObject current=vocab.optJSONObject(i);
+            if(current==snapshot)return current;
+            if(!study.includes(current)||!id.isEmpty()&&!id.equals(current.optString("researchId"))||
+                !key.equals(identity(current))||!snapshot.optString("meaning").equals(current.optString("meaning")))continue;
+            if(match!=null)return null;
+            match=current;
+        }
+        return match;
+    }
+    private boolean pictureStyle(int style){return style==2||style==3;}
+    private void reviewCard(Cards cards,int index){
+        boolean same=reviewing==cards;
+        int previous=cards.index;
+        if(index!=previous)cards.revealed=false;
+        cards.index=index;reviewing=cards;
+        ArrayList<JSONObject> session=cards.items;
+        boolean practice=cards.practice;
         base(6);
         if(index>=session.size()){
-            LinearLayout end=scroll();topTitle(end,"Flashcards","Dictionary",this::showWords);
-            add(end,sectionTitle("Session complete"));gap(end,8);
-            add(end,text(practice?index+" practised · Review dates unchanged":index+" reviewed · "+dueCount()+" due across all words",Design.BODY,muted,false));
-            gap(end,24);add(end,action("Return to review",true,this::showWords));return;
+            LinearLayout end=scroll();topTitle(end,"Session complete","Flashcards",this::showWords);
+            ArrayList<JSONObject> missed=cards.results.retry(session);
+            resultSummary(end,index-missed.size(),index,missed.isEmpty()?"All recalled":"Recalled without difficulty");
+            TextView detail=text(practice?"Free practice · Review dates unchanged":dueCount()+" due across your dictionary",14,muted,false);
+            detail.setGravity(Gravity.CENTER);add(end,detail);gap(end,24);
+            if(!missed.isEmpty())add(end,action("Practise missed cards · "+missed.size(),true,()->reviewCard(new Cards(study.id,missed,true,cards.style),0)));
+            add(end,action("Repeat in free practice",missed.isEmpty(),()->reviewCard(new Cards(study.id,session,true,cards.style),0)));
+            add(end,link("Back to Study",()->{cardsOpen=false;showWords();}));return;
         }
         JSONObject entry=session.get(index);
         ReviewSchedule.State before=reviewState(entry);
@@ -9856,16 +10190,16 @@ public class MainActivity extends Activity {
         progress.setProgressTintList(ColorStateList.valueOf(accent));progress.setProgressBackgroundTintList(ColorStateList.valueOf(line));
         body.addView(progress,new LinearLayout.LayoutParams(-1,d(3)));
 
-        ScrollView viewport=new ScrollView(this);viewport.setFillViewport(true);
+        StudyViews.CardScroll viewport=new StudyViews.CardScroll(this);viewport.setFillViewport(true);
         body.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout card=vertical();card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(d(24),d(16),d(24),d(16));viewport.addView(card);
         TextView stage=text(source+"   ·   "+ReviewSchedule.stage(before),Design.LABEL,muted,false);
         stage.setGravity(Gravity.CENTER);add(card,stage);gap(card,8);
-        int style=practice?practiceStyle():0;
+        int style=cards.style;
         boolean hideWord=style==1||style==2||style==4;
-        String primary=usageSense(entry).isEmpty()?preferred(entry):usageSense(entry),picture=pictureKey(entry,primary);
-        if(style==2||style==3)showPicture(card,picture,164);
+        String primary=pictureStyle(style)||usageSense(entry).isEmpty()?preferred(entry):usageSense(entry),picture=pictureKey(entry,primary);
+        if(pictureStyle(style))showPicture(card,picture,Math.max(116,Math.min(224,getResources().getConfiguration().screenHeightDp/4)));
         LinearLayout prompt=vertical();add(card,prompt);
         LinearLayout word=vertical();add(card,word);word.setVisibility(hideWord?View.GONE:View.VISIBLE);
         TextView head=text(token,32,ink,false);head.setTextLocale(locale(source));head.setGravity(Gravity.CENTER);
@@ -9884,7 +10218,7 @@ public class MainActivity extends Activity {
         LinearLayout answer=vertical();answer.setVisibility(View.GONE);add(card,answer);
         TextView meaning=equivalent(primary,ResearchFile.role(entry,primary),Design.WORD,qualifier(entry,primary));meaning.setGravity(Gravity.CENTER);
         meaning.setTextLocale(locale(entry.optString("target")));labelled(style==1?prompt:answer,meaning,entry,primary);
-        if(style!=2&&style!=3)showPicture(answer,picture,140);
+        if(!pictureStyle(style))showPicture(answer,picture,124);
         addDefinition(answer,entry,primary);
         String full=entry.optString("context");
         if(full.isEmpty())full=entry.optString("bookContext");
@@ -9928,11 +10262,18 @@ public class MainActivity extends Activity {
         LinearLayout row=null;
         if(practice){
             LinearLayout controls=horizontal();add(grades,controls);
-            if(index>0){
-                weight(controls,action("Previous",false,()->reviewCard(session,index-1,true)));
-                space(controls,8);
-            }
-            weight(controls,action(index+1==session.size()?"Finish":"Next word",true,()->reviewCard(session,index+1,true)));
+            Runnable again=()->{
+                cards.results.mark(index,true);reviewCard(cards,index+1);
+            };
+            Runnable gotIt=()->{
+                cards.results.mark(index,false);studyFeedback(grades,true);reviewCard(cards,index+1);
+            };
+            if(index>0)controls.addView(iconButton("back","Previous card",()->reviewCard(cards,index-1)));
+            weight(controls,action("Again",false,again));space(controls,8);
+            weight(controls,action("Got it",true,gotIt));
+            TextView hint=text("Swipe left for Again, right for Got it",Design.CAPTION,muted,false);
+            hint.setGravity(Gravity.CENTER);gap(grades,6);add(grades,hint);
+            viewport.left=again;viewport.right=gotIt;
         }else for(int g=0;g<4;g++){
             if(g%columns==0){row=horizontal();add(grades,row);}
             else space(row,4);
@@ -9948,22 +10289,39 @@ public class MainActivity extends Activity {
                 if(!button.isAttachedToWindow())return;
                 try{
                     long now=System.currentTimeMillis();ReviewSchedule.State next=ReviewSchedule.rate(before,grade,now);
-                    entry.put("reviewInterval",next.interval).put("reviewCount",next.reviews)
+                    JSONObject current=liveCard(entry);
+                    if(current==null){toast("This word changed. Reopen the review to see it.");showWords();return;}
+                    current.put("reviewInterval",next.interval).put("reviewCount",next.reviews)
                         .put("reviewLapses",next.lapses).put("reviewDue",next.due).put("reviewLast",now);
-                    saveReviews();reviewCard(session,index+1,false);
+                    cards.results.mark(index,grade<=ReviewSchedule.HARD);
+                    if(grade>=ReviewSchedule.GOOD)studyFeedback(button,true);
+                    saveReviews();reviewCard(cards,index+1);
                 }catch(JSONException e){toast("Could not save review");}
             });
             if(g==1&&columns==2)gap(grades,4);
         }
-        reveal.setOnClickListener(v->{
+        Runnable revealAnswer=()->{
+            if(reviewing!=cards||cards.index!=index||reveal.getVisibility()!=View.VISIBLE)return;
+            boolean animate=motion()&&!cards.revealed;
+            cards.revealed=true;
             word.setVisibility(View.VISIBLE);reveal.setVisibility(View.GONE);answer.setVisibility(View.VISIBLE);grades.setVisibility(View.VISIBLE);
             if(extra.getChildCount()>0)details.setVisibility(View.VISIBLE);
-            enter(answer,6,false,160);
-            viewport.post(()->{
+            if(animate){
+                card.setCameraDistance(d(1800));card.setRotationY(-12);card.setScaleX(.95f);
+                card.animate().rotationY(0).scaleX(1).setDuration(220).setInterpolator(SharedMotion.EASE).start();
+                enter(answer,6,false,160);
+            }
+            androidx.core.view.OneShotPreDrawListener.add(viewport,()->{
                 viewport.scrollTo(0,hideWord?word.getTop():Math.max(0,answer.getTop()-viewport.getHeight()/3));
-                meaning.announceForAccessibility(primary);
+                meaning.announceForAccessibility(hideWord?token:primary);
             });
-        });
+        };
+        reveal.setOnClickListener(v->revealAnswer.run());
+        Runnable left=viewport.left,right=viewport.right;
+        viewport.left=()->{if(!cards.revealed)revealAnswer.run();else if(left!=null)left.run();};
+        viewport.right=()->{if(!cards.revealed)revealAnswer.run();else if(right!=null)right.run();};
+        if(cards.revealed)revealAnswer.run();
+        else if(same)enter(card,previous>index?-14:14,true,165);
     }
     private final class VocabularyAdapter extends RecyclerView.Adapter<VocabularyAdapter.Holder>{
         private final View header;private final ArrayList<Integer> indices=new ArrayList<>();
@@ -10825,7 +11183,17 @@ public class MainActivity extends Activity {
     }
     private void showPicture(LinearLayout parent,String key,int height){
         String name=pictures().getString(key,"");if(name.isEmpty())return;
+        int at=parent.getChildCount();
         displayPicture(parent,name,height);
+        ImageView photo=(ImageView)parent.getChildAt(at);
+        photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        photo.setClipToOutline(true);photo.setBackground(shape(paper,Design.RADIUS));
+        photo.setContentDescription("Enlarge visual reference");
+        photo.setOnClickListener(v->{
+            LinearLayout full=studioForm();
+            displayPicture(full,name,Math.round(getResources().getConfiguration().screenHeightDp*.55f));
+            formSheet("Visual reference",full,"Done",Dialog::dismiss);
+        });
     }
     private void displayPicture(LinearLayout parent,String name,int height){
         ImageView image=new ImageView(this);image.setContentDescription("Visual reference");
