@@ -22,3 +22,25 @@ Library, Read, Saved and long option menus offer a clear control while searching
 ### Dictionary responsiveness
 
 Switching dictionary tabs retains the app navigation and replaces only the content area. Saved, Research and the batch picker share one background calculation for the current vocabulary and batch history. Updating either input invalidates the result. A short loading indicator appears only on slow first loads. Tab, book, word panel and confirmation transitions use shorter movement and respect Android’s animation setting. Dictionary entries use the sheet transition alone to avoid a second slide inside the opening sheet.
+
+## Polish phase 1 — shared interface inventory
+
+Start with a 24sp screen title and one obvious next action. Use a 16sp section heading or a quiet 13sp group label, then 14sp rows. Use a check for the current choice and a chevron for a deeper level. Keep 20dp insets, 48dp action targets, 6dp controls and 16dp sheets. Multiline text can make a row taller. Use script fallback and avoid letter spacing on Thai. Keep light and dark geometry the same.
+
+| Surface and entry point in MainActivity | Secondary and conditional paths | Check when returning |
+| --- | --- | --- |
+| Library, folder browser, Read | Search, filter and sort, grid/list preview, book actions, cover picker, bookmarks and words. Empty library offers Add a book. Empty results offer a reset. | Return to the same shelf and scroll position. Search and display choices stay intact. |
+| New book and Free books | Text, file, web, chapter editor, language picker, alignment review and catalogue loading. Keep file access in the system picker. | Cancel leaves the original intact. Confirm before discarding. An unavailable catalogue offers Retry. |
+| Reader and word panel | Appearance, contents, paragraph actions, selection, playback, Tone flow, personal senses, dictionaries and translation providers. Availability depends on language, resources and consent. | Back closes the active layer first. Keep the paragraph anchor and do not restart playback for cosmetic changes. |
+| Personal dictionary and lookup | Search, saved filters, entry, usage, sources, connections, book matches, visual references, edit, part of speech and export. | Restore the visible headword and offset for the same language, sort and filters. No matches offers Clear filters. Skip empty or equivalent export sets. |
+| Research | Overview, history, batch, paste/file/Sheets, list or single review, conflicts, receipt, repair and undo. | Show progress while the index loads. Ignore stale results. Preserve user approval, recovery and retry. Previewing a confirmation never writes anything. |
+| Study and progress | Practice choices, flashcards, alphabet, exercises, replay, summary and empty queues. | Preserve lesson and review state. Distinguish a completed queue from a missing dictionary or an empty filter. |
+| Settings | Language pair, downloads, Interface, Reading, Pronunciation, Translators & actions, Translation panel, AI actions, Advanced, backup, release notes and updates. | Return to the previous offset per page. Keep permission, account and installation flows native. Check unavailable voices, network and signed update paths separately. |
+
+### Shared contracts and regression checks
+
+- Back dismisses the current layer. Close dismisses a menu or information sheet. Done exits a completed view. Cancel abandons an unapplied form. Apply or a precise verb commits a change. Keep explicit confirmation for destructive choices. Keep the grip above menu controls.
+- Test a long option list with a keyboard. Clear an unsuccessful search, select an item and reopen to check the selected state. Check expanded text, system bars, accessibility headings, selected tabs and disclosure labels.
+- SharedMotion.Tabs follows actual child bounds, including scrolling strips. Rapid switches start from the current underline position. SharedMotion.fold responds to the intended state on a second tap and restores natural height after unfolding. Test a section twice mid-transition and interrupt it with Back.
+- ScreenState keeps bounded scroll offsets for the current session. The dictionary uses a headword anchor so an insertion above it need not shift the view. Reader anchors, lesson progress and persisted preferences keep their own storage.
+- Check Motion preview with Android animations on and off. Confirm static checks appear immediately with motion off. Later screen phases still own their individual transition and device checks.
