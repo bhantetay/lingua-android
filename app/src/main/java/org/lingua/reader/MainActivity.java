@@ -310,32 +310,45 @@ public class MainActivity extends Activity {
     private int pageCount(Book b){return Math.max(1,(b.paragraphs.size()+PAGE-1)/PAGE);}
     private void importText(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/plain");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,IMPORT);}
     private void readBook(Book b){if(screen==0)libraryOrigin=b.id;else if(screen==READ_SHELF)libraryOrigin="";immersive=false;prefs.edit().putLong("opened:"+b.id,System.currentTimeMillis()).apply();current=b;page=Math.max(0,Math.min(pageCount(b)-1,prefs.getInt("page:"+b.id,0)));pendingParagraph=Math.max(0,Math.min(b.paragraphs.size()-1,prefs.getInt("paragraph:"+b.id,page*PAGE)));position();openReader();prepareReaderVoice();}
-    private final android.util.LruCache<String,Bitmap> covers=new android.util.LruCache<String,Bitmap>(4096){
-        protected int sizeOf(String k,Bitmap b){return 1+b.getByteCount()/1024;}
-    };
+    // Keep a separate small copy so full-size grid artwork cannot evict the list preview.
+    private static android.util.LruCache<String,Bitmap> bitmapCache(int kib){
+        return new android.util.LruCache<String,Bitmap>(kib){
+            protected int sizeOf(String key,Bitmap image){return 1+image.getAllocationByteCount()/1024;}
+        };
+    }
+    private final android.util.LruCache<String,Bitmap> covers=bitmapCache(6144),jacketPreviews=bitmapCache(2048);
+    private static Bitmap fitArt(Bitmap source,int side){
+        int w=source.getWidth(),h=source.getHeight();
+        int longest=Math.max(w,h);
+        if(longest<=side)return source;
+        return Bitmap.createScaledBitmap(source,Math.max(1,w*side/longest),Math.max(1,h*side/longest),true);
+    }
+    private void cacheJacket(String name,Bitmap image,boolean large){
+        if(large)covers.put(name,image);
+        if(large||jacketPreviews.get(name)==null)jacketPreviews.put(name,fitArt(image,192));
+    }
     private View cover(Book b,boolean large){
         BookJacket frame=new BookJacket(this);
         frame.setBackground(shape(paper,3));
-        frame.addView(new ShelfCover(this,b.id),-1,-1);
-        String name=b.cover,key=name+":"+large;
-        if(name.isEmpty())return frame;
+        String name=b.cover;
+        if(name.isEmpty()){
+            frame.addView(new ShelfCover(this,b.id),-1,-1);
+            return frame;
+        }
         ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         frame.addView(image,-1,-1);
-        Bitmap cached=covers.get(key);
+        Bitmap cached=covers.get(name);
+        if(cached==null)cached=jacketPreviews.get(name);
         if(cached!=null)image.setImageBitmap(cached);
-        else pictureIo.execute(()->{
-            Bitmap found=covers.get(key);
+        if(cached==null||large&&covers.get(name)==null)pictureIo.execute(()->{
+            Bitmap found=covers.get(name);
             if(found==null)found=smallCover(name,large);
-            if(found==null)return;
-            covers.put(key,found);
+            if(found!=null)cacheJacket(name,found,large);
             Bitmap ready=found;
             runOnUiThread(()->{
                 if(isDestroyed()||!name.equals(b.cover))return;
-                image.setImageBitmap(ready);
-                if(image.isLaidOut()&&image.isAttachedToWindow()&&motion()){
-                    image.setAlpha(0f);
-                    image.animate().alpha(1f).setDuration(165).setInterpolator(SharedMotion.EASE).start();
-                }
+                if(ready!=null)image.setImageBitmap(ready);
+                else if(image.getDrawable()==null)frame.addView(new ShelfCover(this,b.id),-1,-1);
             });
         });
         return frame;
@@ -1125,7 +1138,7 @@ public class MainActivity extends Activity {
             add(body,text(e.optString("word"),Design.WORD,ink,false));
             String sound=learnerSound(e);
             if(!sound.isEmpty())add(body,text(sound,Design.LABEL,muted,false));
-            gap(body,3);add(body,text(preferred(e),Design.BODY,accent,true));
+            gap(body,3);add(body,equivalent(preferred(e),ResearchFile.role(e,preferred(e)),Design.BODY,qualifier(e,preferred(e))));
             weight(row,body);row.addView(new Glyph("next",muted),d(16),d(16));
             touch(row,Color.TRANSPARENT,6,()->{useDictionary(e.optString("source"),e.optString("target"));openSaved(e);});
             add(col,row);divider(col);
@@ -1370,7 +1383,7 @@ public class MainActivity extends Activity {
             if(!gloss)continue;
             JSONObject entry=saved.get(token);
             if(entry==null)continue;
-            String meaning=PersonalLexicon.preferred(entry.optString("meaning"),entry.optString("preferredMeaning"));
+            String meaning=glossLabel(entry,preferred(entry));
             if(!meaning.isEmpty())glosses.put(r[1]," ("+meaning.substring(0,meaning.offsetByCodePoints(0,Math.min(80,meaning.codePointCount(0,meaning.length()))))+")");
         }
         BreakIterator chars=prefs.getBoolean("reader:bionic",false)?BreakIterator.getCharacterInstance(locale(book.source)):null;
@@ -2475,6 +2488,7 @@ public class MainActivity extends Activity {
         menu.show();
     }
 
+    private View searchShortcut;
     private void showWords(){showWords(0);}
     private void showWords(int slide){
         if(dictionaryTab!=2)cardsOpen=false;
@@ -2489,7 +2503,12 @@ public class MainActivity extends Activity {
         top.setPadding(d(Design.INSET),d(8),d(Design.INSET),0);
         LinearLayout title=horizontal();
         weight(title,heading(dictionaryTab==2?"Study":dictionaryTab==3?"Research":dictionaryTab==1?"Personal dictionary":"Dictionary"));
-        if(dictionaryTab==1&&dictionarySize()>0)title.addView(iconButton("download","Export dictionary",this::exportMenu));
+        searchShortcut=null;
+        if(dictionaryTab==1&&dictionarySize()>0){
+            searchShortcut=iconButton("search","Search personal dictionary",()->{});
+            searchShortcut.setVisibility(View.GONE);
+            title.addView(iconButton("download","Export dictionary",this::exportMenu));
+        }
         if(dictionaryTab==3)title.addView(iconButton("history","Research history",()->{
             if(currentResearchKeys!=null)researchHistory(currentResearchKeys);
         }));
@@ -2501,6 +2520,7 @@ public class MainActivity extends Activity {
         languages.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         languages.setPadding(0,0,0,0);
         LinearLayout pair=horizontal();weight(pair,languages);
+        if(searchShortcut!=null)pair.addView(searchShortcut);
         if(dictionaryTab==0){
             ImageView swap=new ImageView(this);
             swap.setImageResource(R.drawable.dictionary_swap);
@@ -2844,7 +2864,7 @@ public class MainActivity extends Activity {
             if(list.isEmpty()&&status==ResearchProgress.PARTIAL)continue;
             reportSection(col,label,list.size(),false,i->{
                 List<Integer> records=list.get(i).records;int index=records.get(0);
-                return vocabularyRow(index,vocab.optJSONObject(index),records);
+                return vocabularyRow(index,vocab.optJSONObject(index),records,null);
             },icon,status==ResearchProgress.WAITING?()->clearAwaiting(list.size(),events):null);
         }
         gap(col,18);
@@ -3001,7 +3021,7 @@ public class MainActivity extends Activity {
                 int index=pool.get(k);JSONObject entry=vocab.optJSONObject(index);divider(list);
                 String sound=learnerSound(entry);
                 String label=entry.optString("word")+(sound.isEmpty()?"":"   ["+sound+"]");
-                String meaning=String.join(" · ",byScope.get(batchScope).get(index));
+                String meaning=String.join(" · ",glossChoices(entry,byScope.get(batchScope).get(index)));
                 boolean waiting=byScope.get(ResearchProgress.WAITING).containsKey(index)&&batchScope==ResearchProgress.ALL;
                 if(waiting)label+=" · Awaiting results";
                 SpannableString lines=new SpannableString(label+"\n"+meaning);
@@ -3358,7 +3378,7 @@ public class MainActivity extends Activity {
         reportSection(col,"Pending meanings",result.pending.size(),!saved&&result.issues.isEmpty(),i->{
             ResearchBatch.Pending p=result.pending.get(i);LinearLayout row=vertical();
             add(row,text(vocab.optJSONObject(p.index).optString("word"),Design.WORD,ink,false));
-            add(row,text(p.meaning,14,muted,false));gap(row,12);divider(row);return row;
+            add(row,text(glossLabel(vocab.optJSONObject(p.index),p.meaning),14,muted,false));gap(row,12);divider(row);return row;
         });
         alreadySaved(col,result);
         if(skipped>0)add(col,text("Not selected · "+skipped,13,muted,false));
@@ -3372,7 +3392,7 @@ public class MainActivity extends Activity {
         TextView line=text(value,Design.BODY,ink,false);
         line.setPadding(0,d(10),0,d(10));line.setTextIsSelectable(true);return line;
     }
-    private View reportRow(int index){return vocabularyRow(index,vocab.optJSONObject(index),Collections.singletonList(index));}
+    private View reportRow(int index){return vocabularyRow(index,vocab.optJSONObject(index),Collections.singletonList(index),null);}
     private void reportSection(LinearLayout col,String name,int count,boolean open,java.util.function.IntFunction<View> build){
         if(count>0)reportSection(col,name,count,open,build,null,null);
     }
@@ -4795,7 +4815,7 @@ public class MainActivity extends Activity {
                 String word=entry.optString("word").trim();
                 for(String gloss:ResearchFile.senses(entry)){
                     JSONObject detail=ResearchFile.detail(entry,gloss);
-                    String meaning=gloss+(detail.optString("qualifier").isEmpty()?"":" ["+detail.optString("qualifier")+"]");
+                    String meaning=glossLabel(entry,gloss);
                     if(word.isEmpty()||meaning.trim().isEmpty())continue;
                     if(listen){
                         Practice.Item audio=new Practice.Item(word,meaning,word,meaning,"",false);
@@ -6098,7 +6118,7 @@ public class MainActivity extends Activity {
                 row.setMinimumHeight(d(52));
                 TextView number=text(String.valueOf(++index),Design.LABEL,muted,false);
                 row.addView(number,new LinearLayout.LayoutParams(d(28),-2));
-                TextView meaning=ThaiReading.thai(sense.meaning)?thaiLabel(sense.meaning,Design.BODY,ink):equivalent(sense.meaning,sense.pos,Design.BODY,index==1?qualifier(saved,sense.meaning):"");
+                TextView meaning=ThaiReading.thai(sense.meaning)?thaiLabel(sense.meaning,Design.BODY,ink):equivalent(sense.meaning,sense.pos,Design.BODY,qualifier(saved,sense.meaning));
                 meaning.setTextIsSelectable(true);labelled(definition,meaning,saved,sense.meaning);
                 if(saved!=null&&index==1){senseBody(definition,saved,preferred(saved));add(definition,link("View dictionary entry",()->openSaved(saved)));}
                 weight(row,definition);
@@ -6218,15 +6238,53 @@ public class MainActivity extends Activity {
         search.setContentDescription("Search vocabulary");
         weight(controls,clearableSearch(search));
         controls.addView(iconButton("sliders-horizontal","Sort and filter saved words",this::savedFilters));
-        add(col,controls);
-        gap(col,4);
-        LinearLayout filters=new SharedMotion.Tabs(this,accent,-1);VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);TextView count=text("",Design.CAPTION,muted,false);visibleWordRows=list;visibleWordCount=count;for(String f:new String[]{"All","Due","Learning","Learned"}){TextView v=link(f,()->{});v.setTextSize(Design.LABEL);v.setPadding(0,0,0,0);stripTab(v,f.equals(wordFilter));v.setOnClickListener(w->{wordFilter=f;wordLimit=60;for(int n=0;n<filters.getChildCount();n++){TextView child=(TextView)filters.getChildAt(n);boolean active=child.getText().toString().equals(f);stripTab(child,active);}wordRows(list,count);});weight(filters,v);}add(col,filters);gap(col,4);
+        LinearLayout searchBar=vertical();
+        searchBar.setPadding(d(Design.INSET),d(12),d(Design.INSET),0);
+        add(searchBar,controls);
+        body.addView(searchBar,body.indexOfChild(rv),new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout filters=new SharedMotion.Tabs(this,accent,-1);VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);TextView count=text("",Design.CAPTION,muted,false);visibleWordRows=list;visibleWordCount=count;for(String f:new String[]{"All","Due","Learning","Learned"}){TextView v=link(f,()->{});v.setTextSize(Design.LABEL);v.setPadding(0,0,0,0);stripTab(v,f.equals(wordFilter));v.setOnClickListener(w->{wordFilter=f;wordLimit=60;for(int n=0;n<filters.getChildCount();n++){TextView child=(TextView)filters.getChildAt(n);boolean active=child.getText().toString().equals(f);stripTab(child,active);}wordRows(list,count);rv.scrollToPosition(0);});weight(filters,v);}add(col,filters);gap(col,4);
         LinearLayout actions=horizontal();weight(actions,count);
         TextView sort=link(alphabetical?"A–Z":"Newest",()->sheetMenu("Sort saved words",
             new String[]{"Newest first","Alphabetical"},alphabetical?1:0,k->{alphabetical=k==1;showWords();}));
         sort.setContentDescription("Sort saved words, "+sort.getText());actions.addView(sort);
         add(col,actions);divider(col);
-        gap(col,4);col.requestFocus();search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int countChars){wordQuery=s.toString();wordLimit=60;if(wordSearchPending!=null)mainHandler.removeCallbacks(wordSearchPending);wordSearchPending=()->{if(screen==2&&visibleWordRows==list)wordRows(list,count);};mainHandler.postDelayed(wordSearchPending,120);}public void afterTextChanged(Editable e){}});wordRows(list,count);rememberWords(rv,list);}
+        gap(col,4);col.requestFocus();search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int countChars){wordQuery=s.toString();wordLimit=60;if(wordSearchPending!=null)mainHandler.removeCallbacks(wordSearchPending);wordSearchPending=()->{if(screen==2&&visibleWordRows==list){wordRows(list,count);rv.scrollToPosition(0);}};mainHandler.postDelayed(wordSearchPending,120);}public void afterTextChanged(Editable e){}});wordRows(list,count);rememberWords(rv,list);
+        if(searchShortcut!=null)followWordSearch(rv,list,searchBar,search,searchShortcut);
+    }
+    private void followWordSearch(RecyclerView rv,VocabularyAdapter list,View bar,EditText field,View shortcut){
+        class SearchScroll extends RecyclerView.OnScrollListener {
+            int distance;
+            void reveal(boolean show){
+                distance=0;
+                if(show==!SharedMotion.closed(bar))return;
+                shortcut.setVisibility(show?View.GONE:View.VISIBLE);
+                SharedMotion.fold(bar,null,show);
+            }
+            @Override public void onScrollStateChanged(RecyclerView view,int state){
+                if(state==RecyclerView.SCROLL_STATE_DRAGGING&&field.hasFocus()){
+                    field.clearFocus();
+                    getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(),0);
+                }
+            }
+            @Override public void onScrolled(RecyclerView view,int dx,int dy){
+                if(visibleWordRows!=list||dy==0||field.hasFocus())return;
+                if(Integer.signum(distance)!=Integer.signum(dy))distance=0;
+                distance+=dy;
+                if(!view.canScrollVertically(-1)||distance<=-d(20))reveal(true);
+                else if(distance>=d(58))reveal(false);
+            }
+        }
+        SearchScroll scroll=new SearchScroll();
+        rv.addOnScrollListener(scroll);
+        shortcut.setOnClickListener(v->{
+            scroll.reveal(true);
+            field.requestFocus();
+            field.post(()->{
+                if(field.isAttachedToWindow()&&field.hasFocus())
+                    getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(field,0);
+            });
+        });
+    }
 
     private int section;
     private static final String[] PAGES={"Settings","Interface","Reading","Pronunciation","Translators & actions","Translation panel","AI actions","Advanced"};
@@ -7217,16 +7275,26 @@ public class MainActivity extends Activity {
     private void confirmSheet(String title,String message,String action,Runnable confirmed){Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=contentSheet(440,80);shell.setBackground(sheetShape());shell.setPadding(d(20),d(8),d(20),d(4));LinearLayout head=horizontal();weight(head,sectionTitle(title));if(Build.VERSION.SDK_INT>=28)shell.setAccessibilityPaneTitle(title);head.addView(iconButton("close","Cancel",dialog::dismiss));add(shell,head);divider(shell);LinearLayout content=vertical();TextView detail=text(message,14,muted,false);detail.setPadding(0,d(12),0,d(12));add(content,detail);ScrollView sc=studioScroll(content);shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));divider(shell);LinearLayout footer=horizontal();footer.addView(inspectorAction("Cancel",dialog::dismiss));flexible(footer);footer.addView(inspectorAction(action,()->{dialog.dismiss();confirmed.run();}));add(shell,footer);dialog.setContentView(shell);showSheet(dialog,ViewGroup.LayoutParams.WRAP_CONTENT);}
     private void formSheet(String title,LinearLayout form,java.util.function.Consumer<Dialog> save){formSheet(title,form,"Save",save);}
     private Dialog formSheet(String title,LinearLayout form,String action,java.util.function.Consumer<Dialog> save){
+        return formSheet(title,form,action,save,null);
+    }
+    private Dialog formSheet(String title,LinearLayout form,String action,java.util.function.Consumer<Dialog> save,EntryPages pages){
         Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout shell=contentSheet(680,85);
         shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(20),d(4),d(8),0);weight(header,sectionTitle(title));
         if(Build.VERSION.SDK_INT>=28)shell.setAccessibilityPaneTitle(title);
         boolean done=action.equals("Done")||action.equals(ui("Done"));
-        header.addView(iconButton("close",ui(done?"Close":"Cancel"),dialog::dismiss));
-        add(shell,header);divider(shell);ScrollView sc=studioScroll(form);shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));divider(shell);LinearLayout footer=horizontal();footer.setPadding(d(16),0,d(16),0);if(!done){
+        boolean linked=pages!=null&&!exploration.isEmpty();
+        if(linked)header.addView(iconButton("back","Return to previous entry",dialog::dismiss),0);
+        else header.addView(iconButton("close",ui(done?"Close":"Cancel"),dialog::dismiss));
+        add(shell,header);divider(shell);
+        ScrollView sc=pages!=null&&pages.paged()?pages.viewport():studioScroll(form);
+        shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));divider(shell);
+        LinearLayout footer=horizontal();footer.setPadding(d(16),0,d(16),0);
+        if(pages!=null&&pages.paged())pages.controls(footer);
+        if(!done){
             footer.setPadding(d(20),d(8),d(20),d(8));
             add(footer,action(action,true,()->save.accept(dialog)));
-        }else{flexible(footer);footer.addView(link(action,()->save.accept(dialog)));}
+        }else{if(pages==null||!pages.paged())flexible(footer);else space(footer,16);footer.addView(link(action,()->save.accept(dialog)));}
         add(shell,footer);shell.setFocusableInTouchMode(true);shell.requestFocus();dialog.setContentView(shell);showSheet(dialog,ViewGroup.LayoutParams.WRAP_CONTENT);if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);return dialog;}
     private final ArrayList<LiveRow> liveRows=new ArrayList<>();
     private static final class LiveRow {
@@ -8343,7 +8411,7 @@ public class MainActivity extends Activity {
         for(String line:PersonalLexicon.meanings(entry.optString("meaning"))){
             if(first.equals(line))continue;
             String source=meaningCredit(entry,line);
-            details.add(line+(source.isEmpty()?"":" · "+source));
+            details.add(glossLabel(entry,line)+(source.isEmpty()?"":" · "+source));
         }
         return new WordSenses.Sense("My Dictionary",first,ResearchFile.role(entry,first),details.toString());
     }
@@ -8355,8 +8423,8 @@ public class MainActivity extends Activity {
         history.put(new JSONObject().put("at",System.currentTimeMillis()).put("meaning",before.length()>3500?before.substring(0,3500):before).put("preferred",preferred(j)).put("reason",reason).put("status",j.optString("meaningReviewStatus")).put("evidence",clip(j.optString("meaningReviewEvidence"),2000)).put("model",j.optString("meaningReviewModel")));
         j.put("meaningHistory",history);j.remove("meaningReviewStatus");j.remove("meaningReviewEvidence");j.remove("meaningReviewModel");
     }
-    private void choosePreferred(JSONObject j){List<String> meanings=PersonalLexicon.meanings(j.optString("meaning"));if(meanings.isEmpty())return;sheetMenu("Preferred meaning",meanings.toArray(new String[0]),n->{try{String next=PersonalLexicon.promote(j.optString("meaning"),meanings.get(n));recordRevision(j,next,"Changed preferred sense");j.put("meaning",next).put("preferredMeaning",meanings.get(n));saveReviews();showWords();}catch(Exception e){toast("Could not update preferred meaning");}});}
-    private void showMeaningHistory(JSONObject j){LinearLayout form=studioForm();add(form,text(preferred(j),18,ink,false));JSONArray history=j.optJSONArray("meaningHistory");if(history==null||history.length()==0)add(form,text("No earlier revisions recorded.",13,muted,false));else for(int n=history.length()-1;n>=0;n--){JSONObject h=history.optJSONObject(n);if(h==null)continue;divider(form);add(form,text(new java.text.SimpleDateFormat("d MMM yyyy, HH:mm",Locale.getDefault()).format(new Date(h.optLong("at")))+" · "+h.optString("reason"),11,muted,false));add(form,text(h.optString("meaning"),14,ink,false));if(!h.optString("evidence").isEmpty())add(form,text(h.optString("model")+"\n"+h.optString("evidence"),11,muted,false));gap(form,8);}String sources=j.optString("meaningReviewEvidence");if(!sources.isEmpty()){divider(form);add(form,text("Last approved review · "+j.optString("meaningReviewModel"),12,muted,false));add(form,text(sources,12,muted,false));}Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(16),0,d(8),0);weight(header,text("Meaning history",16,ink,false));header.addView(inspectorIcon("close","Close",dialog::dismiss));add(shell,header);divider(shell);shell.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);showSheet(dialog,panelHeight(.65f));}
+    private void choosePreferred(JSONObject j){List<String> meanings=PersonalLexicon.meanings(j.optString("meaning"));if(meanings.isEmpty())return;sheetMenu("Preferred meaning",glossChoices(j,meanings),n->{try{String next=PersonalLexicon.promote(j.optString("meaning"),meanings.get(n));recordRevision(j,next,"Changed preferred sense");j.put("meaning",next).put("preferredMeaning",meanings.get(n));saveReviews();showWords();}catch(Exception e){toast("Could not update preferred meaning");}});}
+    private void showMeaningHistory(JSONObject j){LinearLayout form=studioForm();add(form,text(glossLabel(j,preferred(j)),18,ink,false));JSONArray history=j.optJSONArray("meaningHistory");if(history==null||history.length()==0)add(form,text("No earlier revisions recorded.",13,muted,false));else for(int n=history.length()-1;n>=0;n--){JSONObject h=history.optJSONObject(n);if(h==null)continue;divider(form);add(form,text(new java.text.SimpleDateFormat("d MMM yyyy, HH:mm",Locale.getDefault()).format(new Date(h.optLong("at")))+" · "+h.optString("reason"),11,muted,false));add(form,text(h.optString("meaning"),14,ink,false));if(!h.optString("evidence").isEmpty())add(form,text(h.optString("model")+"\n"+h.optString("evidence"),11,muted,false));gap(form,8);}String sources=j.optString("meaningReviewEvidence");if(!sources.isEmpty()){divider(form);add(form,text("Last approved review · "+j.optString("meaningReviewModel"),12,muted,false));add(form,text(sources,12,muted,false));}Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(16),0,d(8),0);weight(header,text("Meaning history",16,ink,false));header.addView(inspectorIcon("close","Close",dialog::dismiss));add(shell,header);divider(shell);shell.addView(studioScroll(form),new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);showSheet(dialog,panelHeight(.65f));}
 
     private void duplicateHeadwords(){HashMap<String,Integer> counts=new HashMap<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(study.includes(j))counts.merge(identity(j),1,Integer::sum);}ArrayList<JSONObject> duplicates=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(study.includes(j)&&counts.getOrDefault(identity(j),0)>1){duplicates.add(j);labels.add(j.optString("word")+" · "+j.optString("source")+" → "+j.optString("target")+"\n"+clip(j.optString("meaning"),120));}}if(duplicates.isEmpty()){toast("No duplicate headwords found");return;}sheetMenu("Duplicate entries · choose one to inspect",labels.toArray(new String[0]),n->editEntry(null,-1,"","","","",duplicates.get(n),this::showWords));}
     private void bulkMeaningReview(){ArrayList<JSONObject> queue=new ArrayList<>();HashMap<String,Integer> counts=new HashMap<>();for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(study.includes(j))counts.merge(identity(j),1,Integer::sum);}for(int n=0;n<vocab.length();n++){JSONObject j=vocab.optJSONObject(n);if(study.includes(j)&&counts.getOrDefault(identity(j),0)==1&&(dictionaryTab!=1||wordQuery.trim().isEmpty()||(j.optString("word")+"\n"+j.optString("meaning")).toLowerCase(Locale.ROOT).contains(wordQuery.trim().toLowerCase(Locale.ROOT))))queue.add(j);}if(queue.isEmpty()){toast("No matching unique saved words. Check duplicates in dictionary tools.");return;}bulkMeaningAt(queue,0);}
@@ -9898,7 +9966,7 @@ public class MainActivity extends Activity {
                     showWords();
                 }));
                 holder.frame.addView(empty,new FrameLayout.LayoutParams(-1,-2));return;
-            }int index=indices.get(position-1);JSONObject j=vocab.optJSONObject(index);if(j!=null)holder.frame.addView(vocabularyRow(index,j,groups.get(index)),new FrameLayout.LayoutParams(-1,-2));}
+            }int index=indices.get(position-1);JSONObject j=vocab.optJSONObject(index);if(j!=null)holder.frame.addView(vocabularyRow(index,j,groups.get(index),this),new FrameLayout.LayoutParams(-1,-2));}
         void replaceRows(List<Integer> values){int old=Math.max(1,indices.size());indices.clear();groups.clear();
             Map<String,Integer> heads=new HashMap<>();
             for(int index:values){
@@ -9939,7 +10007,33 @@ public class MainActivity extends Activity {
         line.setLineSpacing(d(2),1);return line;
     }
     private String qualifier(JSONObject entry,String meaning){
-        return ResearchFile.detail(entry,meaning).optString("qualifier");
+        return EntryText.qualifier(ResearchFile.detail(entry,meaning).optString("qualifier"));
+    }
+    // Keep qualifiers out of identity, selection, sync and stored translations.
+    private String glossLabel(JSONObject entry,String meaning){
+        return EntryText.gloss(meaning,qualifier(entry,meaning));
+    }
+    private String[] glossChoices(JSONObject entry,List<String> senses){
+        String[] labels=new String[senses.size()];
+        for(int n=0;n<labels.length;n++)labels[n]=glossLabel(entry,senses.get(n));
+        return labels;
+    }
+    private void linkedWord(LinearLayout parent,JSONObject entry,String compare){
+        LinearLayout row=horizontal(),body=vertical();
+        row.setPadding(0,d(10),0,d(10));row.setMinimumHeight(d(56));
+        String word=entry.optString("word"),sound=learnerSound(entry);
+        add(body,text(word,Design.WORD,ink,false));
+        if(!sound.isEmpty())add(body,text(sound,Design.LABEL,muted,false));
+        List<String> senses=GrammarUses.main(entry);
+        String focus=preferred(entry);
+        if(senses.contains(compare))focus=compare;
+        else if(!senses.contains(focus)&&!senses.isEmpty())focus=senses.get(0);
+        gap(body,4);add(body,equivalent(focus,ResearchFile.role(entry,focus),Design.BODY,qualifier(entry,focus)));
+        weight(row,body);
+        row.addView(iconButton("audio","Listen to "+word,()->speak(word,entry.optString("source"))));
+        row.addView(new Glyph("next",muted),d(16),d(16));
+        touch(row,Color.TRANSPARENT,Design.RADIUS,()->openSaved(entry));
+        add(parent,row);
     }
     private TextView equivalent(String value,String part,int size){
         return equivalent(value,part,size,"");
@@ -10018,14 +10112,23 @@ public class MainActivity extends Activity {
         entrySection(parent,label,details,false);
     }
     private void entrySection(LinearLayout parent,String label,LinearLayout details,boolean expanded){
+        entrySection(parent,label,details,expanded,"",null);
+    }
+    private void entrySection(LinearLayout parent,String label,LinearLayout details,boolean expanded,String photo,Runnable prepare){
         if(details.getChildCount()==0)return;
         details.setVisibility(expanded?View.VISIBLE:View.GONE);
         LinearLayout row=horizontal();row.setMinimumHeight(d(48));
+        if(!photo.isEmpty()){
+            row.setMinimumHeight(d(60));
+            row.addView(thumbnail(photo),d(40),d(40));space(row,12);
+        }
         weight(row,text(label,Design.BODY,ink,true));
         Glyph sign=new Glyph("next",muted);sign.setRotation(expanded?-90:90);row.addView(sign,d(18),d(18));
         row.setContentDescription(label+(expanded?", expanded":", collapsed"));
+        if(expanded&&prepare!=null)prepare.run();
         touch(row,Color.TRANSPARENT,Design.RADIUS,()->{
             boolean open=SharedMotion.closed(details);
+            if(open&&prepare!=null)prepare.run();
             SharedMotion.fold(details,sign,open);
             row.setContentDescription(label+(open?", expanded":", collapsed"));
         });
@@ -10091,9 +10194,12 @@ public class MainActivity extends Activity {
             add(title,text(LearnerReading.display(r.word,r.reading),Design.LABEL,muted,false));weight(row,title);
             String source=entry.optString("source"),target=entry.optString("target");
             row.addView(iconButton("audio","Listen to "+r.word,()->speak(r.word,source)));
+            JSONObject saved=save?findPersonal(source,target,r.word):null;
             if(save){
-                JSONObject saved=findPersonal(source,target,r.word);
-                if(saved!=null)row.addView(iconButton("check","Open saved "+r.word,()->openSaved(saved)));
+                if(saved!=null){
+                    touch(row,Color.TRANSPARENT,Design.RADIUS,()->openSaved(saved));
+                    row.addView(new Glyph("next",muted),d(18),d(18));
+                }
                 else{
                     Book draft=new Book("","",source,target,new ArrayList<>(Collections.singletonList("")));
                     row.addView(iconButton("plus","Save "+r.word,()->{
@@ -10107,7 +10213,7 @@ public class MainActivity extends Activity {
                     }));
                 }
             }
-            add(parent,row);gap(parent,5);add(parent,text(r.english,Design.SECTION,ink,true));
+            add(parent,row);gap(parent,5);add(parent,equivalent(r.english,"",Design.SECTION,qualifier(saved,r.english)));
             gap(parent,4);add(parent,text(r.note,Design.BODY,muted,false));entrySource(parent,r.url);
         }
     }
@@ -10136,7 +10242,7 @@ public class MainActivity extends Activity {
             JSONObject other=findPersonal(entry.optString("source"),entry.optString("target"),related.trim());
             if(other==null||other==entry)continue;
             if(firstLink){noteHeading(usage,"Compare with");firstLink=false;}
-            groupRow(usage,related.trim()+" · "+learnerSound(other),preferred(other),()->openSaved(other));
+            linkedWord(usage,other,meaning);
         }
         for(String key:new String[]{"usage","grammar","equivalence"}){
             String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf(key)];
@@ -10190,7 +10296,7 @@ public class MainActivity extends Activity {
     private void choosePictureSense(JSONObject entry){
         List<String> senses=ResearchFile.senses(entry);
         if(senses.size()==1)pictureMenu(entry,senses.get(0));
-        else sheetMenu("Choose a meaning",senses.toArray(new String[0]),i->pictureMenu(entry,senses.get(i)));
+        else sheetMenu("Choose a meaning",glossChoices(entry,senses),i->pictureMenu(entry,senses.get(i)));
     }
     private void pictureMenu(JSONObject entry,String sense){
         if(entry.optString("researchId").isEmpty()&&!ensureResearchIds())return;
@@ -10331,7 +10437,7 @@ public class MainActivity extends Activity {
                 if(book!=null&&!SAMPLE.equals(book.id))saveBook(book,name);
                 if(book!=null&&!name.isEmpty()){
                     Bitmap preview=smallCover(name,true);
-                    if(preview!=null)covers.put(name+":true",preview);
+                    if(preview!=null)cacheJacket(name,preview,true);
                 }
                 runOnUiThread(()->{
                     if(!alivePicture(progress)||(book==null&&!coverDraft(key))){
@@ -10581,7 +10687,7 @@ public class MainActivity extends Activity {
                                         .putString(name+"source",source)
                                         .putString(name+"credit",credit+(cropped&&!credit.isEmpty()?" · Cropped":""));
                                     if(album.size()==1)edit.putString(key,name);
-                                    edit.apply();previewName=name;
+                                    edit.apply();refreshPictures();previewName=name;
                                     dialog.dismiss();for(Dialog parent:origin)parent.dismiss();
                                     newPicture=key;openSaved(j);return;
                                 }
@@ -10593,6 +10699,35 @@ public class MainActivity extends Activity {
                 }catch(IOException ex){runOnUiThread(()->{saving[0]=false;if(alivePicture(dialog))toast("Couldn’t save picture");});}
             });
         });
+    }
+    private final android.util.LruCache<String,Bitmap> wordPhotos=bitmapCache(1024);
+    private ImageView thumbnail(String name){
+        ImageView image=new ImageView(this);
+        image.setContentDescription("Visual reference");
+        image.setBackground(shape(line,Design.RADIUS));
+        image.setClipToOutline(true);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        Bitmap cached=wordPhotos.get(name);
+        if(cached!=null)image.setImageBitmap(cached);
+        else image.post(()->{
+            if(!image.isAttachedToWindow()||pictureIo.isShutdown())return;
+            pictureIo.execute(()->{
+                try{
+                    Bitmap small=PictureStore.local(this,name,256);
+                    wordPhotos.put(name,small);
+                    runOnUiThread(()->{if(!isDestroyed())image.setImageBitmap(small);});
+                }catch(IOException|RuntimeException missing){
+                    runOnUiThread(()->image.setImageResource(R.drawable.lucide_image));
+                }
+            });
+        });
+        return image;
+    }
+    private void refreshPictures(){
+        if(screen==2&&dictionaryTab==1&&visibleWordRows!=null){
+            VocabularyAdapter rows=visibleWordRows;
+            rows.notifyItemRangeChanged(1,rows.indices.size());
+        }
     }
     private void showPicture(LinearLayout parent,String key,int height){
         String name=pictures().getString(key,"");if(name.isEmpty())return;
@@ -10635,7 +10770,7 @@ public class MainActivity extends Activity {
                 entrySource(photo,pictures().getString(meta+"source",""));
             }
             if(!name.equals(pictures().getString(key,"")))add(photo,link("Use for entry and flashcards",()->{
-                pictures().edit().putString(key,name).apply();previewName=name;newPicture=key;
+                pictures().edit().putString(key,name).apply();refreshPictures();previewName=name;newPicture=key;
                 dialog[0].dismiss();openSaved(entry);
             }));
         };
@@ -10645,7 +10780,7 @@ public class MainActivity extends Activity {
             nav.addView(iconButton("next","Next picture",()->{album.turn(1);render.run();}));
             add(details,nav);
         }
-        add(details,photo);render.run();
+        add(details,photo);
         LinearLayout tools=horizontal();
         weight(tools,link("Add picture",()->{dialog[0].dismiss();pictureMenu(entry,sense);}));
         tools.addView(iconButton("trash-2","Remove this picture",()->confirmSheet("Remove this picture?","Your word and any other pictures will stay saved.","Remove",()->{
@@ -10657,10 +10792,11 @@ public class MainActivity extends Activity {
                 edit.putString(key,album.remainingMain());
                 newPicture=key;
             }
-            edit.apply();discardPicture(name);dialog[0].dismiss();openSaved(entry);
+            edit.apply();refreshPictures();discardPicture(name);dialog[0].dismiss();openSaved(entry);
         })));
         add(details,tools);
-        entrySection(parent,"Visual reference"+(names.size()>1?"  ·  "+names.size():""),details,key.equals(newPicture)||prefs.getBoolean("expandPictures",false));
+        entrySection(parent,"Visual reference"+(names.size()>1?"  ·  "+names.size():""),details,key.equals(newPicture)||prefs.getBoolean("expandPictures",false),
+            pictures().getString(key,""),()->{if(photo.getChildCount()==0)render.run();});
         if(key.equals(newPicture)){newPicture="";previewName="";}
     }
     // Keep the original entry and its scroll position while following links. A book jump
@@ -10855,8 +10991,8 @@ public class MainActivity extends Activity {
                         String last="";
                         for(boolean incoming:new boolean[]{false,true})for(VocabularyLinks l:links){
                             if(l.field.group!=group||l.incoming!=incoming)continue;
-                            String heading=incoming?(l.relation==null?"Mentioned in saved notes":"Linked from saved words"):"Meaning · "+l.field.meaning;
-                            if(tabs.getChildCount()==1&&!incoming)heading=VocabularyLinks.LABELS[group]+" · "+l.field.meaning;
+                            String heading=incoming?(l.relation==null?"Mentioned in saved notes":"Linked from saved words"):"Meaning · "+glossLabel(entry,l.field.meaning);
+                            if(tabs.getChildCount()==1&&!incoming)heading=VocabularyLinks.LABELS[group]+" · "+glossLabel(entry,l.field.meaning);
                             if(!heading.equals(last)){gap(body,16);add(body,text(heading,Design.LABEL,accent,true));last=heading;}
                             if(l.relation==null&&!incoming){
                                 RelatedNotes notes=new RelatedNotes(l.field.raw);
@@ -10872,7 +11008,8 @@ public class MainActivity extends Activity {
                                     if(!pronunciation.isEmpty())add(info,text(pronunciation,Design.LABEL,muted,false));
                                     weight(line,info);line.addView(iconButton("audio","Listen to "+term,()->speak(term,source)));
                                     JSONObject related=saved.get(PersonalLexicon.spelling(term));
-                                    if(!term.equals(word)&&related!=null){
+                                    if(related!=null&&!term.equals(word)){
+                                        gap(info,4);add(info,text(glossLabel(related,preferred(related)),Design.BODY,ink,true));
                                         line.addView(new Glyph("next",muted),d(18),d(18));
                                         touch(line,Color.TRANSPARENT,Design.RADIUS,()->openSaved(related));
                                     }else if(related==null){
@@ -10898,7 +11035,8 @@ public class MainActivity extends Activity {
                             add(title,text(term,Design.WORD,ink,false));
                             String reading=incoming?learnerSound(match):LearnerReading.display(term,r.reading);
                             if(!reading.isEmpty())add(title,text(reading,Design.LABEL,muted,false));
-                            gap(title,4);add(title,text(incoming?l.field.meaning:r.english,Design.BODY,ink,true));
+                            String translation=incoming?l.field.meaning:r.english;
+                            gap(title,4);add(title,equivalent(translation,"",Design.BODY,qualifier(match,translation)));
                             if(!incoming&&group!=1)add(title,text(r.role,Design.LABEL,muted,false));
                             weight(row,title);row.addView(iconButton("audio","Listen to "+term,()->speak(term,source)));
                             if(match!=null){
@@ -10944,12 +11082,12 @@ public class MainActivity extends Activity {
             if(other==null||other==entry||!pair.includes(other))continue;
             String word=other.optString("word");
             if(!root.isEmpty()&&word.equals(root)){
-                groupRow(form,"Base word",word,()->openSaved(other));
+                noteHeading(form,"Base word");linkedWord(form,other,"");
             }else if(other.optString("phraseOf").equals(term)||
                 (isExpression(other)&&!term.equals(word)&&!term.isEmpty()&&
                 (pair.thai()?word.contains(term):!EntryText.ranges(word,term,"").isEmpty()))){
-                String reading=learnerSound(other);
-                groupRow(links,word+(reading.isEmpty()?"":" · "+reading),preferred(other),()->openSaved(other));
+                if(links.getChildCount()>0)divider(links);
+                linkedWord(links,other,"");
             }
         }
         entrySection(form,"Expressions containing "+term,links);
@@ -10968,13 +11106,78 @@ public class MainActivity extends Activity {
         add(form,text("YouTube results may match a title or description. Spoken matches aren’t guaranteed.",13,muted,false));
         formSheet("In real life",form,"Done",Dialog::dismiss);
     }
-    private void fullEntry(List<Integer> records){
+    private final class EntryPages {
+        final VocabularyAdapter order;
+        final LinearLayout form=studioForm();
+        final Dialog[] dialog=new Dialog[1];
+        int position;
+        View previous,next;
+        TextView number;
+        EntryScroll scroll;
+        EntryPages(VocabularyAdapter order,int index){
+            this.order=order;
+            position=order==null?-1:order.indices.indexOf(index);
+        }
+        boolean paged(){return position>=0&&order.indices.size()>1;}
+        ScrollView viewport(){
+            scroll=new EntryScroll(MainActivity.this);scroll.onPage(this::turn);
+            scroll.addView(form);
+            return scroll;
+        }
+        void controls(LinearLayout footer){
+            previous=iconButton("back","Previous word",()->turn(-1));
+            next=iconButton("next","Next word",()->turn(1));
+            number=text("",Design.LABEL,muted,false);
+            number.setGravity(Gravity.CENTER);
+            footer.addView(previous);weight(footer,number);footer.addView(next);
+            update();
+        }
+        void update(){
+            number.setText(getString(R.string.entry_position,position+1,order.indices.size()));
+            previous.setEnabled(position>0);next.setEnabled(position+1<order.indices.size());
+            previous.setAlpha(previous.isEnabled()?1f:.28f);next.setAlpha(next.isEnabled()?1f:.28f);
+        }
+        void turn(int direction){
+            if(dialog[0]==null||!dialog[0].isShowing())return;
+            // A refresh may have changed the filtered order while this sheet was open.
+            String currentKey=exploration.get(dialog[0]);
+            if(currentKey==null)return;
+            if(position>=order.indices.size()||!matches(position,currentKey)){
+                position=0;
+                while(position<order.indices.size()&&!matches(position,currentKey))position++;
+                if(position==order.indices.size()){dialog[0].dismiss();return;}
+            }
+            int target=EntryNavigation.target(position,direction,order.indices.size());
+            if(target<0){update();return;}
+            List<Integer> records=order.groups.get(order.indices.get(target));
+            if(records==null||records.isEmpty())return;
+            JSONObject head=vocab.optJSONObject(records.get(0));
+            if(head==null||!study.includes(head)){dialog[0].dismiss();return;}
+            position=target;
+            exploration.put(dialog[0],identity(head));
+            scroll.scrollTo(0,0);
+            form.removeAllViews();
+            fillEntry(records,form,dialog);update();
+            enter(form,direction*18,true,SharedMotion.CHANGE);
+            number.announceForAccessibility(head.optString("word")+", "+number.getText());
+        }
+        boolean matches(int i,String key){
+            JSONObject e=vocab.optJSONObject(order.indices.get(i));
+            return e!=null&&key.equals(identity(e));
+        }
+    }
+    private void fullEntry(List<Integer> records,VocabularyAdapter order){
         if(records.isEmpty())return;
         String key=identity(vocab.optJSONObject(records.get(0)));
         for(Map.Entry<Dialog,String> item:exploration.entrySet()){
             if(item.getKey().isShowing()&&key.equals(item.getValue())){dismissAfter(item.getKey());return;}
         }
-        LinearLayout form=studioForm();Dialog[] dialog=new Dialog[1];
+        EntryPages pages=new EntryPages(order,records.get(0));
+        fillEntry(records,pages.form,pages.dialog);
+        pages.dialog[0]=formSheet("Dictionary entry",pages.form,"Done",Dialog::dismiss,pages);
+        rememberSheet(pages.dialog[0],key,null);
+    }
+    private void fillEntry(List<Integer> records,LinearLayout form,Dialog[] dialog){
         int total=0,n=0;
         for(int i:records)total+=GrammarUses.main(vocab.optJSONObject(i)).size();
         for(int i:records){
@@ -10993,7 +11196,7 @@ public class MainActivity extends Activity {
             List<String> mainSenses=GrammarUses.main(entry),functions=GrammarUses.uses(entry);
             functions.removeAll(mainSenses);
             for(String meaning:mainSenses){
-                gap(form,16);
+                gap(form,first?14:24);
                 savedMeaning(form,entry,meaning,total>1?++n+".  ":"",Design.SECTION);
                 senseBody(form,entry,meaning);
                 gap(form,12);
@@ -11016,7 +11219,7 @@ public class MainActivity extends Activity {
                         senseBody(details,entry,use);
                         pictureSection(details,entry,use,dialog);
                         entrySections(details,entry,use,false);
-                        entrySection(grammar,GrammarUses.function(entry,use)+"  ·  "+use,details);
+                        entrySection(grammar,GrammarUses.function(entry,use)+"  ·  "+glossLabel(entry,use),details);
                     }
                     entrySection(form,"Grammatical uses  ·  "+functions.size(),grammar);
                     phraseLinks(form,entry);
@@ -11025,8 +11228,6 @@ public class MainActivity extends Activity {
             }
         }
         selectableEntry(form,dialog);
-        dialog[0]=formSheet("Dictionary entry",form,"Done",Dialog::dismiss);
-        rememberSheet(dialog[0],key,null);
     }
     private void selectableEntry(View view,Dialog[] dialog){
         if(view.isClickable()){
@@ -11073,7 +11274,7 @@ public class MainActivity extends Activity {
             JSONObject other=vocab.optJSONObject(i);
             if(other!=null&&other!=entry&&key.equals(identity(other)))records.add(i);
         }
-        fullEntry(records);
+        fullEntry(records,null);
     }
     private String researchState(JSONObject entry,String meaning){
         if(ResearchProgress.done(entry,meaning))return "Researched";
@@ -11093,22 +11294,40 @@ public class MainActivity extends Activity {
         context.setTextLocale(locale(entry.optString("source")));context.setLineSpacing(d(2),1);
         context.setText(markedContext(full,token,entry.optInt("contextOffset",-1)));add(item,context);
     }
-    private View vocabularyRow(int index,JSONObject entry,List<Integer> records){
+    private View vocabularyRow(int index,JSONObject entry,List<Integer> records,VocabularyAdapter order){
         LinearLayout item=vertical();item.setPadding(0,d(14),0,d(14));
         LinearLayout head=horizontal();
         TextView term=text(entry.optString("word"),Design.WORD,ink,false);
         term.setTextLocale(locale(entry.optString("source")));
         LinearLayout identity=vertical();add(identity,term);entryReading(identity,entry);weight(head,identity);
         int count=0,complete=0;
+        String photo="";
         for(int i:records){
             JSONObject e=vocab.optJSONObject(i);
-            for(String sense:ResearchFile.senses(e)){count++;if(ResearchProgress.done(e,sense))complete++;}
+            for(String sense:ResearchFile.senses(e)){
+                count++;if(ResearchProgress.done(e,sense))complete++;
+                if(photo.isEmpty()&&e.has("researchId"))photo=pictures().getString(pictureKey(e,sense),"");
+            }
+        }
+        if(!photo.isEmpty()){
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(d(44),d(44));
+            size.setMarginEnd(d(12));
+            head.addView(thumbnail(photo),0,size);
         }
         String state=complete==0?researchState(entry,preferred(entry)):complete==count?"Researched":complete+" of "+count+" researched";
         for(int i:records)if(waitingMeanings.containsKey(i)){state="Awaiting results";break;}
         if(showingReport)head.addView(new Glyph("next",muted),d(16),d(16));
         space(head,6);
         String word=entry.optString("word"),source=entry.optString("source");
+        if(!showingReport){
+            String icon=state.equals("Awaiting results")?"clock":state.equals("Marked for research")?"bookmark":
+                complete==0?"circle-dashed":complete==count?"circle-check":"circle-dot";
+            Glyph badge=new Glyph(icon,state.equals("Not researched")?muted:accent);
+            badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            badge.setContentDescription(state);
+            badge.setTooltipText(state);
+            head.addView(badge,d(16),d(16));
+        }
         head.addView(iconButton("audio","Listen to "+word,()->speak(word,source)));
         add(item,head);
         int n=0;
@@ -11116,20 +11335,15 @@ public class MainActivity extends Activity {
             JSONObject e=vocab.optJSONObject(i);
             List<String> visible=GrammarUses.main(e);
             for(String meaning:visible){
-                gap(item,5);savedMeaning(item,e,meaning,visible.size()>1||records.size()>1?++n+".  ":"",Design.BODY);
+                gap(item,n==0?6:12);savedMeaning(item,e,meaning,visible.size()>1||records.size()>1?++n+".  ":"",Design.BODY);
             }
             int hidden=ResearchFile.senses(e).size()-visible.size();
             if(hidden>0)add(item,text(hidden+(hidden==1?" grammatical use":" grammatical uses"),Design.LABEL,muted,false));
         }
-        if(!showingReport){
-            LinearLayout status=horizontal();
-            String icon=state.equals("Awaiting results")?"clock":state.equals("Marked for research")?"bookmark":
-                complete==0?"circle-dashed":complete==count?"circle-check":"circle-dot";
-            status.addView(new Glyph(icon,state.equals("Not researched")?muted:accent),d(14),d(14));
-            space(status,6);weight(status,text(state,Design.CAPTION,muted,false));
-            gap(item,8);add(item,status);
+        if(!showingReport&&(state.equals("Awaiting results")||complete>0&&complete<count)){
+            gap(item,8);add(item,text(state,Design.CAPTION,muted,false));
         }
-        touch(item,Color.TRANSPARENT,Design.RADIUS,()->fullEntry(records));
+        touch(item,Color.TRANSPARENT,Design.RADIUS,()->fullEntry(records,order));
         LinearLayout wrapper=vertical();add(wrapper,item);divider(wrapper);return wrapper;
     }
     private ArrayList<Integer> matchingWords(){
@@ -11197,7 +11411,11 @@ public class MainActivity extends Activity {
         menu.show();
     }
     private void backupAction(int n){if(n==0)dataPicker(EXPORT_BACKUP,true,"application/zip","Lingua-backup.zip");if(n==1)alert().setTitle("Merge backup?").setMessage("Existing books and words are kept. New books, vocabulary and prepared offline translations are added. Provider keys and appearance settings are not restored.").setNegativeButton("Cancel",null).setPositiveButton("Choose file",(a,b)->dataPicker(IMPORT_BACKUP,false,"*/*","" )).show();if(n==2)dataPicker(EXPORT_WORDS,true,"application/json","Lingua-vocabulary.json");if(n==3)dataPicker(IMPORT_WORDS,false,"*/*","");}
-    private Bitmap smallCover(String name,boolean large){try{String path=new File(getFilesDir(),name).getAbsolutePath();BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(path,o);o.inSampleSize=1;int max=d(large?240:112);while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>max*2&&o.inSampleSize<1024)o.inSampleSize*=2;o.inJustDecodeBounds=false;return BitmapFactory.decodeFile(path,o);}catch(Exception e){return null;}}
+    private Bitmap smallCover(String name,boolean large){try{String path=new File(getFilesDir(),name).getAbsolutePath();BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(path,o);o.inSampleSize=1;int max=LibraryShelf.coverPixels(large,d(240));
+        while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>max*2&&o.inSampleSize<1024)o.inSampleSize*=2;
+        o.inJustDecodeBounds=false;
+        Bitmap image=BitmapFactory.decodeFile(path,o);
+        return image==null?null:fitArt(image,max);}catch(Exception e){return null;}}
 
     // Thai pronunciation is always shown in the vocabulary library. The reader-only toggle affects the lookup panel.
     private volatile Map<String,List<ThaiReading.Reading>> thaiLexicon=Collections.emptyMap();

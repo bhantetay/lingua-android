@@ -15,6 +15,9 @@ final class EntryText {
         String q=qualifier(value);
         return q.isEmpty()?"":"  ["+q+"]";
     }
+    static String gloss(String meaning,String qualifier){
+        return meaning.isEmpty()?meaning:meaning+suffix(qualifier);
+    }
     static String marker(String part){
         switch(part.toLowerCase(Locale.ROOT).replace(".","").trim()){
             case "noun":case "n":return "(n.)";

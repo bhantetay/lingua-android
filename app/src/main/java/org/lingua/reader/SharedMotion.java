@@ -79,11 +79,11 @@ final class SharedMotion {
         Fold old=active.remove(body);
         if(old!=null)old.stop();
         if(!body.isAttachedToWindow()||!(body.getParent() instanceof ViewGroup parent)
-                ||!arrow.isLaidOut()||parent.getWidth()==0||!ValueAnimator.areAnimatorsEnabled()){
+                ||(arrow!=null&&!arrow.isLaidOut())||parent.getWidth()==0||!ValueAnimator.areAnimatorsEnabled()){
             body.setAlpha(1);
             if(old!=null)body.getLayoutParams().height=ViewGroup.LayoutParams.WRAP_CONTENT;
             body.setVisibility(open?View.VISIBLE:View.GONE);
-            arrow.setRotation(open?-90:90);
+            if(arrow!=null)arrow.setRotation(open?-90:90);
             return;
         }
         int width=parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight();
@@ -104,7 +104,7 @@ final class SharedMotion {
         final ValueAnimator animator=ValueAnimator.ofFloat(0f,1f);
         Fold(View body,View arrow,boolean open){this.body=body;this.arrow=arrow;this.open=open;}
         void start(int from,int to){
-            float initial=arrow.getRotation(),turn=(open?-90:90)-initial;
+            float initial=arrow==null?0:arrow.getRotation(),turn=(open?-90:90)-initial;
             float alpha=body.getVisibility()==View.GONE?0f:body.getAlpha();
             body.addOnAttachStateChangeListener(this);
             body.setVisibility(View.VISIBLE);
@@ -112,7 +112,7 @@ final class SharedMotion {
             animator.setInterpolator(EASE);
             animator.addUpdateListener(a->{
                 float t=(float)a.getAnimatedValue();
-                arrow.setRotation(initial+turn*t);
+                if(arrow!=null)arrow.setRotation(initial+turn*t);
                 body.setAlpha(alpha+((open?1f:0f)-alpha)*t);
                 body.getLayoutParams().height=from+Math.round((to-from)*t);
                 body.requestLayout();
@@ -128,7 +128,7 @@ final class SharedMotion {
         @Override public void onAnimationEnd(Animator a){
             active.remove(body);
             body.removeOnAttachStateChangeListener(this);
-            arrow.setRotation(open?-90:90);
+            if(arrow!=null)arrow.setRotation(open?-90:90);
             body.setAlpha(1);
             body.getLayoutParams().height=ViewGroup.LayoutParams.WRAP_CONTENT;
             body.setVisibility(open?View.VISIBLE:View.GONE);

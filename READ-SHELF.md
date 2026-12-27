@@ -64,3 +64,7 @@ Read opens the current book from Continue reading or Listen. The time left is a 
 - Speeds are independent for pronunciation, regular reading and expanded Thai Tone Flow. The latter starts with the existing reading rate. Tap the speed for presets or fine adjustment.
 - Expand Tone Flow for Learning or Natural speech. Drag across the strip to replay from a word. Tap a syllable for a short replay. Word timing uses voice marks where available. Syllable boundaries are estimates, refined near quieter audio when possible. Engines without suitable audio can replay the whole word instead.
 - Run LibraryShelfTest and ToneTimelineTest. On a device check both reading modes and themes, progress after restart, selection, looping, audio focus, speed changes, tap and drag replay. Check script support and listen for clipped syllables with each installed voice.
+
+## Cover continuity · polish phase 6
+
+Library and Read share small local previews keyed by the saved cover file. These survive eviction of the larger grid images. A custom cover no longer fades over an unrelated default illustration. A cold load uses the paper background until a preview is available. Generated artwork is for books without a cover or an unreadable local image. Check repeated tab changes, list and grid, new covers and restoring a previous cover on a device.

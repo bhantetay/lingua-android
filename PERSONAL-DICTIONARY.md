@@ -353,3 +353,13 @@ Sheets can supply a different pronunciation for an additional meaning. Lingua ke
 Research → Create research batch opens Select. Choose 5, 10, 20 or Custom, then Continue. The order control also selects marked words. Prepare defaults to Standard. More options contains focus, instructions, preview, sharing and spreadsheet rows. Copying puts a private prompt on the clipboard. Opening ChatGPT never sends it automatically. Research history keeps the original action alongside the current state. A received reply still needs review. Applied keys are excluded from the waiting list even if other words are outstanding.
 
 Dictionary sync handles approved edits to a repeated English translation and its qualifier together by Sense ID. The phone moves the associated details, preferred meaning and research membership together. A missing distinction that would merge two meanings, a conflicting simultaneous edit or an invalid row still requires attention. Importing a research reply and syncing the Dictionary tab remain separate operations.
+
+## Personal dictionary · polish phase 6
+
+Scroll down the Personal list to put search away. Scroll up or tap the search icon beside the language selection to bring it back. The active filters and list position stay in place when an entry opens. The arrows and horizontal swipes use the same filtered, grouped order and stop at either end. Long presses remain available for text selection. Entries opened from comparisons, related words and expressions return to the previous sheet.
+
+The list shows the saved picture when available and a small status symbol beside pronunciation controls. Open an entry for the written research state. Partial and waiting states also have a short list caption. Pictures use bounded, local previews. Expanding Visual reference loads the full image.
+
+Sense qualifiers travel with the exact saved meaning in previews, comparison links, review, study and reading. They are display text only. No label is inferred from similar spelling, and no two words are merged because their English translations overlap. No stored headwords, meanings or review dates are rewritten by browsing.
+
+Run EntryTextTest and EntryNavigationTest. On a populated phone compare both “far away” entries and follow their links. Check the ends of a filtered list, vertical scrolling, text selection, voice, a picture, an entry without one and the return position. Verify that a new save gives confirmation.

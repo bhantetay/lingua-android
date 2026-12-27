@@ -4,6 +4,10 @@ public class EntryTextTest {
     public static void main(String[] args){
         assert EntryText.suffix(" [of a substance] ").equals("  [of a substance]");
         assert EntryText.suffix("  ").isEmpty()&&EntryText.suffix("-").isEmpty();
+        assert EntryText.gloss("far away","emphasises separation").equals("far away  [emphasises separation]");
+        assert EntryText.gloss("far away","[very far, evocative]").equals("far away  [very far, evocative]");
+        assert EntryText.gloss("far away","-").equals("far away");
+        assert EntryText.gloss("","context").isEmpty();
         assert EntryText.marker("Adjective").equals("(adj.)");
         assert EntryText.marker("v.").equals("(v.)");
         assert EntryText.marker("").isEmpty();

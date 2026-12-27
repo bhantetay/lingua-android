@@ -1,6 +1,6 @@
-A quieter reader
-Continue from Read, see time remaining or choose immersive reading in Reading tools.
-Listen your way
-Set separate speeds for reading, pronunciation and Tone Flow. Select a phrase to loop it.
-Explore Thai tones
-Expand the player to follow the voice, tap to hear a syllable or drag to replay from a word.
+Browse your dictionary
+Swipe between entries in your filtered list or use the arrows. Scroll up to bring search back.
+See the difference
+Saved pictures, quieter status icons and short notes beside meanings make similar words easier to compare.
+Return to your library
+Your chosen covers stay in view as you switch tabs.

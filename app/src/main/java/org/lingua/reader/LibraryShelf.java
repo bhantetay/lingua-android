@@ -10,6 +10,9 @@ final class LibraryShelf {
     private LibraryShelf(){}
     static final String[] SORT={"Library order","Recently opened","Title","Author","Reading progress"};
 
+    static int coverPixels(boolean large,int height){
+        return large?Math.max(192,Math.min(720,height)):192;
+    }
     static int columns(int available,int size,float scale){
         int minimum=Math.round(82*Math.max(1,scale/1.15f));
         return Math.max(1,Math.min(Practice.columns(available,size),(available+16)/(minimum+16)));

@@ -7,6 +7,9 @@ import java.util.List;
 public final class LibraryShelfTest {
     private record Item(String title,String author,long opened,int progress){}
     public static void main(String[] args){
+        assert LibraryShelf.coverPixels(true,480)==480;
+        assert LibraryShelf.coverPixels(true,1280)==720;
+        assert LibraryShelf.coverPixels(false,480)==192;
         assert LibraryShelf.minutes(List.of(),0,"English")==0;
         assert LibraryShelf.minutes(List.of("x".repeat(1400),"short"),0,"English")==3;
         assert LibraryShelf.minutes(List.of("x".repeat(1400),"short"),1,"English")==1;

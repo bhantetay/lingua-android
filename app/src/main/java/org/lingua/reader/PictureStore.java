@@ -84,8 +84,9 @@ final class PictureStore {
         if(orientation==2||orientation==4||orientation==5||orientation==7)m.postScale(-1,1);
         return m.isIdentity()?image:Bitmap.createBitmap(image,0,0,image.getWidth(),image.getHeight(),m,true);
     }
-    static Bitmap local(Context c,String name)throws IOException{
-        return decode(read(new FileInputStream(file(c,name)),6000000),1200);
+    static Bitmap local(Context c,String name)throws IOException{return local(c,name,1200);}
+    static Bitmap local(Context c,String name,int max)throws IOException{
+        return decode(read(new FileInputStream(file(c,name)),6000000),max);
     }
     private static byte[] fetch(String address,String host,int limit)throws IOException{
         return fetch(address,host,limit,true);
