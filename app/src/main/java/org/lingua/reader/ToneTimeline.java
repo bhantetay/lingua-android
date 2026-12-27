@@ -6,6 +6,7 @@ import java.util.List;
 final class ToneTimeline {
     private final float[] times;
     private final int first;
+    private final float duration;
     final boolean marked;
     private float[] elapsed;
     private float interval;
@@ -22,7 +23,7 @@ final class ToneTimeline {
         first=a;
         int n=b-a;
         times=new float[n+1];
-        times[n]=samples*1000f/rate;
+        duration=samples*1000f/rate;times[n]=duration;
         if(n==0){marked=false;return;}
         int previous=0;
         boolean anchored=false;
@@ -91,6 +92,36 @@ final class ToneTimeline {
             if(times[mid]<=ms)lo=mid;else hi=mid;
         }
         return first+lo+Math.max(0,Math.min(.999f,(ms-times[lo])/Math.max(1,times[hi]-times[lo])));
+    }
+    // Invert the same clock used for the moving playhead, including quiet intervals.
+    float millis(float word){
+        if(word<=first)return 0;
+        if(word>=first+times.length-1)return duration;
+        float lo=0,hi=duration;
+        for(int step=0;step<20;step++){
+            float mid=(lo+hi)*.5f;
+            if(position(mid)<word)lo=mid;else hi=mid;
+        }
+        return hi;
+    }
+    // When the engine supplies only word boundaries, syllable cuts are estimates.
+    // Prefer a short voiceless interval near each cut to avoid clipping voiced vowels.
+    int cut(int part,int count,int frames,VoicePitch pitch){
+        if(part<=0)return 0;
+        if(part>=count)return frames;
+        float center=millis(first+part/(float)count);
+        int unit=pitch.step*pitch.stride;
+        int target=Math.round(center*frames/duration);
+        int radius=Math.min(frames/(count*5),unit*7);
+        int near=pitch.index(Math.round(center));
+        for(int distance=0;distance*unit<=radius;distance++){
+            for(int direction=-1;direction<=1;direction+=2){
+                int i=near+distance*direction;
+                if(i>0&&i+1<pitch.count&&pitch.sample(i)==0&&pitch.sample(i+1)==0)
+                    return Math.min(frames-1,(i+2)*unit);
+            }
+        }
+        return Math.min(frames-1,Math.max(1,target));
     }
     // AudioTrack heads often advance in bursts. Bridge one mixer period, then hold on stalls.
     static final class Clock {

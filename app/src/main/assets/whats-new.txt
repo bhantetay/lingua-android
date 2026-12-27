@@ -1,6 +1,6 @@
-Guided research
-Choose a batch size, compare research levels and see what to do after copying your prompt.
-Clearer history
-Follow replies through review and import, with separate feedback for dictionary sync.
-Google Sheets
-Editing a qualifier on a repeated translation now keeps each meaning linked to its own details.
+A quieter reader
+Continue from Read, see time remaining or choose immersive reading in Reading tools.
+Listen your way
+Set separate speeds for reading, pronunciation and Tone Flow. Select a phrase to loop it.
+Explore Thai tones
+Expand the player to follow the voice, tap to hear a syllable or drag to replay from a word.

@@ -70,6 +70,7 @@ final class SharedMotion {
 
     // During a collapse the body is still visible. Use the destination for a second tap.
     private static final WeakHashMap<View,Fold> active=new WeakHashMap<>();
+    static boolean folding(View body){return active.containsKey(body);}
     static boolean closed(View body){
         Fold fold=active.get(body);
         return fold==null?body.getVisibility()==View.GONE:!fold.open;

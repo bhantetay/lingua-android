@@ -54,3 +54,13 @@ Library → Add offers Import a book, Paste text, Create a book and Browse free 
 - Clean up compares formatting locally. AI cleanup is optional for chapters up to 6,000 characters, with a separate provider confirmation. A check rejects changes to the sequence of non-formatting characters. Review spacing and line breaks before accepting. Library → book menu → Original text retains the pre-cleanup copy for cleaned chapters.
 - One draft is stored locally outside Lingua backups. Return through Add → Continue draft. Saving a book or confirming draft removal clears the draft. Start reading is available when every chapter has text within the overall length limit. Unequal parallel sections still require an alignment review.
 - Run BookDraftTest and check the four entry paths on a device, including process interruption, keyboard and rotation, draft recovery, parallel alignment, imported artwork, malformed files, offline reading and cleanup acceptance and cancellation. Automated checks do not test provider output.
+
+## Read, reader and Tone Flow · polish phase 5
+
+Read opens the current book from Continue reading or Listen. The time left is a rough estimate from the remaining paragraphs and a small text sample. The seven-day chart starts when the feature is installed. It counts newly visited paragraphs locally, without reconstructing earlier activity or measuring time spent reading.
+
+- In Reading tools, use Bookmark, Listen or Contents. Immersive reading frees space for text. Show controls and Back restore the controls.
+- Tap the paragraph speaker to listen or pause. Long-press text for sentence and selection actions, including Loop selection. The player reserves space below the text. Use its settings for voice, playback order, sentence pause and repeat.
+- Speeds are independent for pronunciation, regular reading and expanded Thai Tone Flow. The latter starts with the existing reading rate. Tap the speed for presets or fine adjustment.
+- Expand Tone Flow for Learning or Natural speech. Drag across the strip to replay from a word. Tap a syllable for a short replay. Word timing uses voice marks where available. Syllable boundaries are estimates, refined near quieter audio when possible. Engines without suitable audio can replay the whole word instead.
+- Run LibraryShelfTest and ToneTimelineTest. On a device check both reading modes and themes, progress after restart, selection, looping, audio focus, speed changes, tap and drag replay. Check script support and listen for clipped syllables with each installed voice.

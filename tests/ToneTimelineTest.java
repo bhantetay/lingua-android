@@ -13,6 +13,12 @@ public class ToneTimelineTest {
                 ranges.add(rotated?new int[]{r[2],r[0],r[1]}:r);
             ToneTimeline t=new ToneTimeline(flow,2,10,16000,16000,ranges,empty);
             assert t.marked;
+            assert t.millis(-1)==0&&t.millis(5)==1000;
+            assert Math.abs(t.millis(2)-200)<1&&Math.abs(t.millis(3)-800)<1;
+            for(int i=0;i<300;i++){
+                float expected=1+i/100f;
+                assert Math.abs(t.position(t.millis(expected))-expected)<.002f;
+            }
             assert t.position(0)==1&&t.position(100)==1.5f;
             assert t.position(200)==2&&t.position(500)==2.5f;
             assert t.position(800)==3&&t.position(1100)<4;
@@ -39,6 +45,19 @@ public class ToneTimelineTest {
         ToneTimeline missing=new ToneTimeline(flow,2,10,16000,16000,Collections.emptyList(),voice);
         assert !missing.marked&&missing.position(400)==missing.position(600);
         assert missing.position(995)>3.8f;
+        ToneTimeline single=new ToneTimeline(flow,2,4,16000,16000,Collections.emptyList(),voice);
+        assert single.cut(0,2,16000,voice)==0;
+        assert single.cut(2,2,16000,voice)==16000;
+        for(int n=2;n<=7;n++){
+            int priorCut=0;
+            for(int i=1;i<=n;i++){
+                int cut=single.cut(i,n,16000,voice);
+                assert cut>priorCut&&cut<=16000;
+                priorCut=cut;
+            }
+        }
+        ToneTimeline silent=new ToneTimeline(flow,5,7,16000,16000,Collections.emptyList(),empty);
+        assert Math.abs(silent.cut(1,2,16000,empty)-8000)<3;
         ToneTimeline.Clock clock=new ToneTimeline.Clock();
         float prior=0;
         for(int i=0;i<=500;i+=8){

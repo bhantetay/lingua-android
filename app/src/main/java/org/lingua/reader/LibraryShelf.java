@@ -21,6 +21,16 @@ final class LibraryShelf {
         long anchor=saved>=0?saved:(long)Math.max(0,page)*pageSize;
         return (int)Math.min(anchor,Math.max(0,total-1));
     }
+    // Sample evenly across the remaining paragraphs. Never scan a whole large book on the UI thread.
+    static int minutes(java.util.List<String> paragraphs,int anchor,String language){
+        int left=paragraphs.size()-Math.max(0,anchor);
+        if(left<=0)return 0;
+        int samples=Math.min(left,80);
+        long units=0;
+        for(int i=0;i<samples;i++)units+=paragraphs.get(Math.max(0,anchor)+(int)((long)i*left/samples)).length();
+        int perMinute=language.matches("Thai|Sinhala|Pāli")?320:language.matches("Chinese|Japanese|Korean")?220:700;
+        return Math.max(1,(int)Math.ceil(units*(double)left/samples/perMinute));
+    }
     // Position is the start of the anchored paragraph. Visits are separate evidence.
     static int progress(int anchor,int total,boolean finished){
         if(finished)return 100;

@@ -7,6 +7,11 @@ import java.util.List;
 public final class LibraryShelfTest {
     private record Item(String title,String author,long opened,int progress){}
     public static void main(String[] args){
+        assert LibraryShelf.minutes(List.of(),0,"English")==0;
+        assert LibraryShelf.minutes(List.of("x".repeat(1400),"short"),0,"English")==3;
+        assert LibraryShelf.minutes(List.of("x".repeat(1400),"short"),1,"English")==1;
+        assert LibraryShelf.minutes(java.util.Collections.nCopies(1000,"ก".repeat(32)),0,"Thai")==100;
+        assert LibraryShelf.minutes(java.util.Collections.nCopies(200,"ක".repeat(32)),100,"Sinhala")==10;
         assert LibraryShelf.columns(320,1,1.15f)==2;
         assert LibraryShelf.columns(320,0,1.15f)==3;
         assert LibraryShelf.columns(320,2,1f)==1;

@@ -14,6 +14,28 @@ final class ToneRibbon extends View {
     private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path curve=new Path();
     private final IntConsumer replay;
+    interface Controls {
+        void hold();
+        void seek(int word,int syllable,boolean single);
+        void cancel();
+    }
+    private Controls controls;
+    private ToneTimeline timeline;
+    private float pressOffset,pressCursor,preview;
+    private long pressTime;
+    private boolean dragging,down;
+    void controls(Controls controls){this.controls=controls;}
+    void timeline(ToneTimeline timeline){this.timeline=timeline;}
+    private float positionAt(float x){
+        if(pitch!=null&&timeline!=null&&downY<76*dp){
+            float delta=(x-getWidth()*.5f)/(1.8f*dp);
+            return timeline.position(Math.max(0,pressTime+delta*1000f*pitch.stride*pitch.step/pitch.rate));
+        }
+        float hit=x+pressOffset;
+        int i=0;
+        while(i+1<words.length&&edges[i+1]<hit)i++;
+        return i+Math.max(0,Math.min(.999f,(hit-edges[i])/(edges[i+1]-edges[i])));
+    }
     private final int accent,muted,primary;
     private ToneFlow flow;
     private float[] edges;
@@ -116,7 +138,7 @@ final class ToneRibbon extends View {
     }
     void bind(ToneFlow model){
         if(flow==model)return;
-        flow=model;cursor=offset=0;active=press=-1;pitch=previous=upcoming=null;
+        down=dragging=false;timeline=null;flow=model;cursor=offset=0;active=press=-1;pitch=previous=upcoming=null;
         int n=model.words.size();
         edges=new float[n+1];words=new String[n];readings=new String[n];
         for(int i=0;i<n;i++){
@@ -199,6 +221,17 @@ final class ToneRibbon extends View {
                 canvas.drawPath(curve,ink);
                 if(x<=px-offset)trail.addPath(curve);
             }
+            if(controls!=null&&tones.length>1){
+                ink.setStyle(Paint.Style.FILL);
+                int current=Math.min(tones.length-1,(int)((cursor-focus)*tones.length));
+                for(int s=0;s<tones.length;s++){
+                    boolean selected=i==focus&&s==current;
+                    ink.setColor(selected?accent:muted);ink.setAlpha(selected?255:80);
+                    float center=left+(s+.5f)*width;
+                    canvas.drawRoundRect(center-width*.27f,73*dp,center+width*.27f,75*dp,dp,dp,ink);
+                }
+                ink.setStyle(Paint.Style.STROKE);
+            }
             float center=(left+right)/2;
             label.setColor(i==focus?accent:primary);label.setTextSize(17*sp);
             canvas.drawText(words[i],center,77*dp+18*sp,label);
@@ -210,20 +243,56 @@ final class ToneRibbon extends View {
         dot(canvas,px-offset,dotY,flow.words.get(focus).tones[(int)(fraction*count)]>=0);
     }
     @Override public boolean onTouchEvent(MotionEvent event){
-        if(active<0)return false;
-        if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
-            press=-1;downX=event.getX();downY=event.getY();
-            float x=event.getX()+offset;
-            for(int i=0;i<words.length;i++)if(x>=edges[i]&&x<edges[i+1])press=i;
-        }else if(event.getActionMasked()==MotionEvent.ACTION_UP){
-            if(press>=0&&Math.abs(event.getX()-downX)<12*dp&&Math.abs(event.getY()-downY)<12*dp)performClick();
+        if(active<0||flow==null)return false;
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            down=true;dragging=false;
+            downX=event.getX();downY=event.getY();pressOffset=offset;pressTime=time;pressCursor=cursor;
+            preview=positionAt(downX);press=(int)preview;
+            if(controls==null&&(downX+offset<0||downX+offset>=edges[words.length]))press=-1;
+            return true;
+        }
+        if(!down)return false;
+        float dx=event.getX()-downX,dy=event.getY()-downY;
+        if(action==MotionEvent.ACTION_CANCEL||event.getPointerCount()!=1){
+            if(dragging){
+                move(pressCursor,animate);time=pressTime;
+                controls.cancel();
+            }
+            down=dragging=false;press=-1;return true;
+        }
+        if(action==MotionEvent.ACTION_MOVE&&controls!=null){
+            if(!dragging&&Math.abs(dx)>7*dp&&Math.abs(dx)>Math.abs(dy)){
+                dragging=true;getParent().requestDisallowInterceptTouchEvent(true);
+                controls.hold();
+            }
+            if(dragging){
+                preview=positionAt(event.getX());move(preview,animate);
+                if(timeline!=null)time=Math.round(timeline.millis(preview));
+            }
+        }else if(action==MotionEvent.ACTION_UP){
+            down=false;
+            if(dragging){
+                dragging=false;getParent().requestDisallowInterceptTouchEvent(false);
+                commit(false);
+            }else if(press>=0&&Math.abs(dx)<12*dp&&Math.abs(dy)<12*dp)performClick();
             press=-1;
-        }else if(event.getActionMasked()==MotionEvent.ACTION_CANCEL)press=-1;
+        }
         return true;
+    }
+    private void commit(boolean single){
+        int index=(int)preview;
+        int count=flow.words.get(index).tones.length;
+        controls.seek(index,Math.min(count-1,(int)((preview-index)*count)),single);
     }
     @Override public boolean performClick(){
         super.performClick();
-        if(active>=0)replay.accept(press>=0?press:active);
+        if(active<0)return false;
+        if(controls==null)replay.accept(press>=0?press:active);
+        else{
+            if(press<0)preview=cursor;
+            commit(true);
+        }
         return true;
     }
 }
