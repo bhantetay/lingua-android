@@ -1,6 +1,6 @@
-Browse your dictionary
-Swipe between entries in your filtered list or use the arrows. Scroll up to bring search back.
-See the difference
-Saved pictures, quieter status icons and short notes beside meanings make similar words easier to compare.
-Return to your library
-Your chosen covers stay in view as you switch tabs.
+A clearer dictionary
+Larger photos sit beside your words. Tap a photo to expand it, then tap again to close it.
+Quicker browsing
+Nearby entries get ready as you read. Detailed notes load when you open their sections.
+Search in one tap
+Tap the magnifying glass to start typing from anywhere in your list.

@@ -363,3 +363,9 @@ The list shows the saved picture when available and a small status symbol beside
 Sense qualifiers travel with the exact saved meaning in previews, comparison links, review, study and reading. They are display text only. No label is inferred from similar spelling, and no two words are merged because their English translations overlap. No stored headwords, meanings or review dates are rewritten by browsing.
 
 Run EntryTextTest and EntryNavigationTest. On a populated phone compare both “far away” entries and follow their links. Check the ends of a filtered list, vertical scrolling, text selection, voice, a picture, an entry without one and the return position. Verify that a new save gives confirmation.
+
+### List photographs and entry navigation
+
+In Personal, the headword, pronunciation and translation share one left edge. If a picture exists, its 64dp thumbnail sits on the right. Tap the thumbnail to see a larger local preview. Tap either image to close it. Tapping the text still opens the entry. The magnifying glass stops a scrolling list and focuses search as the field reappears.
+
+The entry viewer prepares the two neighbouring pages while idle and loads closed sections on demand. New filters, dictionary or picture updates discard prepared content. Voice, copying and entry history remain available. Check EntryExtrasTest for secondary examples, grammatical notes and shared contexts. On a phone check consecutive arrow taps, changing direction, opening a detail section after paging, tapping both image sizes and typing immediately after tapping the search icon.
