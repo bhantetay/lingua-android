@@ -97,9 +97,10 @@ final class ResearchProgress {
         Set<String> result=new HashSet<>();
         for(int i=0;i<history.length();i++){
             JSONObject batch=history.optJSONObject(i);
-            if(batch==null||batch.optBoolean("closed"))continue;
+            if(batch==null||batch.optBoolean("closed")||batch.optBoolean("imported"))continue;
+            JSONObject applied=batch.optJSONObject("applied");
             JSONArray keys=batch.optJSONArray("keys");
-            if(keys!=null)for(int k=0;k<keys.length();k++)result.add(keys.optString(k));
+            if(keys!=null)for(int k=0;k<keys.length();k++)if(applied==null||!applied.has(keys.optString(k)))result.add(keys.optString(k));
         }
         return result;
     }

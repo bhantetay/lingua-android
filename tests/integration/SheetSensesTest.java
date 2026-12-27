@@ -21,6 +21,36 @@ public class SheetSensesTest {
         JSONArray merged=DictionarySync.aligned(observed,DictionarySync.rows(entries,ids),1);
         assert DictionarySync.changes(observed,merged,remote).getJSONArray("data").length()==0;
         assert new SheetSenses(observed,remote).added.length()==0;
+        for(String gloss:new String[]{"dish","receiver"}){
+            JSONArray trial=new JSONArray(entries.toString());
+            JSONObject word=trial.getJSONObject(0);
+            word.put("preferredMeaning","dish [antenna]");
+            ResearchProgress.mark(word,"Research received");
+            JSONArray before=DictionarySync.rows(trial,ids);
+            JSONArray change=new JSONArray(before.toString());
+            change.getJSONArray(3).put(2,gloss).put(18,"satellite");
+            JSONArray patch=DictionarySync.notes(before,before,change);
+            DictionarySync.applyNotes(trial,ids,patch,false);
+            assert word.getString("preferredMeaning").equals(gloss+" [satellite]");
+            assert ResearchProgress.done(word,gloss+" [satellite]");
+            assert DictionarySync.rows(trial,ids).toString().equals(change.toString());
+            DictionarySync.applyNotes(trial,ids,patch,true);
+            assert word.getString("preferredMeaning").equals("dish [antenna]");
+            assert DictionarySync.rows(trial,ids).toString().equals(before.toString());
+        }
+        JSONArray missing=new JSONArray(observed.toString());
+        missing.getJSONArray(3).put(18,"");
+        try{
+            DictionarySync.applyNotes(new JSONArray(entries.toString()),ids,DictionarySync.notes(observed,observed,missing),false);
+            throw new AssertionError("Distinct meanings must never be merged");
+        }catch(DictionarySync.Conflict expected){}
+        JSONArray unique=new JSONArray(missing.toString());
+        unique.getJSONArray(3).put(2,"receiver");
+        JSONArray rename=DictionarySync.notes(observed,observed,unique);
+        DictionarySync.applyNotes(entries,ids,rename,false);
+        assert DictionarySync.rows(entries,ids).toString().equals(unique.toString());
+        DictionarySync.applyNotes(entries,ids,rename,true);
+        assert DictionarySync.rows(entries,ids).toString().equals(observed.toString());
         DictionarySync.applyNotes(entries,ids,edits,true);
         assert DictionarySync.rows(entries,ids).toString().equals(base.toString());
         try{new SheetSenses(base,new JSONArray(remote.toString()).put(second));throw new AssertionError();}

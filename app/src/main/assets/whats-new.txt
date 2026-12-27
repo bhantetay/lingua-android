@@ -1,4 +1,6 @@
-Pronunciations by meaning
-Google Sheets can now send a different reading for a second meaning. The first reading stays intact.
-Easier importing
-Use Library → Add to paste text, import a file or continue your draft.
+Guided research
+Choose a batch size, compare research levels and see what to do after copying your prompt.
+Clearer history
+Follow replies through review and import, with separate feedback for dictionary sync.
+Google Sheets
+Editing a qualifier on a repeated translation now keeps each meaning linked to its own details.

@@ -7,7 +7,7 @@ import org.json.*;
 /** One read-only snapshot shared by Saved, Research and the batch picker. */
 final class ResearchIndex {
     final String snapshot,events;
-    final Set<String> pending,active=new HashSet<>();
+    final Set<String> pending,active=new HashSet<>(),receipts=new HashSet<>();
     final List<Map<Integer,List<String>>> byScope=new ArrayList<>();
     final Map<Integer,List<ResearchProgress.Word>> groups=new HashMap<>();
     final int total;
@@ -31,6 +31,11 @@ final class ResearchIndex {
         for(int i=0;i<entries.length();i++){
             if(Thread.currentThread().isInterrupted())throw new InterruptedException();
             JSONObject entry=entries.optJSONObject(i);if(entry==null||(profile!=null&&!profile.includes(entry)))continue;
+            JSONArray keys=entry.optJSONArray("receiptKeys");
+            if(keys!=null)for(int j=0;j<keys.length();j++){
+                String k=keys.optString(j);
+                if(k.length()==21)receipts.add("L"+k.substring(1));
+            }
             List<String> senses=ResearchFile.senses(entry);if(senses.isEmpty())senses.add("");
             ResearchProgress.Word word=words.computeIfAbsent(identity.apply(entry),unused->new ResearchProgress.Word());
             String rev=entry.has("researchId")&&!pending.isEmpty()?ResearchFile.revision(entry):null;

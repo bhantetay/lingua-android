@@ -340,6 +340,41 @@ final class DictionarySync {
         if(updates.length()>0&&changes(base,observed,remote).getJSONArray("data").length()!=0)throw new Conflict();
         return updates;
     }
+    private static void renameSense(JSONObject e,int slot,Map<Integer,String> fields,String key)throws Exception{
+        List<String> meanings=PersonalLexicon.meanings(e.getString("meaning"));
+        String old=meanings.get(slot);
+        JSONObject d=ResearchFile.detail(e,old),details=e.optJSONObject("senseDetails");
+        boolean packed=d.has("sheetGloss")&&old.equals(d.optString("sheetGloss")+" ["+d.optString("sheetQualifier")+"]");
+        String gloss=fields.getOrDefault(2,packed?d.getString("sheetGloss"):old);
+        String q=fields.getOrDefault(18,d.optString(packed?"sheetQualifier":"qualifier"));
+        boolean repeated=!old.equals(gloss)&&meanings.contains(gloss);
+        String next=gloss;
+        if(repeated||(packed&&!q.isEmpty())){
+            if(q.isEmpty()||!q.equals(EntryText.qualifier(q))||!PersonalLexicon.validMeaning(q))
+                throw new Conflict("Give "+key+" a short, distinct qualifier in Sheets.");
+            next+=" ["+q+"]";
+        }
+        if(!PersonalLexicon.validMeaning(next)||!gloss.equals(PersonalLexicon.spelling(gloss))||
+                (!next.equals(old)&&(meanings.contains(next)||(details!=null&&details.has(next)))))
+            throw new Conflict("Check the translation and qualifier for "+key+" in Sheets. Each meaning needs a distinct label.");
+        if(details==null){details=new JSONObject();e.put("senseDetails",details);}
+        if(!old.equals(next)){
+            JSONArray done=e.optJSONArray("researchedSenses");
+            if(done!=null)for(int j=0;j<done.length();j++)if(old.equals(done.optString(j)))done.put(j,next);
+            if(old.equals(e.optString("preferredMeaning")))e.put("preferredMeaning",next);
+            meanings.set(slot,next);
+            e.put("meaning",String.join("\n",meanings));
+            details.remove(old);
+        }
+        if(!next.equals(gloss)){
+            d.put("sheetGloss",gloss).put("sheetQualifier",q);
+            d.remove("qualifier");
+        }else{
+            d.remove("sheetGloss");d.remove("sheetQualifier");
+            if(fields.containsKey(18))d.put("qualifier",q);
+        }
+        if(d.length()>0)details.put(next,d);
+    }
     static void applyNotes(JSONArray entries,JSONArray ids,JSONArray updates,boolean undo)throws Exception{
         Map<String,JSONObject> index=new HashMap<>();
         for(int i=0;i<entries.length();i++){
@@ -349,6 +384,20 @@ final class DictionarySync {
         if(undo)for(int i=updates.length()-1;i>=0;i--){
             JSONArray edit=updates.getJSONArray(i);
             if(edit.getInt(3)==-1)SheetSenses.undo(index.get(ids.getString(Integer.parseInt(edit.getString(0).substring(1).split("-")[0]))),edit);
+        }
+        // A repeated gloss uses a qualified local key. Resolve both columns together,
+        // including on undo, so an intermediate key cannot collide with another sense.
+        Map<String,Map<Integer,String>> fields=new LinkedHashMap<>();
+        for(int i=0;i<updates.length();i++){
+            JSONArray edit=updates.getJSONArray(i);
+            int c=edit.getInt(3);
+            if(c==2||c==18)fields.computeIfAbsent(edit.getString(0),k->new HashMap<>()).put(c,edit.getString(undo?1:2));
+        }
+        for(Map.Entry<String,Map<Integer,String>> item:fields.entrySet()){
+            String key=item.getKey();
+            String[] parts=key.substring(1).split("-");
+            JSONObject entry=index.get(ids.getString(Integer.parseInt(parts[0])));
+            renameSense(entry,Integer.parseInt(parts[1])-1,item.getValue(),key);
         }
         Map<String,String> sharedValues=new HashMap<>();
         for(int i=0;i<updates.length();i++){
@@ -375,25 +424,16 @@ final class DictionarySync {
                 if(c==1&&manual(e))throw new Conflict("A saved manual reading differs from Sheets. Check the pronunciation before syncing.");
                 e.put(FIELDS[c],value);continue;
             }
-            if(c==2||c==16){
+            if(c==2||c==18)continue;
+            if(c==16){
                 Set<String> researched=new LinkedHashSet<>();
                 for(String m:meanings)if(ResearchProgress.done(e,m))researched.add(m);
-                if(c==2){
-                    if(meanings.contains(value)||!value.equals(PersonalLexicon.spelling(value)))throw new Conflict("Duplicate or untrimmed meaning. Check Sense ID "+edit.getString(0)+".");
-                    JSONObject details=e.optJSONObject("senseDetails");
-                    if(details!=null&&details.has(value))throw new Conflict();
-                    if(details!=null&&details.has(sense))details.put(value,details.remove(sense));
-                    if(sense.equals(e.optString("preferredMeaning")))e.put("preferredMeaning",value);
-                    if(researched.remove(sense))researched.add(value);
-                    meanings.set(slot,value);
-                    e.put("meaning",String.join("\n",meanings));
-                }else if(value.equals("Researched"))researched.add(sense);else researched.remove(sense);
+                if(value.equals("Researched"))researched.add(sense);else researched.remove(sense);
                 e.put("researchedSenses",new JSONArray(researched)).put("researchStatus",researched.isEmpty()?"Needs research":"Research received");
                 continue;
             }
             JSONObject d=ResearchFile.detail(e,sense);
             if(e.optJSONObject("senseDetails")==null)e.put("senseDetails",new JSONObject());
-            if(c==18&&d.has("sheetGloss"))throw new Conflict("Check the qualifier for "+edit.getString(0)+" in Lingua before changing a repeated translation.");
             e.getJSONObject("senseDetails").put(sense,d.put(FIELDS[c],value));
         }
     }

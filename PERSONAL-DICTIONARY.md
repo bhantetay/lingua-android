@@ -347,3 +347,9 @@ The active dictionary and research screens rebuild their status index on receipt
 Every research level asks for concise, evidence-based qualifiers beside shared translations before delivery. Research and Sheets review identify another headword with the same translation when either qualifier is missing or both match. This comparison ignores case and common hyphenation differences within the same language pair. It never invents a distinction, rewrites a saved meaning or prevents genuine synonyms from being saved. The prompt can compare unsupplied entries only when dictionary access is enabled and available.
 
 Sheets can supply a different pronunciation for an additional meaning. Lingua keeps that reading with the sense, displays it alongside the meaning, and preserves it on sync without replacing the primary reading. A missing reading inherits the headword pronunciation. Pronunciation validation and the shared family and headword checks still apply.
+
+### Guided batches and repeated translations
+
+Research → Create research batch opens Select. Choose 5, 10, 20 or Custom, then Continue. The order control also selects marked words. Prepare defaults to Standard. More options contains focus, instructions, preview, sharing and spreadsheet rows. Copying puts a private prompt on the clipboard. Opening ChatGPT never sends it automatically. Research history keeps the original action alongside the current state. A received reply still needs review. Applied keys are excluded from the waiting list even if other words are outstanding.
+
+Dictionary sync handles approved edits to a repeated English translation and its qualifier together by Sense ID. The phone moves the associated details, preferred meaning and research membership together. A missing distinction that would merge two meanings, a conflicting simultaneous edit or an invalid row still requires attention. Importing a research reply and syncing the Dictionary tab remain separate operations.
