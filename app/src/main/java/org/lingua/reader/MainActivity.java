@@ -3477,7 +3477,8 @@ public class MainActivity extends Activity {
         JSONArray first=items.get(0).next;
         LinearLayout heading=horizontal(),caption=vertical();
         add(caption,text(first.optString(0),Design.WORD,ink,false));
-        if(!first.optString(1).isEmpty())add(caption,text(first.optString(1),Design.LABEL,muted,false));
+        boolean different=items.stream().anyMatch(item->!item.next.optString(1).equals(first.optString(1)));
+        if(!different&&!first.optString(1).isEmpty())add(caption,text(first.optString(1),Design.LABEL,muted,false));
         weight(heading,caption);
         Glyph arrow=new Glyph("next",accent);arrow.setRotation(90);
         heading.addView(arrow,d(18),d(18));
@@ -3496,6 +3497,7 @@ public class MainActivity extends Activity {
                 add(content,text("Was  "+was.trim(),Design.LABEL,muted,false));gap(content,3);
             }
             add(content,equivalent(r.optString(2),r.optString(17),Design.EMPHASIS,r.optString(18)));
+            if(different&&!r.optString(1).isEmpty())add(content,text(r.optString(1),Design.LABEL,muted,false));
             if(!item.shared.isEmpty())add(content,text("Also translated this way · "+item.shared,Design.LABEL,accent,false));
             weight(row,content);add(form,row);
         }
@@ -9510,6 +9512,11 @@ public class MainActivity extends Activity {
         boolean hasNote=split>0&&split+3<meaning.length();
         String head=hasNote?meaning.substring(0,split):meaning;
         labelled(parent,equivalent(prefix+head,ResearchFile.role(entry,meaning),size,qualifier(entry,meaning)),entry,meaning);
+        String reading=ResearchFile.detail(entry,meaning).optString("senseReading");
+        if(!reading.isEmpty()&&!reading.equals(entry.optString("pronunciation"))){
+            gap(parent,3);
+            add(parent,text(LearnerReading.display(entry.optString("word"),reading),Design.LABEL,muted,false));
+        }
         if(hasNote){
             gap(parent,4);
             add(parent,linguistic(meaning.substring(split+3),14,muted,entry,meaning));

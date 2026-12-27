@@ -1,6 +1,4 @@
-From clipboard to book
-Choose Paste text in Library. Check the languages and suggested title, then start reading.
-Keep your place while editing
-Continue your draft from the Add menu. Preview formatting changes and keep the original with your book.
-More reliable dictionary sync
-New words from Google Sheets can skip numbers without interrupting sync.
+Pronunciations by meaning
+Google Sheets can now send a different reading for a second meaning. The first reading stays intact.
+Easier importing
+Use Library → Add to paste text, import a file or continue your draft.

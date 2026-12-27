@@ -87,7 +87,11 @@ final class SheetSenses {
                 if(!(r.get(c) instanceof String)||value.trim().startsWith("=")||value.length()>4000||
                         (!value.isEmpty()&&field.toLowerCase(Locale.ROOT).contains("source")&&!value.startsWith("https://")))
                     throw new DictionarySync.Conflict(where+"check "+DictionarySync.HEADER[c]+".");
-                if(DictionarySync.shared(c)){
+                if(c==1&&slot>1){
+                    // A different sense may have its own pronunciation. Keep the
+                    // original headword reading and any manual override intact.
+                    if(!value.isEmpty()&&!value.equals(parent.optString(c)))detail.put("senseReading",value);
+                }else if(DictionarySync.shared(c)){
                     if(!value.isEmpty()&&!value.equals(parent.optString(c)))
                         throw new DictionarySync.Conflict(where+"check "+DictionarySync.HEADER[c]+" against the first meaning.");
                 }else if(c!=2&&c!=16&&!value.isEmpty())detail.put(field,value);

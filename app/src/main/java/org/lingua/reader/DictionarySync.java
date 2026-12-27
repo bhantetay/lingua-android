@@ -128,7 +128,7 @@ final class DictionarySync {
             for(String m:PersonalLexicon.meanings(e.optString("meaning"))){
                 JSONObject d=ResearchFile.detail(e,m);
 
-                JSONArray row=new JSONArray().put(w).put(LearnerReading.display(w,sound)).put(m)
+                JSONArray row=new JSONArray().put(w).put(d.optString("senseReading",LearnerReading.display(w,sound))).put(m)
                     .put(d.optString("usage")).put(d.optString("definition")).put(d.optString("grammar"))
                     .put(d.optString("example")).put(LearnerReading.display(d.optString("example"),d.optString("exampleReading")))
                     .put(d.optString("exampleTranslation")).put(d.optString("exampleSource")).put(d.optString("family"))
@@ -361,6 +361,14 @@ final class DictionarySync {
             String value=edit.getString(undo?1:2);
             List<String> meanings=PersonalLexicon.meanings(e.getString("meaning"));
             String sense=meanings.get(slot);
+            if(c==1&&slot>0){
+                JSONObject detail=ResearchFile.detail(e,sense);
+                if(e.optJSONObject("senseDetails")==null)e.put("senseDetails",new JSONObject());
+                if(value.isEmpty())detail.remove("senseReading");
+                else detail.put("senseReading",value);
+                e.getJSONObject("senseDetails").put(sense,detail);
+                continue;
+            }
             if(shared(c)){
                 String prior=sharedValues.put(id+":"+c,value);
                 if(prior!=null&&!prior.equals(value))throw new Conflict("Different "+HEADER[c]+" values for the same word. Check Sense ID "+edit.getString(0)+".");

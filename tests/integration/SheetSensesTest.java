@@ -43,6 +43,24 @@ public class SheetSensesTest {
         assert outgoing.getJSONArray(4).getString(37).equals("W2-1");
         assert outgoing.getJSONArray(4).getString(0).equals("น้ำ");
         assert DictionarySync.expandedBase(received,outgoing,newRemote).length()==5;
+        JSONArray spoken=new JSONArray(entries.toString());
+        spoken.getJSONObject(0).put("pronunciation","first");
+        JSONArray prior=DictionarySync.rows(spoken,ids);
+        JSONArray alternative=new JSONArray(prior.getJSONArray(1).toString()).put(1,"variant").put(2,"dish").put(37,"W0-2");
+        JSONArray pronunciation=new JSONArray(prior.toString()).put(alternative);
+        JSONArray candidate=new JSONArray(prior.toString()),diff=new JSONArray();
+        new SheetSenses(prior,pronunciation).append(spoken,ids,candidate,diff);
+        assert spoken.getJSONObject(0).getString("pronunciation").equals("first");
+        assert DictionarySync.rows(spoken,ids).toString().equals(pronunciation.toString());
+        JSONArray revised=new JSONArray(pronunciation.toString());
+        revised.getJSONArray(2).put(1,"new reading");
+        JSONArray patch=DictionarySync.notes(pronunciation,candidate,revised);
+        DictionarySync.applyNotes(spoken,ids,patch,false);
+        assert DictionarySync.rows(spoken,ids).toString().equals(revised.toString());
+        DictionarySync.applyNotes(spoken,ids,patch,true);
+        assert DictionarySync.rows(spoken,ids).toString().equals(pronunciation.toString());
+        DictionarySync.applyNotes(spoken,ids,diff,true);
+        assert DictionarySync.rows(spoken,ids).toString().equals(prior.toString());
         // A sheet batch left gaps in its word numbers and added a second meaning
         // out of row order. No word can take a reserved ID on the next push.
         JSONArray sparse=new JSONArray(base.toString())

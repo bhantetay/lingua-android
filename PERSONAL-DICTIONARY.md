@@ -345,3 +345,5 @@ When new linked IDs arrive from both sides, validate and review the new sheet sl
 The active dictionary and research screens rebuild their status index on receipt and undo, without waiting for a tab switch.
 
 Every research level asks for concise, evidence-based qualifiers beside shared translations before delivery. Research and Sheets review identify another headword with the same translation when either qualifier is missing or both match. This comparison ignores case and common hyphenation differences within the same language pair. It never invents a distinction, rewrites a saved meaning or prevents genuine synonyms from being saved. The prompt can compare unsupplied entries only when dictionary access is enabled and available.
+
+Sheets can supply a different pronunciation for an additional meaning. Lingua keeps that reading with the sense, displays it alongside the meaning, and preserves it on sync without replacing the primary reading. A missing reading inherits the headword pronunciation. Pronunciation validation and the shared family and headword checks still apply.
