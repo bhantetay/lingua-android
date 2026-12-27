@@ -1,6 +1,7 @@
 package org.lingua.reader;
 
 import android.app.*;
+import org.lingua.reader.BookDraft.ChapterDraft;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.Identity;
 import android.content.*;
@@ -102,10 +103,10 @@ public class MainActivity extends Activity {
     }
 
     private static final class Book {
-        String id,title,source,target,author="",cover=""; ArrayList<String> paragraphs; ArrayList<String> translations=new ArrayList<>(),chapterTitles=new ArrayList<>(); ArrayList<Integer> chapterStarts=new ArrayList<>();
+        String id,title,source,target,author="",cover=""; ArrayList<String> paragraphs; ArrayList<String> originals=new ArrayList<>(),translations=new ArrayList<>(),chapterTitles=new ArrayList<>(); ArrayList<Integer> chapterStarts=new ArrayList<>();
         Book(String id,String title,String source,String target,List<String> p){this.id=id;this.title=title;this.source=source;this.target=target;paragraphs=new ArrayList<>(p);}
-        JSONObject json() throws JSONException {return new JSONObject().put("id",id).put("title",title).put("source",source).put("target",target).put("paragraphs",new JSONArray(paragraphs)).put("author",author).put("cover",cover).put("translations",new JSONArray(translations)).put("chapterTitles",new JSONArray(chapterTitles)).put("chapterStarts",new JSONArray(chapterStarts));}
-        static Book read(JSONObject j)throws JSONException{JSONArray a=j.getJSONArray("paragraphs");ArrayList<String> p=new ArrayList<>();for(int i=0;i<a.length();i++)p.add(a.getString(i));Book b=new Book(j.getString("id"),j.getString("title"),j.getString("source"),j.getString("target"),p);b.author=j.optString("author");b.cover=j.optString("cover");JSONArray tr=j.optJSONArray("translations"),ct=j.optJSONArray("chapterTitles"),cs=j.optJSONArray("chapterStarts");if(tr!=null)for(int i=0;i<tr.length();i++)b.translations.add(tr.optString(i));if(ct!=null&&cs!=null)for(int i=0;i<Math.min(ct.length(),cs.length());i++){b.chapterTitles.add(ct.optString(i));b.chapterStarts.add(cs.optInt(i));}return b;}
+        JSONObject json() throws JSONException {return new JSONObject().put("id",id).put("title",title).put("source",source).put("target",target).put("paragraphs",new JSONArray(paragraphs)).put("author",author).put("cover",cover).put("translations",new JSONArray(translations)).put("chapterTitles",new JSONArray(chapterTitles)).put("chapterStarts",new JSONArray(chapterStarts)).put("originals",new JSONArray(originals));}
+        static Book read(JSONObject j)throws JSONException{JSONArray a=j.getJSONArray("paragraphs");ArrayList<String> p=new ArrayList<>();for(int i=0;i<a.length();i++)p.add(a.getString(i));Book b=new Book(j.getString("id"),j.getString("title"),j.getString("source"),j.getString("target"),p);b.author=j.optString("author");b.cover=j.optString("cover");JSONArray raw=j.optJSONArray("originals");if(raw!=null)for(int i=0;i<Math.min(raw.length(),600);i++)b.originals.add(raw.optString(i));JSONArray tr=j.optJSONArray("translations"),ct=j.optJSONArray("chapterTitles"),cs=j.optJSONArray("chapterStarts");if(tr!=null)for(int i=0;i<tr.length();i++)b.translations.add(tr.optString(i));if(ct!=null&&cs!=null)for(int i=0;i<Math.min(ct.length(),cs.length());i++){b.chapterTitles.add(ct.optString(i));b.chapterStarts.add(cs.optInt(i));}return b;}
     }
     @Override public void onCreate(Bundle b){super.onCreate(b);if(b!=null){libraryOrigin=b.getString("libraryOrigin","");
             browseFolders=b.getBoolean("browseFolders");searchingLibrary=b.getBoolean("searchingLibrary");
@@ -119,7 +120,9 @@ public class MainActivity extends Activity {
             showAllFolders=b.getBoolean("lingua:showAllFolders",showAllFolders);
             readSection=b.getInt("lingua:readSection",readSection);
             shelfStatus=b.getInt("lingua:shelfStatus",shelfStatus);
-        }if(restore==LETTERS&&b!=null){dictionaryTab=2;alphabet=new AlphabetStudy();alphabet.restore(b);}else if(restore==1)readBook(current);else if(restore==READ_SHELF)showReadShelf();else if(restore==2){
+        }if(restore==4&&b!=null){
+            base(4);restoreDraft(true,b.getInt("draftChapter",-1),b.getBoolean("draftTranslation"));
+        }else if(restore==LETTERS&&b!=null){dictionaryTab=2;alphabet=new AlphabetStudy();alphabet.restore(b);}else if(restore==1)readBook(current);else if(restore==READ_SHELF)showReadShelf();else if(restore==2){
             dictionaryTab=b.getInt("dictionaryTab",1);cardsOpen=b.getBoolean("cardsOpen");lookupQuery=b.getString("lookupQuery","");
             collectionFilter=b.getString("collectionFilter","");researchFilter=b.getString("researchFilter","");
             usageFilter=b.getString("usageFilter","");entryFilter=b.getString("entryFilter","");
@@ -146,8 +149,13 @@ public class MainActivity extends Activity {
             state.putString("googleTerms",googleTerms.getText().toString());
         }
         if(screen==LETTERS&&alphabet!=null)alphabet.save(state);
+        if(screen==4&&draft!=null){
+            state.putInt("draftChapter",draft.chapters.indexOf(pendingChapter));
+            state.putBoolean("draftTranslation",pendingTranslation);
+            flushDraft();
+        }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
+    @Override public void onDestroy(){flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
     private void palette(boolean night){
         dark=night;bg=night?Design.DARK_BG:Design.LIGHT_BG;paper=night?Design.DARK_SURFACE:Design.LIGHT_SURFACE;
         ink=night?Design.DARK_INK:Design.LIGHT_INK;muted=night?Design.DARK_MUTED:Design.LIGHT_MUTED;
@@ -2071,7 +2079,7 @@ public class MainActivity extends Activity {
         });
         menu.item("sliders-horizontal","Playback settings",true,this::audioSettings);menu.show();
     }
-    @Override protected void onStop(){mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();super.onStop();}
+    @Override protected void onStop(){flushDraft();mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();super.onStop();}
     @Override protected void onStart(){super.onStart();foreground=true;visit();optionalEngine();
         UpdateJob.schedule(this,prefs.getBoolean("settings:autoUpdates",true));
         UpdateJob.announce(this,prefs,prefs.getLong("release:latest",0));
@@ -6993,22 +7001,121 @@ public class MainActivity extends Activity {
     private static final int BOOK_TEXT=21;
     private static final String[] SEPARATORS={"Empty line","Line break","End of sentence","Punctuation symbols","Custom regex"};
     private static final String[] ENCODINGS={"UTF-8","UTF-16","windows-874","TIS-620","windows-1252","ISO-8859-1"};
-    private static class ChapterDraft {String title="", original="", translation="";}
-    private static class BookDraft {final String coverKey=COVER_KEY+"draft:"+UUID.randomUUID();String title="",author="",source="Thai",target="English",encoding="UTF-8",separator="End of sentence",regex="\\r?\\n",folder="",cover="";ArrayList<ChapterDraft> chapters=new ArrayList<>();}
     private BookDraft draft;
     private ChapterDraft pendingChapter;
     private boolean pendingTranslation=false, importingBook=false;
     private String libraryFolder="", libraryQuery="";
     private boolean showAllFolders=true;
     private ArrayList<String> folders(){ArrayList<String> result=new ArrayList<>();try{JSONArray arr=new JSONArray(prefs.getString("library:folders","[]"));for(int i=0;i<arr.length();i++)result.add(arr.getString(i));}catch(Exception ignored){}return result;}
+    private static final ExecutorService draftIo=Executors.newSingleThreadExecutor();
+    private boolean draftEdited,draftPending;
+    private final Runnable persistDraft=this::flushDraft;
+    private android.util.AtomicFile draftFile(){
+        return new android.util.AtomicFile(new File(getNoBackupFilesDir(),"new-reading.json"));
+    }
+    private void editDraft(){
+        draftEdited=draftPending=true;
+        mainHandler.removeCallbacks(persistDraft);
+        mainHandler.postDelayed(persistDraft,380);
+    }
+    private void flushDraft(){
+        mainHandler.removeCallbacks(persistDraft);
+        if(!draftPending||draft==null)return;
+        draftPending=false;
+        BookDraft copy=draft.snapshot();
+        android.util.AtomicFile file=draftFile();
+        draftIo.execute(()->{
+            FileOutputStream out=null;
+            try{
+                byte[] data=copy.json().toString().getBytes(StandardCharsets.UTF_8);
+                out=file.startWrite();out.write(data);file.finishWrite(out);
+            }catch(Exception error){
+                if(out!=null)file.failWrite(out);
+                runOnUiThread(()->{
+                    if(!isDestroyed()&&draft!=null&&draft.id.equals(copy.id)){
+                        draftPending=true;toast("Couldn’t save the draft. Check available storage.");
+                    }
+                });
+            }
+        });
+    }
+    private void forgetDraft(boolean discard){
+        mainHandler.removeCallbacks(persistDraft);
+        String cover=draft==null?"":draft.cover;
+        draft=null;draftPending=draftEdited=false;pendingChapter=null;
+        android.util.AtomicFile file=draftFile();
+        File dir=getFilesDir();
+        draftIo.execute(()->{
+            file.delete();
+            if(discard&&cover.matches("cover-[a-fA-F0-9-]{36}[.]jpg"))new File(dir,cover).delete();
+        });
+    }
+    private void restoreDraft(boolean reopening,int pending,boolean translation){
+        int token=generation;
+        android.util.AtomicFile file=draftFile();
+        draftIo.execute(()->{
+            BookDraft saved=null;
+            try(InputStream in=file.openRead()){
+                saved=BookDraft.read(new JSONObject(new String(BookFormats.bytes(in,20_000_000),StandardCharsets.UTF_8)));
+            }catch(FileNotFoundException empty){
+                // No work in progress.
+            }catch(Exception error){
+                runOnUiThread(()->{
+                    choosingBook=false;if(isDestroyed()||generation!=token)return;
+                    confirmSheet("Can’t read this draft","You can keep the draft or discard it and start again.",
+                        "Discard draft",()->{forgetDraft(true);addChoices();});
+                });
+                return;
+            }
+            BookDraft restored=saved;
+            runOnUiThread(()->{
+                choosingBook=false;if(isDestroyed()||isFinishing()||generation!=token)return;
+                draft=restored;draftEdited=draft!=null;
+                if(draft!=null&&new File(getFilesDir(),"books/"+draft.id+".json").exists())forgetDraft(false);
+                if(!reopening){addChoices();return;}
+                if(draft==null)beginBook(false);
+                if(pending>=0&&pending<draft.chapters.size()){
+                    pendingChapter=draft.chapters.get(pending);pendingTranslation=translation;
+                }
+                if(restored!=null)showComposer();
+                if(deferredChapter!=null){android.net.Uri uri=deferredChapter;deferredChapter=null;handleBookFile(uri);}
+            });
+        });
+    }
+    private android.net.Uri deferredChapter;
+    private boolean choosingBook;
     private void chooseAdd(){
+        if(choosingBook)return;
+        choosingBook=true;restoreDraft(false,-1,false);
+    }
+    private void addChoices(){
         ToolMenu menu=new ToolMenu("Add to library");
-        menu.item("file-up","Import a book",true,this::pickWholeBook);
-        menu.item("notebook-pen","Create a book",true,this::beginBook);
-        menu.item("book","Browse free books",true,this::showCatalogue);
-        menu.group("Organise");
-        menu.item("folders","Create a folder",true,this::newFolder);
+        if(draft!=null){
+            addChoice(menu,"history","Continue draft",draft.displayTitle(),this::showComposer);
+            menu.group("Start a new book");
+        }
+        addChoice(menu,"file-up","Import a book","EPUB, PDF, TXT or FB2",this::pickWholeBook);
+        addChoice(menu,"clipboard-paste","Paste text","Read what you’ve copied",()->beginBook(true));
+        addChoice(menu,"notebook-pen","Create a book","Write, add chapters or pair a translation",()->beginBook(false));
+        addChoice(menu,"book","Browse free books","Practice texts and Project Gutenberg",()->{
+            catalogLang=study.from;catalogQuery="";showCatalogue();
+        });
         menu.show();
+    }
+    private void addChoice(ToolMenu menu,String icon,String name,String note,Runnable go){
+        if(menu.rows.getChildCount()>0)divider(menu.rows);
+        LinearLayout row=horizontal(),labels=vertical();
+        row.setPadding(0,d(15),0,d(15));row.addView(new Glyph(icon,accent),d(22),d(22));space(row,16);
+        add(labels,text(name,Design.SECTION,ink,true));gap(labels,3);
+        TextView desc=text(note,Design.LABEL,muted,false);desc.setMaxLines(2);desc.setEllipsize(TextUtils.TruncateAt.END);
+        add(labels,desc);weight(row,labels);space(row,10);row.addView(new Glyph("next",muted),d(16),d(16));
+        touch(row,Color.TRANSPARENT,Design.RADIUS,()->{
+            menu.dialog.dismiss();
+            if(draft==null||icon.equals("history"))go.run();
+            else confirmSheet("Discard your draft?","Starting another book will remove “"+draft.displayTitle()+"”.",
+                "Discard draft",()->{forgetDraft(true);go.run();});
+        });
+        add(menu.rows,row);
     }
     private void newFolder(){
         LinearLayout form=studioForm();
@@ -7024,10 +7131,11 @@ public class MainActivity extends Activity {
             dialog.dismiss();openCollection(n,0);
         });
     }
-    private void chooseFolder(boolean filter,java.util.function.Consumer<String> apply){ArrayList<String> names=folders();names.add(0,"Unfiled");if(filter)names.add(0,"All books");sheetMenu(filter?"Folders":"Move to folder",names.toArray(new String[0]),b->apply.accept(filter&&b==0?"\u0001":b==(filter?1:0)?"":names.get(b)));}
+    private void chooseFolder(boolean filter,java.util.function.Consumer<String> apply){ArrayList<String> names=folders();names.add(0,"Unfiled");if(filter)names.add(0,"All books");sheetMenu(filter?"Folders":screen==4?"Folder":"Move to folder",names.toArray(new String[0]),b->apply.accept(filter&&b==0?"\u0001":b==(filter?1:0)?"":names.get(b)));}
     private void bookMenu(Book b){
         ToolMenu menu=new ToolMenu(b.title);
         menu.item("book","Open book",false,()->openShelfBook(b));
+        if(!b.originals.isEmpty())menu.item("file-text","Original text",true,()->viewOriginal(b));
         if(!b.chapterTitles.isEmpty())menu.item("library","Contents",true,()->{current=b;chapterMenu();});
         menu.item("download","Prepare offline",true,()->offlineMenu(b));
         menu.group("Manage book");
@@ -7042,51 +7150,472 @@ public class MainActivity extends Activity {
         menu.item("skip-back","Restart reading",false,()->restartBook(b));
         menu.show();
     }
-    private void beginBook(){draft=new BookDraft();draft.source=study.source;draft.target=study.target;if(prefs.getBoolean("reader:original",true))draft.separator="Line break";draft.folder=showAllFolders?"":libraryFolder;draft.chapters.add(new ChapterDraft());showComposer();}
     private void watchField(EditText e,java.util.function.Consumer<String> change){e.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){change.accept(s.toString());}public void afterTextChanged(Editable e){}});}
     private void formField(LinearLayout col,String title,String value,java.util.function.Consumer<String> change){add(col,text(title,Design.LABEL,muted,true));gap(col,Design.X1);EditText e=field(title,value);watchField(e,change);add(col,e);gap(col,12);}
     private void pickLanguage(String title,java.util.function.Consumer<String> apply){ArrayList<String> names=new ArrayList<>();TreeMap<String,String> tags=new TreeMap<>();for(String code:Locale.getISOLanguages()){Locale l=Locale.forLanguageTag(code);String name=l.getDisplayLanguage(Locale.ENGLISH);if(!name.isEmpty())tags.put(name,code);}tags.values().remove("pi");tags.put("Pāli","pi");names.addAll(tags.keySet());LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(12));EditText search=field("Search languages","");add(form,search);ListView list=new ListView(this);form.addView(list,new LinearLayout.LayoutParams(-1,d(340)));ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,new ArrayList<>(names)){@Override public View getView(int position,View convertView,android.view.ViewGroup parent){TextView row=(TextView)super.getView(position,convertView,parent);row.setTextColor(ink);row.setTextSize(Design.BODY);row.setMinHeight(d(Design.TOUCH));return row;}};list.setAdapter(adapter);Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=vertical();shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(18),0,d(8),0);weight(header,sectionTitle(title));header.addView(iconButton("close","Cancel",dialog::dismiss));add(shell,header);divider(shell);form.removeView(list);form.addView(list,new LinearLayout.LayoutParams(-1,0,1));shell.addView(form,new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(shell);watchField(search,q->adapter.getFilter().filter(q.equalsIgnoreCase("pali")?"Pāli":q));list.setOnItemClickListener((p,v,pos,id)->{String n=adapter.getItem(pos);dialog.dismiss();apply.accept(n);});showSheet(dialog,panelHeight(.72f));if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
     private void pickOption(String title,String[] values,java.util.function.Consumer<String> apply){sheetMenu(title,values,i->apply.accept(values[i]));}
-    private void showComposer(){if(draft==null){showLibrary();return;}base(4);LinearLayout col=scroll();topTitle(col,"New book","Cancel",this::cancelDraft);
-        LinearLayout metadata=group();gap(metadata,Design.X3);formField(metadata,"Book title",draft.title,v->draft.title=v);formField(metadata,"Author",draft.author,v->draft.author=v);groupRow(metadata,"Cover image",draft.cover.isEmpty()?"Add":"Change",()->chooseCover(null));
-        if(!draft.cover.isEmpty()){
-            Book preview=new Book("draft","","","",Collections.emptyList());preview.cover=draft.cover;
-            LinearLayout row=horizontal();row.setGravity(Gravity.CENTER);row.addView(cover(preview,true),d(98),d(140));
-            add(metadata,row);gap(metadata,12);
+    private String activeFolder(){return showAllFolders?"":libraryFolder;}
+    private void beginBook(boolean paste){
+        BookDraft a=new BookDraft();a.source=a.defaultSource=study.source;a.target=study.target;
+        if(prefs.getBoolean("reader:original",true))a.separator="Line break";
+        a.folder=activeFolder();a.paste=paste;
+        ChapterDraft c=new ChapterDraft();a.chapters.add(c);draft=a;
+        if(paste){
+            String value=pasteReading();
+            if(value!=null){c.original=value;editDraft();}
         }
-        add(col,metadata);gap(col,Design.X5);
-        groupTitle(col,"Languages");LinearLayout languages=group();groupRow(languages,"Original",draft.source,()->pickLanguage("Book language",v->{draft.source=v;showComposer();}));divider(languages);groupRow(languages,"Translation",draft.target,()->pickLanguage("Translation language",v->{draft.target=v;showComposer();}));add(col,languages);gap(col,Design.X5);
-        groupTitle(col,"Import options");LinearLayout options=group();groupRow(options,"Paragraphs",draft.separator,()->pickOption("Paragraph separator",SEPARATORS,v->{draft.separator=v;showComposer();}));if(draft.separator.equals("Custom regex"))formField(options,"Separator expression (RE2)",draft.regex,v->draft.regex=v);divider(options);groupRow(options,"Encoding",draft.encoding,()->pickOption("Text encoding",ENCODINGS,v->{draft.encoding=v;showComposer();}));divider(options);groupRow(options,"Collection",draft.folder.isEmpty()?"Unfiled":draft.folder,()->chooseFolder(false,v->{draft.folder=v;showComposer();}));add(col,options);gap(col,Design.X5);
-        groupTitle(col,"Chapters");for(int j=0;j<draft.chapters.size();j++){final int index=j;ChapterDraft c=draft.chapters.get(j);LinearLayout card=group();gap(card,Design.X3);formField(card,"Chapter "+(j+1),c.title,v->c.title=v);groupRow(card,"Original text",c.original.isEmpty()?"Add":c.original.length()+" chars",()->editChapter(c,false));divider(card);groupRow(card,"Import original TXT","",()->pickChapterFile(c,false));divider(card);groupRow(card,"Parallel translation",c.translation.isEmpty()?"Optional":"Added",()->editChapter(c,true));divider(card);groupRow(card,"Import translation TXT","",()->pickChapterFile(c,true));if(draft.chapters.size()>1){divider(card);groupRow(card,"Remove chapter","",()->alert().setMessage("Remove this draft chapter?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(a,b)->{draft.chapters.remove(index);showComposer();}).show());}add(col,card);gap(col,Design.X2);}
-        add(col,link("+ Add chapter",()->{draft.chapters.add(new ChapterDraft());showComposer();}));LinearLayout footer=vertical();footer.setBackgroundColor(paper);footer.setPadding(d(Design.INSET),d(8),d(Design.INSET),d(8));TextView save=action(importingBook?"Saving…":"Save book",true,this::finishBook);save.setEnabled(!importingBook);add(footer,save);divider(body);add(body,footer);
+        showComposer();
     }
-
-    private void cancelDraft(){alert().setTitle("Discard new book?").setNegativeButton("Keep editing",null).setPositiveButton("Discard",(a,b)->{if(draft!=null&&!draft.cover.isEmpty())new File(getFilesDir(),draft.cover).delete();draft=null;showLibrary();}).show();}
-    private void editChapter(ChapterDraft c,boolean translation){EditText e=field("Paste or type text",translation?c.translation:c.original);e.setSingleLine(false);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);e.setGravity(Gravity.TOP);e.setMinLines(7);e.setMaxLines(12);alert().setTitle(translation?"Parallel translation":"Original text").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(a,b)->{if(translation)c.translation=e.getText().toString();else c.original=e.getText().toString();showComposer();}).show();}
-    private void pickChapterFile(ChapterDraft c,boolean translation){pendingChapter=c;pendingTranslation=translation;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,BOOK_TEXT);}
-    private void handleBookFile(android.net.Uri uri){if(draft==null)return;BookDraft active=draft;
-        ChapterDraft c=pendingChapter;boolean trans=pendingTranslation;if(c==null)return;String encoding=active.encoding;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){if(in==null)throw new IOException("Cannot open file");byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>2_000_000)throw new IOException("Text exceeds 2 MB");out.write(buf,0,n);}String value=new String(out.toByteArray(),java.nio.charset.Charset.forName(encoding)).replace("\uFEFF","");runOnUiThread(()->{if(draft!=active)return;if(trans)c.translation=value;else c.original=value;showComposer();});}catch(Exception ex){runOnUiThread(()->toast("Import failed: "+ex.getMessage()));}});}
+    private String pasteReading(){
+        try{
+            ClipData data=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+            if(data!=null&&data.getItemCount()>0){
+                CharSequence value=data.getItemAt(0).getText();
+                if(value!=null&&value.length()>BookFormats.MAX_TEXT){toast("Paste up to one million characters at a time.");return null;}
+                if(value!=null&&BookDraft.hasText(value.toString()))return value.toString();
+            }
+        }catch(RuntimeException denied){/* Keep manual paste available. */}
+        toast("Copy some text first, or type it here.");return null;
+    }
+    private void languageMenu(){
+        ToolMenu menu=new ToolMenu("Reading languages");
+        menu.item("book","Original · "+draft.source,true,()->pickLanguage("Original language",v->{
+            draft.source=v;draft.fixedLanguage=true;changedBook();
+        }));
+        menu.item("languages","Translation · "+draft.target,true,()->pickLanguage("Translation language",v->{
+            draft.target=v;changedBook();
+        }));
+        if(draft.fixedLanguage)menu.item("rotate-ccw","Detect from text",false,()->{
+            draft.fixedLanguage=false;draft.defaultSource=study.source;changedBook();
+        });
+        menu.show();
+    }
+    private void changedBook(){editDraft();showComposer();}
+    private void cancelDraft(){
+        if(importingBook)return;
+        if(draft==null||!draftEdited){draft=null;showLibrary();return;}
+        ToolMenu menu=new ToolMenu("Leave this book?");
+        menu.item("notebook-pen","Keep editing",false,()->{});
+        menu.item("history","Save draft and leave",false,()->{flushDraft();showLibrary();acknowledge("Draft saved");});
+        menu.item("trash-2","Discard draft",false,()->confirmSheet("Discard draft?",
+            "This removes the draft and its cover from this device.","Discard",()->{forgetDraft(true);showLibrary();}));
+        menu.show();
+    }
+    // Keep the native field's cursor, selection gestures and accessibility handling.
+    private void addManuscript(LinearLayout parent,EditText editor){
+        FrameLayout viewport=new FrameLayout(this){
+            @Override public boolean dispatchTouchEvent(MotionEvent event){
+                if(event.getActionMasked()==MotionEvent.ACTION_DOWN&&(editor.canScrollVertically(1)||editor.canScrollVertically(-1)))
+                    requestDisallowInterceptTouchEvent(true);
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        viewport.addView(editor,-1,-2);add(parent,viewport);
+    }
+    private EditText manuscript(String hint,String value,int lines){
+        EditText editor=field(hint,"");
+        editor.setSingleLine(false);
+        editor.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        editor.setMinLines(lines);editor.setMaxLines(9);editor.setGravity(Gravity.TOP|Gravity.START);
+        editor.setTextSize(16);editor.setLineSpacing(d(3),1f);editor.setVerticalScrollBarEnabled(true);
+        editor.setText(value);editor.setSaveEnabled(false);
+        editor.setFilters(new InputFilter[]{new InputFilter.LengthFilter(BookFormats.MAX_TEXT)});
+        return editor;
+    }
+    private void showComposer(){
+        if(draft==null){showLibrary();return;}
+        BookDraft a=draft;
+        if(draftEdited)editDraft();
+        ChapterDraft chapter=a.chapters.get(a.active);
+        base(4);
+        LinearLayout header=horizontal();header.setPadding(d(4),d(6),d(12),d(2));
+        header.addView(iconButton("back","Back to library",this::cancelDraft));
+        weight(header,heading(a.paste?"New reading":"New book"));
+        if(a.chapters.size()>1)header.addView(link(getString(R.string.book_alignment,a.active+1,a.chapters.size())+" ▾",this::draftChapters));
+        add(body,header);
+        LinearLayout col=scroll();
+        LinearLayout languages=horizontal();languages.setMinimumHeight(d(48));
+        languages.addView(new Glyph("languages",accent),d(19),d(19));space(languages,10);
+        TextView pair=text("",Design.BODY,accent,true);weight(languages,pair);
+        languages.addView(new Glyph("next",accent),d(16),d(16));
+        touch(languages,Color.TRANSPARENT,6,this::languageMenu);add(col,languages);
+        TextView currentChapter=text("",Design.SECTION,ink,true);
+        currentChapter.setMaxLines(2);currentChapter.setEllipsize(TextUtils.TruncateAt.END);
+        if(a.chapters.size()>1){
+            LinearLayout nav=horizontal();
+            currentChapter.setText(chapter.title.isEmpty()?"Chapter "+(a.active+1):chapter.title);
+            weight(nav,currentChapter);
+            if(a.active>0)nav.addView(iconButton("back","Previous chapter",()->{a.active--;showComposer();}));
+            if(a.active+1<a.chapters.size())nav.addView(iconButton("next","Next chapter",()->{a.active++;showComposer();}));
+            add(col,nav);
+        }
+        EditText editor=manuscript("Paste or type text",chapter.original,5);addManuscript(col,editor);
+        LinearLayout tools=horizontal();
+        TextView count=text("",Design.CAPTION,muted,false);weight(tools,count);
+        TextView paste=link("Paste text",()->{
+            String value=pasteReading();if(value==null)return;
+            int from=Math.max(0,editor.getSelectionStart()),to=Math.max(0,editor.getSelectionEnd());
+            if(editor.length()+value.length()-Math.abs(from-to)>BookFormats.MAX_TEXT){toast("This text is too long to paste here.");return;}
+            editor.getText().replace(Math.min(from,to),Math.max(from,to),value);
+        });
+        TextView cleanup=link("Clean up",()->cleanupMenu(chapter));
+        tools.addView(paste);tools.addView(cleanup);add(col,tools);
+        divider(col);gap(col,16);
+        LinearLayout preview=horizontal(),info=vertical();
+        Book sample=new Book(a.id,"",a.source,a.target,Collections.emptyList());sample.cover=a.cover;
+        View jacket=cover(sample,false);
+        jacket.setContentDescription("Choose book cover");jacket.setOnClickListener(v->chooseCover(null));
+        preview.addView(jacket,d(62),d(88));space(preview,16);
+        add(info,text("Title",Design.LABEL,muted,true));gap(info,4);
+        EditText title=field("Optional",a.title);title.setContentDescription("Book title");add(info,title);
+        title.setOnFocusChangeListener((v,focused)->{
+            if(focused&&title.length()==0&&!a.displayTitle().equals("Untitled book")){
+                title.setText(a.displayTitle());title.selectAll();
+            }
+        });
+        LinearLayout artwork=horizontal();
+        TextView author=text(a.author,Design.LABEL,muted,false);author.setMaxLines(1);author.setEllipsize(TextUtils.TruncateAt.END);
+        weight(artwork,author);artwork.addView(link(a.cover.isEmpty()?"Add cover":"Change cover",()->chooseCover(null)));
+        add(info,artwork);weight(preview,info);add(col,preview);gap(col,8);divider(col);
+        LinearLayout chapters=vertical(),options=vertical();
+        disclosureRow(col,chapters,"Chapters and translation",a.details,v->a.details=v);
+        formField(chapters,"Chapter title",chapter.title,v->{chapter.title=v;currentChapter.setText(v.isEmpty()?"Chapter "+(a.active+1):v);editDraft();if(a.title.isEmpty())title.setHint(a.displayTitle());});
+        toolRow(chapters,"file-up","Import original text file",true,()->pickChapterFile(chapter,false));
+        gap(chapters,8);add(chapters,text("Parallel translation",Design.LABEL,muted,true));gap(chapters,6);
+        EditText translated=manuscript("Optional translation",chapter.translation,3);addManuscript(chapters,translated);
+        toolRow(chapters,"file-up","Import translated text file",true,()->pickChapterFile(chapter,true));
+        divider(chapters);
+        toolRow(chapters,"plus","Add chapter",false,this::addDraftChapter);
+        if(a.chapters.size()>1)toolRow(chapters,"trash-2","Remove this chapter",false,()->
+            confirmSheet("Remove chapter "+(a.active+1)+"?","This removes its original text and translation.","Remove",()->{
+                a.chapters.remove(a.active);a.active=Math.min(a.active,a.chapters.size()-1);changedBook();
+            }));
+        divider(col);disclosureRow(col,options,"More options",a.options,v->a.options=v);
+        formField(options,"Author",a.author,v->{a.author=v;author.setText(v);editDraft();});
+        groupRow(options,"Folder",a.folder.isEmpty()?"Unfiled":a.folder,()->chooseFolder(false,v->{a.folder=v;changedBook();}));
+        divider(options);
+        groupRow(options,"Split paragraphs",a.separator,()->pickOption("Split paragraphs",SEPARATORS,v->{a.separator=v;changedBook();}));
+        if(a.separator.equals("Custom regex"))formField(options,"Separator expression (RE2)",a.regex,v->{a.regex=v;editDraft();});
+        divider(options);
+        groupRow(options,"Text file encoding",a.encoding,()->pickOption("For chapter text files",ENCODINGS,v->{a.encoding=v;changedBook();}));
+        gap(options,8);add(options,text("Applies to the next text file you add to a chapter.",Design.LABEL,muted,false));
+        LinearLayout footer=vertical();footer.setBackgroundColor(paper);footer.setPadding(d(20),d(8),d(20),d(8));
+        TextView state=text("",Design.LABEL,muted,false);state.setGravity(Gravity.CENTER);state.setMinHeight(d(48));
+        TextView save=action("Start reading",true,this::finishBook);
+        add(footer,state);add(footer,save);divider(body);add(body,footer);
+        StudyProfile profile=new StudyProfile(a.defaultSource,a.target);
+        Runnable refresh=()->{
+            boolean empty=!BookDraft.hasText(chapter.original);
+            if(!a.fixedLanguage)a.source=BookDraft.language(profile,a.chapters.get(0).original);
+            pair.setText(getString(a.fixedLanguage?R.string.book_languages:R.string.book_auto_languages,a.source,a.target));
+            title.setHint(a.displayTitle().equals("Untitled book")?"Optional":a.displayTitle());
+            count.setText(empty?getString(R.string.book_original):getResources().getQuantityString(R.plurals.book_characters,chapter.original.length(),chapter.original.length()));
+            paste.setVisibility(empty?View.VISIBLE:View.GONE);
+            cleanup.setVisibility(empty&&chapter.before.isEmpty()?View.GONE:View.VISIBLE);
+            int missing=a.missing();
+            String reason=a.length()>BookFormats.MAX_TEXT?"Shorten this book to one million characters.":
+                missing<0?"":a.chapters.size()==1?"Add text to start reading":"Add text to chapter "+(missing+1);
+            state.setText(reason);state.setVisibility(reason.isEmpty()?View.GONE:View.VISIBLE);
+            save.setVisibility(reason.isEmpty()?View.VISIBLE:View.GONE);
+        };
+        watchField(editor,v->{chapter.original=v;refresh.run();editDraft();});
+        watchField(translated,v->{chapter.translation=v;refresh.run();editDraft();});
+        watchField(title,v->{a.title=v;editDraft();});refresh.run();
+    }
+    private void disclosureRow(LinearLayout col,LinearLayout contents,String label,boolean expanded,java.util.function.Consumer<Boolean> remember){
+        LinearLayout heading=vertical();add(col,heading);add(col,contents);
+        Runnable update=new Runnable(){
+            public void run(){
+                heading.removeAllViews();
+                boolean shown=contents.getVisibility()==View.VISIBLE;
+                lookupDisclosure(heading,label,shown,()->{
+                    remember.accept(!shown);contents.setVisibility(shown?View.GONE:View.VISIBLE);
+                    if(!shown)enter(contents,7,true,150);
+                    run();
+                });
+            }
+        };
+        contents.setVisibility(expanded?View.VISIBLE:View.GONE);update.run();
+    }
+    private void addDraftChapter(){
+        if(draft.chapters.size()>=600){toast("A book can have up to 600 chapters.");return;}
+        draft.chapters.add(new ChapterDraft());draft.active=draft.chapters.size()-1;changedBook();
+    }
+    private void draftChapters(){
+        String[] names=new String[draft.chapters.size()];
+        for(int i=0;i<names.length;i++)names[i]=(i+1)+"   "+draft.chapters.get(i).title;
+        sheetMenu("Chapters",names,i->{draft.active=i;showComposer();});
+    }
+    private void cleanupMenu(ChapterDraft c){
+        String value=c.original;
+        int token=generation;
+        io.execute(()->{
+            String clean=BookDraft.cleaned(value);
+            runOnUiThread(()->{
+                if(isDestroyed()||generation!=token||c.original!=value)return;
+                LinearLayout form=studioForm();
+                boolean changes=!value.equals(clean)&&BookDraft.sameContent(value,clean);
+                if(changes){
+                    add(form,text("Extra blank lines and formatting marks are removed on this device. The original stays with your book.",Design.LABEL,muted,false));
+                    for(int i=0;i<2;i++){
+                        gap(form,14);add(form,text(i==0?"Before":"After",Design.LABEL,accent,true));gap(form,6);
+                        EditText sample=manuscript("",i==0?value:clean,2);
+                        sample.setKeyListener(null);sample.setTextIsSelectable(true);sample.setMaxLines(5);
+                        addManuscript(form,sample);
+                    }
+                }else add(form,text("No extra formatting found.",Design.BODY,muted,false));
+                Dialog[] dialog={null};
+                if(!c.before.isEmpty())toolRow(form,"undo-2","Restore original text",false,()->
+                    confirmSheet("Restore original?","This replaces any edits since the first cleanup.","Restore",()->{
+                        dialog[0].dismiss();c.restore();changedBook();
+                    }));
+                if(value.length()<=6000&&BookDraft.hasText(value)){
+                    toolRow(form,"sliders-horizontal","Clean up with AI",true,()->{dialog[0].dismiss();askCleanup(c);});
+                }else if(value.length()>6000){
+                    gap(form,8);add(form,text("AI cleanup is available for chapters up to 6,000 characters.",Design.LABEL,muted,false));
+                }
+                dialog[0]=formSheet("Clean up text",form,changes?"Use cleaned text":"Done",d->{
+                    d.dismiss();if(changes){c.clean(clean);changedBook();}
+                });
+            });
+        });
+    }
+    private void askCleanup(ChapterDraft chapter){
+        Ai.Config cfg=definitionProfile();
+        if(!cfg.ready()||cfg.device()||(Ai.freeOnly.getAsBoolean()&&!cfg.free())){
+            wordProvider(()->{});return;
+        }
+        String original=chapter.original,language=draft.source;
+        int token=generation;
+        confirmSheet("Clean up with "+cfg.provider+"?","Send this chapter to "+cfg.provider+
+            " to repair spacing and line breaks. You’ll compare both versions before deciding.","Send chapter",()->{
+            Dialog working=bookBusy("Checking formatting…");
+            working.setCancelable(true);
+            io.execute(()->{
+                try{
+                    String result=Ai.ask(cfg,language,language,original,"",
+                        "Return only the original text in its original language. Repair broken line wraps, spaces and Markdown heading or bold markers. Preserve every word, punctuation mark and paragraph in order. Do not translate or rewrite.").trim();
+                    boolean safe=BookDraft.sameContent(original,result);
+                    runOnUiThread(()->{
+                        if(!activeImport(working,token)||chapter.original!=original)return;
+                        if(!safe||original.equals(result)){
+                            toast(safe?"No formatting changes needed.":"The wording changed. Your original has been kept.");return;
+                        }
+                        LinearLayout form=studioForm();
+                        for(int i=0;i<2;i++){
+                            add(form,text(i==0?"Before":"After",Design.LABEL,accent,true));gap(form,6);
+                            add(form,text(i==0?original:result,Design.BODY,ink,false));gap(form,16);
+                        }
+                        formSheet("Review AI cleanup",form,"Use cleaned text",d->{d.dismiss();chapter.clean(result);changedBook();});
+                    });
+                }catch(Exception error){runOnUiThread(()->{
+                    if(activeImport(working,token))toast("AI cleanup unavailable. Your text is unchanged.");
+                });}
+            });
+        });
+    }
+    private Dialog bookBusy(String title){
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout row=horizontal();row.setBackground(sheetShape());row.setPadding(d(20),d(24),d(20),d(24));
+        ProgressBar progress=new ProgressBar(this);progress.setIndeterminateTintList(ColorStateList.valueOf(accent));
+        row.addView(progress,d(24),d(24));space(row,16);weight(row,sectionTitle(title));
+        dialog.setContentView(row);showSheet(dialog,-2);dialog.setCancelable(false);return dialog;
+    }
+    private boolean activeImport(Dialog dialog,int token){
+        if(isDestroyed()||isFinishing()||!dialog.isShowing())return false;
+        dialog.dismiss();return generation==token;
+    }
+    private void viewOriginal(Book b){
+        List<String> labels=new ArrayList<>(),originals=new ArrayList<>();
+        for(int i=0;i<b.originals.size();i++){
+            if(!b.originals.get(i).isEmpty()){
+                labels.add(i<b.chapterTitles.size()?b.chapterTitles.get(i):"Chapter "+(i+1));originals.add(b.originals.get(i));
+            }
+        }
+        java.util.function.IntConsumer open=i->{
+            LinearLayout form=studioForm();
+            TextView content=text(originals.get(i),16,ink,false);
+            content.setTextIsSelectable(true);add(form,content);
+            formSheet("Original text",form,"Done",Dialog::dismiss);
+        };
+        if(labels.size()==1)open.accept(0);else sheetMenu("Original text",labels.toArray(new String[0]),open);
+    }
+    private void pickChapterFile(ChapterDraft c,boolean translation){
+        Runnable choose=()->{
+            pendingChapter=c;pendingTranslation=translation;
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/*");
+            i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,BOOK_TEXT);
+        };
+        if(!(translation?c.translation:c.original).isEmpty())
+            confirmSheet("Replace this text?","Choosing a file will replace the "+(translation?"translation.":"original text."),"Choose file",choose);
+        else choose.run();
+    }
+    private void handleBookFile(android.net.Uri uri){
+        if(draft==null){deferredChapter=uri;return;}
+        ChapterDraft c=pendingChapter;pendingChapter=null;
+        if(c==null)return;
+        boolean trans=pendingTranslation;String encoding=draft.encoding;int token=generation;
+        Dialog progress=bookBusy("Reading text…");
+        io.execute(()->{
+            try(InputStream in=getContentResolver().openInputStream(uri)){
+                String value=new String(BookFormats.bytes(in,2_000_000),java.nio.charset.Charset.forName(encoding)).replace("\uFEFF","");
+                if(!BookDraft.hasText(value)||value.length()>BookFormats.MAX_TEXT)throw new IOException();
+                runOnUiThread(()->{
+                    if(!activeImport(progress,token))return;
+                    if(trans)c.translation=value;else{c.original=value;c.before="";}
+                    changedBook();
+                });
+            }catch(Exception ex){runOnUiThread(()->{
+                if(activeImport(progress,token))toast("Choose a readable text file under 2 MB and one million characters.");
+            });}
+        });
+    }
     private ArrayList<String> chapterParts(String value,String separator,Locale lang,String regexExpression){ArrayList<String> raw=new ArrayList<>();if(separator.equals("Custom regex")){if(regexExpression.length()>300)throw new IllegalArgumentException("Separator expression exceeds 300 characters");raw.addAll(Arrays.asList(com.google.re2j.Pattern.compile(regexExpression).split(value)));}else if(separator.equals("End of sentence")){BreakIterator it=BreakIterator.getSentenceInstance(lang);it.setText(value);for(int a=it.first(),b=it.next();b!=BreakIterator.DONE;a=b,b=it.next())raw.add(value.substring(a,b));}else{String regex=separator.equals("Empty line")?"(?:\\r?\\n[\\t ]*){2,}":separator.equals("Punctuation symbols")?"(?<=[.!?。！？;；ฯ])|\\r?\\n":"\\r?\\n";raw.addAll(Arrays.asList(value.split(regex)));}ArrayList<String> result=new ArrayList<>();for(String s:raw)if(!s.trim().isEmpty())result.add(s.trim());return result;}
-    private void finishBook(){if(draft==null||importingBook)return;BookDraft a=draft;if(a.title.trim().isEmpty()){toast("Enter a book title");return;}
-        importingBook=true;BookDraft snapshot=new BookDraft();snapshot.title=a.title;snapshot.author=a.author;snapshot.source=a.source;snapshot.target=a.target;snapshot.folder=a.folder;snapshot.cover=a.cover;snapshot.separator=a.separator;snapshot.regex=a.regex;for(ChapterDraft c:a.chapters){ChapterDraft d=new ChapterDraft();d.title=c.title;d.original=c.original;d.translation=c.translation;snapshot.chapters.add(d);}
-        // Processing on the UI thread is avoided for large alignments. Disable draft edits while preparing.
-        ProgressDialog progress=new ProgressDialog(this,dark?R.style.LinguaDialogDark:R.style.LinguaDialogLight);progress.setMessage("Preparing book…");progress.setCancelable(false);progress.show();io.execute(()->{try{ArrayList<String> paragraphs=new ArrayList<>(),translations=new ArrayList<>(),titles=new ArrayList<>();ArrayList<Integer> starts=new ArrayList<>();long total=0;boolean autoAligned=false;
+    private void finishBook(){
+        if(draft==null||importingBook)return;
+        flushDraft();importingBook=true;
+        BookDraft snapshot=draft.snapshot();snapshot.title=snapshot.displayTitle();
+        Dialog progress=bookBusy("Preparing book…");int token=generation;
+        io.execute(()->{try{ArrayList<String> paragraphs=new ArrayList<>(),translations=new ArrayList<>(),titles=new ArrayList<>();ArrayList<Integer> starts=new ArrayList<>();long total=0;boolean autoAligned=false;
         for(int i=0;i<snapshot.chapters.size();i++){ChapterDraft c=snapshot.chapters.get(i);total+=(long)c.original.length()+c.translation.length();if(total>1_000_000)throw new IllegalArgumentException("Book exceeds 1 million characters");if(c.original.trim().isEmpty())throw new IllegalArgumentException("Add original text to chapter "+(i+1));ArrayList<String> p=chapterParts(c.original,snapshot.separator,locale(snapshot.source),snapshot.regex),t=chapterParts(c.translation,snapshot.separator,locale(snapshot.target),snapshot.regex);if(p.isEmpty())throw new IllegalArgumentException("No readable text in chapter "+(i+1));starts.add(paragraphs.size());titles.add(c.title.trim().isEmpty()?"Chapter "+(i+1):c.title.trim());
             if(t.isEmpty()){for(String text:p){ArrayList<String> parts=new ArrayList<>();splitParagraph(parts,text,locale(snapshot.source));for(String part:parts){paragraphs.add(part);translations.add("");}}}else{autoAligned|=p.size()!=t.size();for(ParallelAlign.Pair pair:ParallelAlign.align(p,t)){if(pair.original.length()>6000||pair.translation.length()>12000)throw new IllegalArgumentException("An aligned section is too long; split chapter "+(i+1)+" into smaller pieces");paragraphs.add(pair.original);translations.add(pair.translation);}}}
-        Book book=new Book(UUID.randomUUID().toString(),snapshot.title.trim(),snapshot.source,snapshot.target,paragraphs);book.author=snapshot.author.trim();book.cover=snapshot.cover;book.translations=translations;book.chapterTitles=titles;book.chapterStarts=starts;final boolean review=autoAligned;runOnUiThread(()->{progress.dismiss();importingBook=false;if(draft!=a)return;if(review)reviewAlignment(book,snapshot.folder);else commitBook(book,snapshot.folder);});}catch(Exception e){runOnUiThread(()->{progress.dismiss();importingBook=false;toast(e.getMessage());});}});}
-    private void commitBook(Book book,String folder){try{saveBook(book);prefs.edit().putString("book:folder:"+book.id,folder).apply();books.add(book);draft=null;resetShelf();toast("Book saved");}catch(Exception ex){toast("Could not save book: "+ex.getMessage());}}
-    private void reviewAlignment(Book book,String folder){int[] at={0};while(at[0]<book.translations.size()-1&&book.translations.get(at[0]).isEmpty())at[0]++;LinearLayout col=vertical();col.setPadding(d(18),d(8),d(18),d(12));TextView label=text("",14,muted,true),original=text("",20,ink,false),translated=text("",16,muted,false);add(col,label);gap(col,8);add(col,original);gap(col,12);add(col,translated);ScrollView scroll=new ScrollView(this);scroll.addView(col);LinearLayout outer=vertical();outer.addView(scroll,new LinearLayout.LayoutParams(-1,d(320)));Runnable refresh=()->{int n=at[0];label.setText("Section "+(n+1)+" of "+book.paragraphs.size());original.setText(book.paragraphs.get(n));translated.setText(book.translations.get(n));scroll.scrollTo(0,0);};LinearLayout controls=horizontal();weight(controls,action("Previous",false,()->{at[0]=Math.max(0,at[0]-1);refresh.run();}));weight(controls,action("Next",false,()->{at[0]=Math.min(book.paragraphs.size()-1,at[0]+1);refresh.run();}));add(outer,controls);refresh.run();alert().setTitle("Review automatic alignment").setMessage("Sections are matched by order and relative length, not meaning. Verify before saving.").setView(outer).setNegativeButton("Back to edit",null).setPositiveButton("Accept and save",(x,y)->commitBook(book,folder)).show();}
+        Book book=new Book(snapshot.id,snapshot.title,snapshot.source,snapshot.target,paragraphs);
+        book.author=snapshot.author.trim();book.cover=snapshot.cover;book.translations=translations;
+        book.chapterTitles=titles;book.chapterStarts=starts;
+        for(ChapterDraft c:snapshot.chapters)if(!c.before.isEmpty()){
+            for(ChapterDraft part:snapshot.chapters)book.originals.add(part.before);
+            break;
+        }
+        final boolean review=autoAligned;
+        runOnUiThread(()->{
+            importingBook=false;
+            if(!activeImport(progress,token))return;
+            if(review)reviewAlignment(book,snapshot.folder);else commitBook(book,snapshot.folder);
+        });
+        }catch(Exception e){runOnUiThread(()->{
+            importingBook=false;if(activeImport(progress,token))toast(e.getMessage());
+        });}});
+    }
+    private void commitBook(Book book,String folder){
+        importingBook=true;
+        Dialog progress=bookBusy("Saving book…");int token=generation;
+        draftIo.execute(()->{
+            try{
+                saveBook(book);
+                prefs.edit().putString("book:folder:"+book.id,folder).apply();
+                runOnUiThread(()->{
+                    importingBook=false;
+                    if(!activeImport(progress,token))return;
+                    books.add(book);forgetDraft(false);
+                    searchingLibrary=browseFolders=false;shelfLanguage=shelfAuthor=libraryQuery="";
+                    libraryFolder=folder;showAllFolders=folder.isEmpty();shelfStatus=0;
+                    libraryOrigin=book.id;openShelfBook(book);acknowledge("Book saved");
+                });
+            }catch(Exception e){runOnUiThread(()->{
+                importingBook=false;if(activeImport(progress,token))toast("Couldn’t save this book. Your draft is still available.");
+            });}
+        });
+    }
+    private void reviewAlignment(Book book,String folder){
+        int[] at={0};
+        while(at[0]<book.translations.size()-1&&book.translations.get(at[0]).isEmpty())at[0]++;
+        LinearLayout form=studioForm();
+        add(form,text("Sections were paired by length and order. Check the matches, or close to edit.",Design.LABEL,muted,false));
+        gap(form,12);
+        LinearLayout controls=horizontal();
+        TextView label=text("",Design.LABEL,accent,true),original=text("",18,ink,false),translated=text("",15,ink,false);
+        label.setGravity(Gravity.CENTER);
+        Runnable update=()->{
+            label.setText(getString(R.string.book_alignment,at[0]+1,book.paragraphs.size()));
+            original.setText(book.paragraphs.get(at[0]));
+            translated.setText(book.translations.get(at[0]));
+            controls.getChildAt(0).setEnabled(at[0]>0);
+            controls.getChildAt(2).setEnabled(at[0]+1<book.paragraphs.size());
+        };
+        controls.addView(iconButton("back","Previous section",()->{at[0]--;update.run();}));
+        weight(controls,label);
+        controls.addView(iconButton("next","Next section",()->{at[0]++;update.run();}));
+        add(form,controls);divider(form);gap(form,12);
+        add(form,text(book.source,Design.LABEL,accent,true));gap(form,6);add(form,original);gap(form,16);
+        add(form,text(book.target,Design.LABEL,accent,true));gap(form,6);add(form,translated);
+        update.run();
+        formSheet("Check translations",form,"Accept and read",d->{d.dismiss();commitBook(book,folder);});
+    }
     private void chapterMenu(){if(current==null)return;Book b=current;if(b.chapterTitles.isEmpty()){toast("This book has no chapter list");return;}int at=Math.max(0,prefs.getInt("page:"+b.id,0))*PAGE;String[] labels=new String[b.chapterTitles.size()];for(int n=0;n<labels.length;n++){int start=b.chapterStarts.get(n),end=n+1<labels.length?b.chapterStarts.get(n+1):b.paragraphs.size();labels[n]=b.chapterTitles.get(n)+" · "+(start/PAGE+1)+(at+PAGE>start&&at<end?"  • Current page":"");}sheetMenu("Contents",labels,i->jumpParagraph(b.chapterStarts.get(i)));}
     private static final int FULL_BOOK=55;
     private void pickWholeBook(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,FULL_BOOK);}
     private String displayName(android.net.Uri u){try(android.database.Cursor c=getContentResolver().query(u,null,null,null,null)){if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)return c.getString(i);}}catch(Exception ignored){}return "Imported book";}
-    private void importWholeBook(android.net.Uri uri){String name=displayName(uri),mime=getContentResolver().getType(uri);if(name.toLowerCase(Locale.ROOT).endsWith(".txt")||(mime!=null&&mime.startsWith("text/plain"))){pickOption("Text encoding",ENCODINGS,e->loadWholeBook(uri,name,mime,e));}else loadWholeBook(uri,name,mime,"UTF-8");}
-    private void loadWholeBook(android.net.Uri uri,String name,String mime,String encoding){ProgressDialog progress=new ProgressDialog(this,dark?R.style.LinguaDialogDark:R.style.LinguaDialogLight);progress.setMessage("Reading book…");progress.setCancelable(false);progress.show();io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){BookFormats.Result r=BookFormats.parse(this,in,name,mime,encoding);BookDraft b=fromImported(r);runOnUiThread(()->{progress.dismiss();draft=b;showComposer();});}catch(Exception e){runOnUiThread(()->{progress.dismiss();toast("Import failed: "+e.getMessage());});}});}
-    private BookDraft fromImported(BookFormats.Result r){BookDraft b=new BookDraft();b.title=r.title;b.author=r.author;StudyProfile pair=study;b.source=pair.suggested(r.language,r.chapters.isEmpty()?"":r.chapters.get(0).text);b.target=pair.target;b.separator=prefs.getBoolean("reader:original",true)?"Line break":"End of sentence";for(BookFormats.Chapter c:r.chapters){ChapterDraft d=new ChapterDraft();d.title=c.title;d.original=c.text;b.chapters.add(d);}if(r.cover!=null){File file=new File(getFilesDir(),"cover-"+UUID.randomUUID()+".jpg");try{BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(r.cover,0,r.cover.length,opts);opts.inSampleSize=1;while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>1000)opts.inSampleSize*=2;opts.inJustDecodeBounds=false;Bitmap bitmap=BitmapFactory.decodeByteArray(r.cover,0,r.cover.length,opts);if(bitmap!=null){try(FileOutputStream out=new FileOutputStream(file)){bitmap.compress(Bitmap.CompressFormat.JPEG,88,out);}bitmap.recycle();b.cover=file.getName();}}catch(Exception ignored){file.delete();}}return b;}
+    private void importWholeBook(android.net.Uri uri){loadWholeBook(uri,"UTF-8");}
+    private void loadWholeBook(android.net.Uri uri,String encoding){
+        int token=generation;
+        Dialog progress=bookBusy("Reading book…");
+        io.execute(()->{
+            try(InputStream in=getContentResolver().openInputStream(uri)){
+                String name=displayName(uri),mime=getContentResolver().getType(uri);
+                boolean plain=name.toLowerCase(Locale.ROOT).endsWith(".txt")||"text/plain".equals(mime);
+                BookFormats.Result parsed=BookFormats.parse(this,in,name,mime,encoding);
+                BookDraft book=fromImported(parsed);book.encoding=encoding;
+                runOnUiThread(()->{
+                    if(!activeImport(progress,token))return;
+                    if(!plain){draft=book;changedBook();return;}
+                    LinearLayout form=studioForm();
+                    String value=book.chapters.get(0).original;
+                    add(form,text(book.title,Design.SECTION,ink,true));gap(form,6);
+                    add(form,text(book.source+" → "+book.target,Design.LABEL,muted,false));gap(form,12);
+                    TextView excerpt=text(value.substring(0,Math.min(800,value.length())),16,ink,false);
+                    excerpt.setMaxLines(6);excerpt.setEllipsize(TextUtils.TruncateAt.END);add(form,excerpt);gap(form,12);divider(form);
+                    Dialog[] preview={null};
+                    groupRow(form,"Text encoding",encoding,()->pickOption("Text encoding",ENCODINGS,v->{
+                        preview[0].dismiss();loadWholeBook(uri,v);
+                    }));
+                    if(value.indexOf(0xfffd)>=0||value.indexOf(0)>=0)
+                        add(form,text("Some characters look unreadable. Try another encoding.",Design.LABEL,muted,false));
+                    preview[0]=formSheet("Preview text",form,"Continue",d->{d.dismiss();draft=book;changedBook();});
+                });
+            }catch(Exception e){runOnUiThread(()->{
+                if(activeImport(progress,token))confirmSheet("Couldn’t open book",
+                    (e instanceof IOException&&e.getMessage()!=null?e.getMessage():"Try a readable EPUB, PDF, TXT or FB2 file."),
+                    "Choose another file",this::pickWholeBook);
+            });}
+        });
+    }
+    private BookDraft fromImported(BookFormats.Result r){BookDraft b=new BookDraft();b.title=r.title;b.author=r.author;StudyProfile pair=study;b.folder=activeFolder();b.defaultSource=pair.source;b.fixedLanguage=!r.language.isEmpty()&&!r.language.equalsIgnoreCase("und");b.source=pair.suggested(r.language,r.chapters.isEmpty()?"":r.chapters.get(0).text);b.target=pair.target;b.separator=prefs.getBoolean("reader:original",true)?"Line break":"End of sentence";for(BookFormats.Chapter c:r.chapters){ChapterDraft d=new ChapterDraft();d.title=c.title;d.original=c.text;b.chapters.add(d);}if(r.cover!=null){File file=new File(getFilesDir(),"cover-"+UUID.randomUUID()+".jpg");try{BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(r.cover,0,r.cover.length,opts);opts.inSampleSize=1;while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>1000)opts.inSampleSize*=2;opts.inJustDecodeBounds=false;Bitmap bitmap=BitmapFactory.decodeByteArray(r.cover,0,r.cover.length,opts);if(bitmap!=null){try(FileOutputStream out=new FileOutputStream(file)){bitmap.compress(Bitmap.CompressFormat.JPEG,88,out);}bitmap.recycle();b.cover=file.getName();}}catch(Exception ignored){file.delete();}}return b;}
     private String catalogLang="th",catalogQuery="";private int catalogRequest=0;
-    private void showCatalogue(){base(5);LinearLayout col=scroll();topTitle(col,"Free books","Library",this::showLibrary);add(col,text("Original Thai practice texts",16,ink,true));add(col,link("A walk by the river · Thai / English",()->starterBook(0)));add(col,link("At the market · Thai / English",()->starterBook(1)));gap(col,16);add(col,text("Project Gutenberg · Public-domain catalogue",14,muted,false));gap(col,6);add(col,text("Copyright status is based on US law; check local rights. Thai availability may be limited.",13,muted,false));gap(col,12);EditText search=field("Search title or author",catalogQuery);watchField(search,q->catalogQuery=q);add(col,search);gap(col,8);add(col,action("Language: "+(catalogLang.isEmpty()?"All":Locale.forLanguageTag(catalogLang).getDisplayLanguage(Locale.ENGLISH)),false,()->sheetMenu("Catalogue language",new String[]{"Thai","All languages","Choose language"},i->{if(i==2)pickLanguage("Catalogue language",v->{catalogLang=locale(v).getLanguage();showCatalogue();});else{catalogLang=i==0?"th":"";showCatalogue();}})));gap(col,8);LinearLayout results=vertical();add(col,action("Search catalogue",true,()->searchCatalogue(results,"")));gap(col,12);add(col,results);searchCatalogue(results,"");}
+    private void showCatalogue(){
+        base(5);LinearLayout col=scroll();topTitle(col,"Free books","Library",this::showLibrary);
+        add(col,sectionTitle("Project Gutenberg"));gap(col,5);
+        add(col,text("Available titles vary by language. Check local copyright rules before downloading.",Design.LABEL,muted,false));
+        groupRow(col,"Language",catalogLang.isEmpty()?"All languages":StudyProfile.name(catalogLang),()->
+            sheetMenu("Catalogue language",new String[]{study.source,"All languages","Choose language"},i->{
+                if(i==2)pickLanguage("Catalogue language",v->{catalogLang=StudyProfile.code(v);showCatalogue();});
+                else{catalogLang=i==0?study.from:"";showCatalogue();}
+            }));
+        EditText search=field("Search title or author",catalogQuery);watchField(search,q->catalogQuery=q);add(col,search);
+        gap(col,10);LinearLayout results=vertical();
+        add(col,action("Search catalogue",true,()->searchCatalogue(results,"")));gap(col,18);
+        add(col,sectionTitle("Practice books"));gap(col,4);
+        add(col,text("Thai → English  ·  Available offline",Design.LABEL,muted,false));
+        toolRow(col,"book","A walk by the river",true,()->starterBook(0));
+        toolRow(col,"book","At the market",true,()->starterBook(1));
+        divider(col);gap(col,16);add(col,sectionTitle("Catalogue results"));gap(col,8);
+        add(col,results);searchCatalogue(results,"");
+    }
     private void searchCatalogue(LinearLayout results,String next){int request=++catalogRequest;String lang=catalogLang,q=catalogQuery;results.removeAllViews();add(results,text("Loading books…",15,muted,false));io.execute(()->{try{JSONObject data=next.isEmpty()?OnlineBooks.catalogue(lang,q):OnlineBooks.json(next,"");JSONArray arr=data.getJSONArray("results");String more=data.optString("next","");runOnUiThread(()->{if(screen!=5||request!=catalogRequest)return;results.removeAllViews();int available=0;for(int i=0;i<arr.length();i++){JSONObject book=arr.optJSONObject(i);if(book==null||book.optBoolean("copyright",true))continue;String url=OnlineBooks.epubUrl(book);if(url.isEmpty())continue;available++;String title=book.optString("title","Untitled"),author="";JSONArray authors=book.optJSONArray("authors");if(authors!=null&&authors.length()>0&&authors.optJSONObject(0)!=null)author=authors.optJSONObject(0).optString("name");LinearLayout card=vertical();card.setBackground(shape(paper,Design.GROUP));card.setPadding(d(Design.X4),d(Design.X3),d(Design.X4),0);add(card,text(title,Design.EMPHASIS,ink,true));add(card,text(author,Design.LABEL,muted,false));add(card,link("Import EPUB",()->downloadCatalogue(book)));add(results,card);gap(results,8);}if(available==0)add(results,text("No downloadable books on this page. Try another language or search.",15,muted,false));if(more.startsWith("https://gutendex.com/"))add(results,action("Next page",false,()->searchCatalogue(results,more)));});}catch(Exception e){runOnUiThread(()->{if(screen!=5||request!=catalogRequest)return;results.removeAllViews();add(results,text("Catalogue unavailable: "+e.getMessage(),15,muted,false));add(results,action("Retry",false,()->searchCatalogue(results,next)));});}});}
-    private void downloadCatalogue(JSONObject book){String url=OnlineBooks.epubUrl(book);alert().setTitle(book.optString("title")).setMessage("Download this EPUB from Project Gutenberg? Check copyright rules in your location.").setNegativeButton("Cancel",null).setPositiveButton("Download",(a,b)->{ProgressDialog progress=new ProgressDialog(this,dark?R.style.LinguaDialogDark:R.style.LinguaDialogLight);progress.setMessage("Downloading book…");progress.setCancelable(false);progress.show();io.execute(()->{try{byte[] data=OnlineBooks.get(url,"","application/epub+zip",BookFormats.MAX_FILE);BookFormats.Result r=BookFormats.parse(this,new ByteArrayInputStream(data),"book.epub","application/epub+zip","UTF-8");BookDraft imported=fromImported(r);runOnUiThread(()->{progress.dismiss();draft=imported;showComposer();});}catch(Exception e){runOnUiThread(()->{progress.dismiss();toast("Download failed: "+e.getMessage());});}});}).show();}
+    private void downloadCatalogue(JSONObject book){
+        String url=OnlineBooks.epubUrl(book);
+        confirmSheet("Download this book?",book.optString("title")+" · Project Gutenberg","Download",()->{
+            Dialog progress=bookBusy("Downloading book…");int token=generation;
+            io.execute(()->{
+                try{
+                    byte[] data=OnlineBooks.get(url,"","application/epub+zip",BookFormats.MAX_FILE);
+                    BookDraft imported=fromImported(BookFormats.parse(this,new ByteArrayInputStream(data),"book.epub","application/epub+zip","UTF-8"));
+                    runOnUiThread(()->{if(activeImport(progress,token)){draft=imported;changedBook();}});
+                }catch(Exception e){runOnUiThread(()->{
+                    if(activeImport(progress,token))confirmSheet("Download failed","Check your connection or choose another book.","Retry",()->downloadCatalogue(book));
+                });}
+            });
+        });
+    }
     private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "unknown";}}
     private long installedCode(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}catch(Exception e){return 0;}}
     private void openUrl(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}catch(Exception e){toast("Cannot open browser");}}
@@ -7224,7 +7753,7 @@ public class MainActivity extends Activity {
     }
     private void verifyUpdate(File file,long expected)throws Exception{UpdateJob.verify(this,file,expected);}
     private void launchInstaller(){try{File file=updateFile();verifyUpdate(file,0);android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".updates",file);Intent intent=new Intent(Intent.ACTION_VIEW);intent.setDataAndType(uri,"application/vnd.android.package-archive");intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(intent);}catch(Exception e){toast("Cannot launch installer: "+e.getMessage());}}
-    private void starterBook(int index){BookDraft b=new BookDraft();b.title=index==0?"A walk by the river":"At the market";b.author="Lingua · original practice text";b.separator="Line break";ChapterDraft c=new ChapterDraft();c.title=b.title;if(index==0){c.original="ตอนเย็นฉันไปเดินเล่นริมแม่น้ำ\nลมพัดเบาๆ และอากาศไม่ร้อนมาก\nฉันหยุดพักใต้ต้นไม้ แล้วมองดูน้ำที่ไหลไปช้าๆ";c.translation="In the evening I go for a walk by the river.\nA gentle breeze blows, and it is not very hot.\nI stop to rest under a tree and watch the water flowing slowly.";}else{c.original="เช้าวันนี้ฉันไปตลาดกับเพื่อน\nที่ตลาดมีผักและผลไม้หลายชนิด\nฉันซื้อกล้วยหนึ่งหวี แล้วกลับบ้าน";c.translation="This morning I go to the market with a friend.\nThere are many kinds of vegetables and fruit at the market.\nI buy a bunch of bananas and then go home.";}b.chapters.add(c);draft=b;showComposer();}
+    private void starterBook(int index){BookDraft b=new BookDraft();b.title=index==0?"A walk by the river":"At the market";b.author="Lingua · original practice text";b.separator="Line break";ChapterDraft c=new ChapterDraft();c.title=b.title;if(index==0){c.original="ตอนเย็นฉันไปเดินเล่นริมแม่น้ำ\nลมพัดเบาๆ และอากาศไม่ร้อนมาก\nฉันหยุดพักใต้ต้นไม้ แล้วมองดูน้ำที่ไหลไปช้าๆ";c.translation="In the evening I go for a walk by the river.\nA gentle breeze blows, and it is not very hot.\nI stop to rest under a tree and watch the water flowing slowly.";}else{c.original="เช้าวันนี้ฉันไปตลาดกับเพื่อน\nที่ตลาดมีผักและผลไม้หลายชนิด\nฉันซื้อกล้วยหนึ่งหวี แล้วกลับบ้าน";c.translation="This morning I go to the market with a friend.\nThere are many kinds of vegetables and fruit at the market.\nI buy a bunch of bananas and then go home.";}b.chapters.add(c);b.folder=activeFolder();b.fixedLanguage=true;draft=b;changedBook();}
     // Dictionary & AI Studio: shared profiles, action-specific cache, editable entries.
     private String readSecret(String name){try{return Ai.decrypt(prefs.getString(name,""));}catch(Exception e){return "";}}
     private Ai.Config providerProfile(String provider){int n=Math.max(0,Arrays.asList(Ai.PROVIDERS).indexOf(provider));String k="profile:"+provider+":";if(prefs.contains(k+"model"))return new Ai.Config(provider,prefs.getString(k+"model",Ai.MODELS[n]),readSecret(k+"key"));for(String task:new String[]{"word","paragraph"})if(prefs.getString(task+":provider","OpenAI").equals(provider)){String key=readSecret(task+":key");if(!key.isEmpty())return new Ai.Config(provider,prefs.getString(task+":model",Ai.MODELS[n]),key);}return new Ai.Config(provider,Ai.MODELS[n],"");}
@@ -9255,7 +9784,7 @@ public class MainActivity extends Activity {
         boolean creating=book==null;
         if(creating&&draft==null)return;
         String key=creating?draft.coverKey:COVER_KEY+book.id;
-        String title=creating?draft.title:book.title,author=creating?draft.author:book.author;
+        String title=creating?draft.displayTitle():book.title,author=creating?draft.author:book.author;
         String source=creating?draft.source:book.source,name=creating?draft.cover:book.cover;
         ToolMenu menu=new ToolMenu("Book cover");
         menu.group("Find a picture");
@@ -9371,7 +9900,7 @@ public class MainActivity extends Activity {
                         for(Book b:books)if(previous.equals(b.cover)||previous.equals(prefs.getString("firstCover:"+b.id,"")))used=true;
                         if(!used){new File(getFilesDir(),previous).delete();prefs.edit().remove("coverSource:"+previous).remove("jacketHue:"+previous).apply();}
                     }
-                    if(book==null)showComposer();else if(screen==0)replaceJacket(book);else if(screen==1&&current==book&&matchEnabled())refreshLiveReader();
+                    if(book==null)changedBook();else if(screen==0)replaceJacket(book);else if(screen==1&&current==book&&matchEnabled())refreshLiveReader();
                     acknowledge("Cover updated");
                 });
             }catch(Exception error){

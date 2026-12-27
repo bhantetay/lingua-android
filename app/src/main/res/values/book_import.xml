@@ -1,0 +1,10 @@
+<resources>
+    <string name="book_languages">%1$s → %2$s</string>
+    <string name="book_auto_languages">%1$s → %2$s  ·  Auto</string>
+    <string name="book_alignment">%1$d of %2$d</string>
+    <string name="book_original">Original text</string>
+    <plurals name="book_characters">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$,d characters</item>
+    </plurals>
+</resources>

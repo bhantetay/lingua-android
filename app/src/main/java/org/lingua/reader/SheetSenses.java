@@ -51,9 +51,11 @@ final class SheetSenses {
             String where="Row "+positions.get(key)+" · ";
             JSONArray parent=parents.get(prefix+"-1");
             JSONObject e=entries.get(ids.optString(index));
-            if(slot==1&&index==ids.length()&&index<500&&parent==null){
+            if(index>=500)throw new DictionarySync.Conflict(where+"word ID exceeds the 500-slot limit.");
+            if(!prefix.equals("W"+index))throw new DictionarySync.Conflict(where+"check the Sense ID "+key+".");
+            if(slot==1&&index>=ids.length()&&parent==null){
                 String word=r.optString(0);
-                if(!prefix.equals("W"+index)||!r.optString(LAST-1).matches("F[0-9]{1,3}")||
+                if(!r.optString(LAST-1).matches("F[0-9]{1,3}")||
                         word.isEmpty()||word.length()>180||!word.equals(PersonalLexicon.spelling(word))||
                         (pair.thai()&&!ThaiReading.thai(word))||!words.add(word))
                     throw new DictionarySync.Conflict(where+"check the new headword or duplicate.");
@@ -62,11 +64,17 @@ final class SheetSenses {
                     .put("word",word).put("meaning","").put("context","");
                 for(int c=1;c<DictionarySync.FIELDS.length;c++)if(DictionarySync.shared(c)&&!r.optString(c).isEmpty())
                     e.put(DictionarySync.FIELDS[c],r.optString(c));
+                // External batches can skip numbers. Reserve the unused slots only
+                // on the candidate copy so future phone additions never reuse them.
+                while(ids.length()<index)ids.put("retired:"+ids.length());
                 ids.put(id);copy.put(e);entries.put(id,e);parents.put(key,r);parent=r;
             }
-            if(parent==null||e==null||!r.optString(0).equals(e.optString("word"))||
-                    !r.optString(LAST-1).equals(parent.optString(LAST-1)))
-                throw new DictionarySync.Conflict(where+"check the word and family for "+key+".");
+            if(parent==null||e==null)
+                throw new DictionarySync.Conflict(where+"missing or retired word. Check "+prefix+"-1.");
+            if(!r.optString(0).equals(e.optString("word")))
+                throw new DictionarySync.Conflict(where+"headword differs from "+prefix+"-1.");
+            if(!r.optString(LAST-1).equals(parent.optString(LAST-1)))
+                throw new DictionarySync.Conflict(where+"family differs from "+prefix+"-1.");
             List<String> meanings=PersonalLexicon.meanings(e.getString("meaning"));
             if(slot!=meanings.size()+1)throw new DictionarySync.Conflict(where+"expected the next meaning of "+prefix+".");
             String meaning=r.optString(2),status=r.optString(16);

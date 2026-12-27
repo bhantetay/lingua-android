@@ -43,6 +43,28 @@ public class SheetSensesTest {
         assert outgoing.getJSONArray(4).getString(37).equals("W2-1");
         assert outgoing.getJSONArray(4).getString(0).equals("น้ำ");
         assert DictionarySync.expandedBase(received,outgoing,newRemote).length()==5;
+        // A sheet batch left gaps in its word numbers and added a second meaning
+        // out of row order. No word can take a reserved ID on the next push.
+        JSONArray sparse=new JSONArray(base.toString())
+            .put(new JSONArray(extra.toString()).put(37,"W204-2"))
+            .put(new JSONArray(fresh.toString()).put(37,"W204-1"));
+        JSONArray copy=new JSONArray(entries.toString()),links=new JSONArray(ids.toString());
+        JSONArray seen=new JSONArray(base.toString()),delta=new JSONArray();
+        new SheetSenses(base,sparse).append(copy,links,seen,delta);
+        assert links.length()==205&&links.getString(203).equals("retired:203");
+        assert DictionarySync.wordCount(links)==2&&DictionarySync.meaningCount(seen)==3;
+        JSONArray mapped=DictionarySync.aligned(seen,DictionarySync.rows(copy,links),links.length());
+        assert DictionarySync.changes(seen,mapped,sparse).getJSONArray("data").length()==0;
+        assert new SheetSenses(seen,sparse).added.length()==0;
+        copy.put(both.getJSONObject(1));
+        JSONArray next=DictionarySync.extend(links,copy);
+        assert next.length()==206&&next.getString(205).equals("b");
+        for(String key:new String[]{"W203-1","W500-1","W206-2","W0206-1","W207-1"}){
+            JSONArray invalid=new JSONArray(sparse.toString()).put(new JSONArray(fresh.toString())
+                .put(0,key.equals("W207-1")?"ทางไกล":"ใหม่").put(37,key));
+            try{new SheetSenses(seen,invalid).append(copy,links,seen,delta);throw new AssertionError(key);}
+            catch(DictionarySync.Conflict expected){}
+        }
         third.put(37,"W0-4");
         try{new SheetSenses(base,remote).append(new JSONArray(entries.toString()),ids,new JSONArray(base.toString()),new JSONArray());throw new AssertionError();}
         catch(DictionarySync.Conflict expected){}

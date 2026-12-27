@@ -38,10 +38,19 @@ Library → Folders lists named folders and Unfiled. All books clears filters. T
 
 Books opened from Library now return to Library. Books opened from Read return to Read. The two shelves share artwork, reading position and motion. The reader and dictionary still use their existing language profiles, paragraph anchors and private storage.
 
-- Use the collection selector to switch reading status, open Folders or see Unfiled. The plus opens Add, including free books and folder creation. Library options groups layout, sort and filters. A small flame shows active days in a row.
+- Use the collection selector to switch reading status, open Folders or see Unfiled. The plus opens Add, including free books. Library options groups layout, sort, filters and folder creation. A small flame shows active days in a row.
 - The default Medium grid fits two covers on a 360dp phone. An explicit Small, Large or List preference survives updates. Cover size previews use the current matching books. Library creates rows for the viewport. Row margins and equal-height cells align metadata even with an odd last row.
 - Use the on-cover menu or hold the book to move it, change artwork or mark it finished. List rows keep a separate options target so a small cover remains easy to open. Folder stacks show up to three covers. Empty folders support moving a book in, adding one or removing the empty folder after confirmation.
 - Progress is the position at the start of the current paragraph, divided by the total paragraph count and rounded down. Only explicit completion gives 100%. Page one of a one-paragraph book shows 0% until marked finished. The visit count remains separate. Older page-only records fall back to the first paragraph of that page.
 - Check shelf position after returning, including the case where an unread book drops out of the Unread filter. A cover transition runs only for an available matching cover with motion enabled. Cover replacement crossfades in place. Reduced motion skips snapshots and animations.
 
 Run LibraryShelfTest for column sizing, sorting, migration of page-only anchors and completion boundaries. Verify on a populated phone in both themes with mixed scripts, filters and actual artwork.
+
+## New reading and import · polish phase 3
+
+Library → Add offers Import a book, Paste text, Create a book and Browse free books. Paste reads the clipboard only on an explicit tap. The composer shows one chapter at a time. Tap the language pair to override detection. File language metadata wins when present. Short, mixed or ambiguous samples may need a manual choice. An explicit Pāli profile can use multiple scripts. Tap the suggested title to edit it.
+
+- The cover preview uses the same artwork and book ID as the saved book. Open Chapters and translation to add chapters or pair a parallel text. More options contains author, folder, paragraph splitting and encoding for chapter files. An imported text file has an encoding preview before editing.
+- Clean up compares formatting locally. AI cleanup is optional for chapters up to 6,000 characters, with a separate provider confirmation. A check rejects changes to the sequence of non-formatting characters. Review spacing and line breaks before accepting. Library → book menu → Original text retains the pre-cleanup copy for cleaned chapters.
+- One draft is stored locally outside Lingua backups. Return through Add → Continue draft. Saving a book or confirming draft removal clears the draft. Start reading is available when every chapter has text within the overall length limit. Unequal parallel sections still require an alignment review.
+- Run BookDraftTest and check the four entry paths on a device, including process interruption, keyboard and rotation, draft recovery, parallel alignment, imported artwork, malformed files, offline reading and cleanup acceptance and cancellation. Automated checks do not test provider output.

@@ -1,6 +1,6 @@
-A quieter library
-Find books from the collection menu. Open Library options to sort, filter or preview different cover sizes.
-Folders at a glance
-Recognise folders by their covers. Hold a book to move it or change its cover.
-Consistent reading progress
-Your shelves now show the same reading position. Mark a book as finished when you reach the end.
+From clipboard to book
+Choose Paste text in Library. Check the languages and suggested title, then start reading.
+Keep your place while editing
+Continue your draft from the Add menu. Preview formatting changes and keep the original with your book.
+More reliable dictionary sync
+New words from Google Sheets can skip numbers without interrupting sync.
