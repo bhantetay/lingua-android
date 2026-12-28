@@ -24,6 +24,7 @@ public class ResearchSessionsTest {
         JSONArray history=new JSONArray().put(sheet).put(manual);
         List<ResearchSessions.Batch> open=resume(entries,history);
         assert open.size()==2&&open.get(0).preview.equals("น้ำ  ·  จาน");
+        assert open.get(0).headwords.equals(Arrays.asList("น้ำ","จาน"));
         assert open.get(1).words==1&&open.get(1).keys.size()==2&&!open.get(1).ready;
         String water=manual.getJSONArray("keys").getString(0);
         ResearchBatch.Result result=new ResearchBatch.Result();

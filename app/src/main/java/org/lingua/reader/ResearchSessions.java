@@ -8,7 +8,7 @@ import org.json.*;
 final class ResearchSessions {
     static final class Batch {
         final JSONObject event;
-        final List<String> keys;
+        final List<String> keys,headwords;
         final String preview,level;
         final boolean ready,inbox;
         final int words;
@@ -21,6 +21,7 @@ final class ResearchSessions {
             level=title;
             Set<String> distinct=new LinkedHashSet<>();
             for(String key:keys)if(names.containsKey(key))distinct.add(names.get(key));
+            headwords=new ArrayList<>(distinct);
             words=distinct.isEmpty()?event.optInt("words",keys.size()):distinct.size();
             StringJoiner sample=new StringJoiner("  ·  ");
             int n=0;

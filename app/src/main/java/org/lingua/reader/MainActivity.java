@@ -248,6 +248,7 @@ public class MainActivity extends Activity {
         void setKind(String k){kind=k;String asset;switch(k){case "book":asset="book_open";break;case "words":asset="bookmark";break;case "back":asset="chevron_left";break;case "next":asset="chevron_right";break;case "audio":asset="volume_2";break;case "close":asset="x";break;case "more":asset="ellipsis";break;default:asset=k.replace('-','_');}vector=getDrawable(iconResource(asset)).mutate();invalidate();}
         private int iconResource(String asset){
             switch(asset){
+                case "research_spark":return R.drawable.research_spark;
                 case "maximize":return R.drawable.lucide_maximize;
                 case "minimize":return R.drawable.lucide_minimize;
                 case "feather":return R.drawable.lucide_feather;
@@ -2525,8 +2526,10 @@ public class MainActivity extends Activity {
             searchShortcut.setVisibility(View.GONE);
             title.addView(iconButton("download","Export dictionary",this::exportMenu));
         }
-        if(dictionaryTab==3)title.addView(link("History",()->{if(currentResearchKeys!=null)researchHistory(currentResearchKeys);}));
-        if(dictionaryTab!=3)title.addView(iconButton("more","Dictionary tools",this::personalTools));
+        if(dictionaryTab==3){
+            title.addView(iconButton("history","Research history",()->researchHistory(currentResearchKeys)));
+            title.addView(iconButton("more","Research tools",this::researchMenu));
+        }else title.addView(iconButton("more","Dictionary tools",this::personalTools));
         add(top,title);
         TextView languages=link(study.label()+"  ▾",this::chooseDictionary);
         languages.setContentDescription("Switch personal dictionary, "+study.label());
@@ -2714,79 +2717,60 @@ public class MainActivity extends Activity {
         researchTab.setText(ready?"Research •":"Research");
         researchTab.setContentDescription(ready?"Research, results ready to review":"Research");
     }
-    private void resumeResearch(LinearLayout col,ResearchIndex index){
-        SharedPreferences state=pilotPrefs();
-        List<ResearchSessions.Batch> batches=ResearchSessions.list(batchHistory(),index.activeWords,index.receipts,
-            state.getString("id",""),id->state.contains("reply."+id));
-        if(batches.isEmpty())return;
-        gap(col,12);divider(col);gap(col,16);
-        addBatch(col,batches.get(0));
-        if(batches.size()==1)return;
-        LinearLayout more=vertical();
-        int others=batches.size()-1;
-        disclosureRow(col,more,unit(others,"other batch","other batches"),false,open->{
-            if(!open||more.getChildCount()!=0)return;
-            for(int i=1;i<batches.size();i++){
-                divider(more);gap(more,14);
-                addBatch(more,batches.get(i));
-            }
-        });
-    }
     private String batchLabel(ResearchSessions.Batch batch){
         return unit(batch.words,"word","words")+(batch.level.isEmpty()?"":" · "+batch.level);
     }
-    private void addBatch(LinearLayout parent,ResearchSessions.Batch batch){
+    private void reviewReply(ResearchSessions.Batch batch){
+        SharedPreferences sync=pilotPrefs();
+        String delivery=batch.event.optString("delivery");
+        if(!batch.event.optString("workbook").equals(sync.getString("id",""))){showWords();return;}
+        String raw=sync.getString("reply."+delivery,"");
+        if(raw.isEmpty()){showWords();return;}
+        reviewBatch(raw,false,delivery);
+    }
+    private void viewBatch(ResearchSessions.Batch batch){
         JSONObject event=batch.event;
-        long when=batch.ready?event.optLong("receivedAt",event.optLong("when")):event.optLong("when");
         boolean sheets=event.has("delivery");
-        String title=batch.ready?"Ready to review":event.has("applied")?"Partly imported":sheets?"Awaiting Sheets reply":
-            "Share opened".equals(event.optString("action"))?"Prompt prepared":"Awaiting results";
-        LinearLayout heading=horizontal();
-        heading.addView(new Glyph(batch.ready?"circle-check":"clock",accent),d(18),d(18));space(heading,9);
-        weight(heading,sectionTitle(title));add(parent,heading);gap(parent,5);
-        add(parent,text(batchLabel(batch)+(when==0?"":" · "+stamp(when)),13,muted,false));
-        if(!batch.preview.isEmpty()){
-            TextView sample=text(batch.preview,16,ink,false);sample.setSingleLine();sample.setEllipsize(TextUtils.TruncateAt.END);
-            gap(parent,4);add(parent,sample);
-        }
-        gap(parent,8);researchSteps(parent,batch.ready?3:2,false,sheets);
-        if(batch.ready){
-            String delivery=event.optString("delivery");
-            add(parent,action("Review results",true,()->{
-                if(!event.optString("workbook").equals(pilotPrefs().getString("id","")))return;
-                String raw=pilotPrefs().getString("reply."+delivery,"");
-                if(raw.isEmpty()){showWords();return;}
-                reviewBatch(raw,false,delivery);
-            }));
-        }else if(batch.inbox){
-            String link=event.optString("inbox",prefs.getString(study.key("researchWorkbook"),""));
-            add(parent,action("Check research inbox",false,()->sheetConnection(null,false,link)));
-        }else if(sheets){
+        ToolMenu menu=new ToolMenu(event.has("applied")?"Partly imported":"Awaiting results");
+        LinearLayout col=menu.rows;
+        gap(col,10);
+        LinearLayout row=horizontal();weight(row,sectionTitle(batchLabel(batch)));
+        if(!batch.inbox)row.addView(link("Copy again",()->recopyBatch(event)));
+        add(col,row);
+        String hint="Return with the ChatGPT reply when it’s ready. You can leave this page.";
+        if(batch.inbox)hint="Check the research inbox for your reply.";
+        else if(sheets){
             String id=event.optString("workbook");
             SharedPreferences sync=pilotPrefs();
-            boolean linked=id.equals(sync.getString("id",""));
-            String message=!linked?"Reconnect the original spreadsheet "+bookLabel(id)+" to receive this reply.":
+            hint=!id.equals(sync.getString("id",""))?"Reconnect the original spreadsheet "+bookLabel(id)+" to receive this reply.":
                 !sync.getBoolean("notes",false)?"Turn on Receive changes in Dictionary sync to receive this reply.":
                 !sync.getBoolean("auto",false)?"Use Sync now in Dictionary sync to check for results.":
                 "Lingua will check for results when it syncs. You can keep reading.";
-            add(parent,text(message,13,muted,false));
-            LinearLayout actions=horizontal();
-            weight(actions,link("Recopy prompt",()->recopyBatch(event)));
-            weight(actions,link("Delivery help",()->{
+        }
+        add(col,text(hint,13,muted,false));gap(col,14);
+        if(!batch.headwords.isEmpty()){
+            TextView names=text(TextUtils.join("  ·  ",batch.headwords),16,ink,false);
+            names.setTextIsSelectable(true);add(col,names);gap(col,14);
+        }
+        if(batch.inbox){
+            String link=event.optString("inbox",prefs.getString(study.key("researchWorkbook"),""));
+            menu.item("table-2","Check research inbox",true,()->sheetConnection(null,false,link));
+        }else if(sheets){
+            menu.item("table-2","Dictionary sync",true,this::dictionarySync);
+            menu.item("info","Delivery help",true,()->{
                 LinearLayout form=studioForm();
-                add(form,text("ChatGPT writes to Research results in spreadsheet "+bookLabel(id)+". Review the reply in Lingua before saving changes.",14,ink,false));
+                add(form,text("ChatGPT writes to Research results in spreadsheet "+bookLabel(event.optString("workbook"))+". Review the reply in Lingua before saving changes.",14,ink,false));
                 gap(form,12);
                 add(form,text("If ChatGPT could not write to Sheets, paste its JSON reply instead.",13,muted,false));
                 Dialog[] box=new Dialog[1];
                 toolRow(form,"clipboard-paste","Paste results instead",true,()->{box[0].dismiss();pasteResearch("",batch);});
                 box[0]=formSheet("Google Sheets delivery",form,"Dictionary sync",d->{d.dismiss();dictionarySync();});
-            }));add(parent,actions);
-        }else{
-            LinearLayout actions=horizontal();
-            weight(actions,action("Paste results",true,()->pasteResearch("",batch)));
-            space(actions,6);weight(actions,link("Recopy prompt",()->recopyBatch(event)));
-            add(parent,actions);
-        }
+            });
+        }else add(col,action("Paste results",true,()->{menu.dialog.dismiss();pasteResearch("",batch);}));
+        if(batch.inbox||sheets)menu.item("clipboard-paste","Paste results instead",true,()->pasteResearch("",batch));
+        menu.item("history","Manage batches",true,()->researchHistory(currentResearchKeys));
+        menu.item("circle-dashed","Clear this batch",false,()->clearBatch(event));
+        menu.show();
     }
 
     private void finishDelivery(String batch){finishDelivery(batch,false);}
@@ -2832,8 +2816,29 @@ public class MainActivity extends Activity {
             }
         }catch(JSONException e){toast("Could not record batch");}
     }
+    private void clearBatch(JSONObject event){
+        String key=study.key("batchHistory");
+        confirmSheet("Clear this batch?","Return these words to the research queue. Saved words and batch history will stay.","Clear batch",()->{
+            // A reply may have landed, or a second batch may have been created, with this sheet open.
+            JSONArray latest=batchHistory();
+            for(int i=latest.length()-1;i>=0;i--){
+                JSONObject match=latest.optJSONObject(i);
+                if(match==null||!event.toString().equals(match.toString()))continue;
+                try{match.put("closed",true);}catch(JSONException e){return;}
+                prefs.edit().putString(key,latest.toString()).apply();
+                showWords();toast("Batch released");return;
+            }
+            showWords();toast("This batch changed. Check Recent batches.");
+        });
+    }
     private void researchHistory(Set<String> pending){
+        if(pending==null){toast("Loading research…");return;}
         JSONArray history=batchHistory();LinearLayout form=studioForm();Dialog[] dialog=new Dialog[1];
+        ResearchIndex index=lastIndex;
+        Map<JSONObject,ResearchSessions.Batch> openBatches=new IdentityHashMap<>();
+        if(index!=null&&index.profile==study&&pending==index.active){
+            for(ResearchSessions.Batch b:openBatches(history,index))openBatches.put(b.event,b);
+        }
         if(history.length()==0)add(form,text("Create your first batch in Research to see its history here.",Design.BODY,muted,false));
         for(int i=history.length()-1;i>=0;i--){
             JSONObject event=history.optJSONObject(i);if(event==null)continue;
@@ -2850,23 +2855,23 @@ public class MainActivity extends Activity {
                 gap(form,4);add(form,text("Earlier · "+action+(event.has("delivery")?" · via Sheets":""),Design.LABEL,muted,false));
             }
             add(form,text(java.text.DateFormat.getDateTimeInstance().format(new Date(event.optLong("when"))),Design.LABEL,muted,false));
-            int open=ResearchInbox.active(event,pending).size();
-            if(event.optBoolean("received")&&!event.optBoolean("closed")&&event.optString("workbook").equals(pilotPrefs().getString("id",""))){
-                String batch=event.optString("delivery");
-                if(pilotPrefs().contains("reply."+batch))add(form,link("View results",()->{
-                    dialog[0].dismiss();reviewBatch(pilotPrefs().getString("reply."+batch,""),false,batch);
-                }));
+            ResearchSessions.Batch current=openBatches.get(event);
+            if(current!=null&&!current.preview.isEmpty()){gap(form,6);add(form,text(current.preview,15,ink,false));}
+            if(current!=null&&!current.ready){
+                toolRow(form,"clock","View batch",true,()->{dialog[0].dismiss();viewBatch(current);});
+            }else{
+                if(ResearchSessions.available(event,pilotPrefs().getString("id",""),id->pilotPrefs().contains("reply."+id))){
+                    String batch=event.optString("delivery");
+                    toolRow(form,"list-checks","View results",true,()->{
+                        dialog[0].dismiss();reviewBatch(pilotPrefs().getString("reply."+batch,""),false,batch);
+                    });
+                }
+                if(!ResearchInbox.active(event,pending).isEmpty()){
+                    toolRow(form,"copy","Copy original prompt",false,()->recopyBatch(event));
+                    if(!event.optBoolean("received"))toolRow(form,"clipboard-paste","Paste reply",true,()->{dialog[0].dismiss();pasteResearch();});
+                    toolRow(form,"circle-dashed","Clear this batch",false,()->{dialog[0].dismiss();clearBatch(event);});
+                }
             }
-            if(open>0){
-                String exact=promptArchive().getString(event.optString("promptKey"),"");
-                if(!exact.isEmpty())add(form,link("Copy original prompt",()->copyBatch(exact,"Original prompt copied")));
-                if(!event.optBoolean("received"))add(form,link(event.has("delivery")?"Paste instead":"Paste reply",()->{dialog[0].dismiss();pasteResearch();}));
-            }
-            if(open>0)add(form,link("Stop waiting for results ("+open+")",()->{
-                try{event.put("closed",true);}catch(JSONException e){return;}
-                prefs.edit().putString(study.key("batchHistory"),history.toString()).apply();
-                dialog[0].dismiss();showWords();toast("Batch released");
-            }));
             gap(form,12);divider(form);
         }
         dialog[0]=formSheet("Research history",form,"Done",Dialog::dismiss);
@@ -2919,8 +2924,10 @@ public class MainActivity extends Activity {
     }
     private void displayIndex(ResearchIndex index,int slide){
         waitingMeanings=index.byScope.get(ResearchProgress.WAITING);
-        if(dictionaryTab==1)showSaved();
-        else{
+        if(dictionaryTab==1){
+            showSaved();
+            if(study.thai())ThaiLandscape.warm(getResources().getDisplayMetrics().widthPixels,index.total);
+        }else{
             currentResearchKeys=index.active;currentReceipts=index.receipts;
             if(batchScope>=0){new BatchSheet(index.byScope,index.pending).open();return;}
             researchOverview(index);
@@ -2950,32 +2957,116 @@ public class MainActivity extends Activity {
                 });
             }).show();
     }
-    private void researchOverview(ResearchIndex index){
-        Map<Integer,List<ResearchProgress.Word>> groups=index.groups;
-        int total=index.total;String events=index.events;
-        LinearLayout col=scroll();rememberScroll(col,"research:"+study.id);gap(col,8);
-        overviewPanel=new SyncPanel(true);add(col,overviewPanel.box);
-        resumeResearch(col,index);
-        gap(col,12);divider(col);gap(col,16);
-        int complete=groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
-        LinearLayout progress=horizontal();
-        weight(progress,sectionTitle("Vocabulary"));
-        progress.addView(text(complete+" of "+total+" researched",13,muted,false));add(col,progress);
-        gap(col,10);
-        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(Math.max(total,1));bar.setProgress(complete);
-        bar.setProgressTintList(ColorStateList.valueOf(accent));bar.setProgressBackgroundTintList(ColorStateList.valueOf(line));
-        bar.setContentDescription(complete+" of "+total+" words fully researched");
-        col.addView(bar,-1,d(5));gap(col,16);
-        if(total==0)add(col,text("Save a word to start your first batch.",14,muted,false));
-        else add(col,action("Create research batch",true,()->{batchScope=0;showWords();}));
-        gap(col,18);add(col,sectionTitle("ChatGPT replies"));gap(col,4);
-        toolRow(col,"clipboard-paste","Paste reply",true,this::pasteResearch);
-        toolRow(col,"file-up","Import a file",true,()->dataPicker(196,false,"*/*",""));
+    private void startResearch(){
+        batchScope=ResearchProgress.NEW;
+        showWords();
+    }
+    private void researchMenu(){
+        ToolMenu menu=new ToolMenu("Research tools");
+        if(dictionarySize()>0)menu.item("plus","Create batch",true,this::startResearch);
+        menu.item("table-2","Dictionary sync",true,this::dictionarySync);
+        menu.item("notebook-pen","Research prompts",true,this::researchStandardSettings);
+        menu.item("search","Shared translations",true,this::checkGlosses);
+        menu.item("book-marked","Dictionary language",true,this::chooseDictionary);
+        if(dictionarySize()>0)menu.item("file-up","Export research",true,this::researchTools);
+        if(prefs.contains(study.key("researchUndo"))){
+            divider(menu.rows);
+            menu.item("undo-2","Undo last research import",true,this::undoResearch);
+        }
+        menu.show();
+    }
+    private void importResults(){
+        ToolMenu menu=new ToolMenu("Import results");
+        menu.item("clipboard-paste","Paste ChatGPT reply",true,this::pasteResearch);
+        menu.item("file-up","Choose a file",true,()->dataPicker(196,false,"*/*",""));
         String researchId=ResearchSheets.id(prefs.getString(study.key("researchWorkbook"),""));
-        toolRow(col,"table-2","Research inbox · "+bookLabel(researchId),true,()->sheetConnection(null));
-        gap(col,10);divider(col);gap(col,18);add(col,sectionTitle("Your words"));gap(col,6);
-
+        menu.item("table-2","Research inbox · "+bookLabel(researchId),true,()->sheetConnection(null));
+        menu.show();
+    }
+    private void researchRow(LinearLayout col,String icon,String title,String detail,Runnable action){
+        divider(col);
+        LinearLayout row=horizontal(),copy=vertical();
+        row.setMinimumHeight(d(detail.isEmpty()?54:66));row.setPadding(0,d(8),0,d(8));
+        row.addView(new Glyph(icon,accent),d(20),d(20));space(row,12);
+        add(copy,text(title,15,ink,false));
+        if(!detail.isEmpty()){gap(copy,3);add(copy,text(detail,13,muted,false));}
+        weight(row,copy);space(row,8);
+        row.addView(new Glyph("next",muted),d(16),d(16));
+        touch(row,Color.TRANSPARENT,Design.RADIUS,action);add(col,row);
+    }
+    private void researchOverview(ResearchIndex index){
+        LinearLayout page=scroll();rememberScroll(page,"research:"+study.id);
+        // Keep the original panorama aspect and a comfortable line length in landscape.
+        int side=Math.max(0,(getResources().getConfiguration().screenWidthDp-530)/2);
+        page.setPadding(d(side),0,d(side),0);
+        if(study.thai())add(page,new ThaiLandscape(this,index.total));
+        LinearLayout col=vertical();col.setPadding(d(20),d(14),d(20),d(4));add(page,col);
+        overviewPanel=new SyncPanel(true);add(col,overviewPanel.box);
+        overviewPanel.home=new ResearchLead(index,overviewPanel.box);
+        overviewPanel.render();
+        researchRow(col,"book-marked","Your words",overviewPanel.home.complete+" of "+index.total+" researched",()->researchWords(index));
+        researchRow(col,"clipboard-paste","Import results","",this::importResults);
+        researchRow(col,"history","Recent batches","",()->researchHistory(index.active));
+    }
+    private List<ResearchSessions.Batch> openBatches(JSONArray history,ResearchIndex index){
+        SharedPreferences state=pilotPrefs();
+        return ResearchSessions.list(history,index.activeWords,index.receipts,state.getString("id",""),id->state.contains("reply."+id));
+    }
+    /** Keep the landscape, scroll position and action stable during a background sync. */
+    private final class ResearchLead {
+        final LinearLayout area=vertical();
+        final int total,complete;
+        final ResearchSessions.Batch batch;
+        int changes=-1,words=-1,conflicts=-1;
+        ResearchLead(ResearchIndex index,LinearLayout parent){
+            total=index.total;
+            complete=index.groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
+            List<ResearchSessions.Batch> open=openBatches(index.history,index);
+            batch=open.isEmpty()?null:open.get(0);
+            parent.addView(area,0,new LinearLayout.LayoutParams(-1,-2));
+        }
+        void render(int pending,int count,int clash){
+            if(changes==pending&&words==count&&conflicts==clash)return;
+            conflicts=clash;
+            changes=pending;words=count;
+            ResearchHome cue=ResearchHome.next(total,complete,batch==null?0:batch.words,batch!=null&&batch.ready,pending,count,clash);
+            area.removeAllViews();
+            int highlight=clash>0?(dark?0xffffbf80:0xff964309):accent;
+            LinearLayout tag=horizontal();
+            tag.addView(new Glyph(clash>0?"arrow-up-down":cue.action==ResearchHome.Action.PERSONAL?"circle-check":"research-spark",highlight),d(16),d(16));
+            space(tag,6);
+            TextView label=text(cue.tag.toUpperCase(Locale.ROOT),11,highlight,true);label.setLetterSpacing(.075f);
+            weight(tag,label);add(area,tag);gap(area,7);
+            TextView headline=sectionTitle(cue.title);headline.setTextSize(20);headline.setLetterSpacing(-.02f);
+            add(area,headline);gap(area,3);add(area,text(cue.hint,13,muted,false));gap(area,16);
+            LinearLayout button=horizontal();button.setGravity(Gravity.CENTER);
+            button.setMinimumHeight(d(48));button.setPadding(d(12),d(6),d(12),d(6));
+            button.addView(new Glyph(cue.icon,buttonForeground()),d(18),d(18));space(button,9);
+            button.addView(text(cue.button,14,buttonForeground(),true));
+            touch(button,accent,Design.RADIUS,()->{
+                switch(cue.action){
+                    case CHANGES:openSheetReview();break;
+                    case RESULTS:reviewReply(batch);break;
+                    case WAIT:viewBatch(batch);break;
+                    case CREATE:startResearch();break;
+                    case PERSONAL:dictionaryTab=1;showWords(-1);break;
+                    case READ:showReadShelf();break;
+                }
+            });
+            add(area,button);gap(area,5);
+        }
+    }
+    private void researchWords(ResearchIndex index){
+        base(2);dictionaryTab=3;batchScope=-1;showingReport=true;
+        waitingMeanings=index.byScope.get(ResearchProgress.WAITING);
+        LinearLayout col=scroll();
+        topTitle(col,"Your words","Back to Research",this::showWords);
+        Map<Integer,List<ResearchProgress.Word>> groups=index.groups;
+        String events=index.events;
+        int complete=groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
+        add(col,text(complete+" of "+index.total+" researched",13,muted,false));gap(col,10);
+        progressLine(col,complete,index.total);gap(col,16);
+        if(index.total>0){add(col,action("Create batch",true,this::startResearch));gap(col,12);}
         for(int status:new int[]{ResearchProgress.NEW,ResearchProgress.PARTIAL,ResearchProgress.WAITING,ResearchProgress.DONE}){
             List<ResearchProgress.Word> list=groups.getOrDefault(status,Collections.emptyList());
             String label=status==ResearchProgress.DONE?"Fully researched":status==ResearchProgress.PARTIAL?"Partly researched":ResearchProgress.FILTERS[status];
@@ -2986,14 +3077,8 @@ public class MainActivity extends Activity {
                 return vocabularyRow(first,vocab.optJSONObject(first),records,null);
             },icon,status==ResearchProgress.WAITING?()->clearAwaiting(list.size(),events):null);
         }
-        gap(col,16);divider(col);gap(col,12);
-        toolRow(col,"notebook-pen","Research prompts",true,this::researchStandardSettings);
+        gap(col,10);
         toolRow(col,"search","Shared translations",true,this::checkGlosses);
-        if(total>0)toolRow(col,"file-up","Export research",true,this::researchTools);
-        if(prefs.contains(study.key("researchUndo"))){
-            gap(col,12);divider(col);
-            toolRow(col,"undo-2","Undo last research import",true,this::undoResearch);
-        }
     }
     private void researchSteps(LinearLayout parent,int step){researchSteps(parent,step,true);}
     private void researchSteps(LinearLayout parent,int step,boolean animate){researchSteps(parent,step,animate,false);}
@@ -3771,16 +3856,23 @@ public class MainActivity extends Activity {
         final TextView count=text("",Design.BODY,accent,true),check,undo;
         final SyncSignal signal;
         final boolean compact;
+        ResearchLead home;
+        Glyph mark;
+        ProgressBar checking;
         SyncPanel(boolean compact){
             this.compact=compact;
             signal=compact?null:new SyncSignal(MainActivity.this,ink,accent,line);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             if(compact){
-                LinearLayout open=horizontal(),copy=vertical();
-                open.addView(new Glyph("table-2",accent),d(20),d(20));space(open,12);
-                add(copy,text("Dictionary sync",15,ink,true));gap(copy,2);add(copy,status);
-                weight(open,copy);space(open,8);open.addView(new Glyph("next",muted),d(17),d(17));
-                open.setMinimumHeight(d(64));open.setPadding(0,d(8),0,d(8));
+                LinearLayout open=horizontal();
+                mark=new Glyph("table-2",accent);
+                open.addView(mark,d(16),d(16));
+                checking=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleSmall);
+                checking.setIndeterminateTintList(ColorStateList.valueOf(accent));
+                checking.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                open.addView(checking,d(16),d(16));space(open,8);
+                weight(open,status);space(open,8);open.addView(new Glyph("next",accent),d(16),d(16));
+                open.setMinimumHeight(d(48));open.setPadding(0,d(6),d(4),d(6));
                 touch(open,Color.TRANSPARENT,6,MainActivity.this::dictionarySync);add(box,open);
                 check=undo=null;
             }else{
@@ -3793,7 +3885,7 @@ public class MainActivity extends Activity {
             review.setMinimumHeight(d(50));review.setPadding(d(12),d(6),d(12),d(6));
             review.addView(new Glyph("list-checks",accent),d(18),d(18));space(review,10);
             weight(review,count);review.addView(new Glyph("next",accent),d(18),d(18));
-            touch(review,tint,6,MainActivity.this::openSheetReview);add(box,review);
+            touch(review,tint,6,MainActivity.this::openSheetReview);if(!compact)add(box,review);
             if(!compact){
                 gap(box,8);add(box,check);gap(box,18);
                 groupRow(box,"Dictionary · "+bookLabel(id),"Open sheet",()->openUrl("https://docs.google.com/spreadsheets/d/"+id+"/edit"));
@@ -3813,10 +3905,29 @@ public class MainActivity extends Activity {
             String label=id.isEmpty()?"Connect Google Sheets":busy?syncPhase:state.getString("status","Check both copies");
             if(!busy&&label.startsWith("Review changes with"))label="Check for changes";
             if(!busy&&!state.getBoolean("auto",false)&&!id.isEmpty())label+=" · Manual";
-            status.setText(label);status.setTextColor(compact?muted:ink);
+            if(compact){
+                int conflicts=pending>0?state.getInt("reviewConflicts",0):0;
+                if(home!=null)home.render(pending,words,conflicts);
+                boolean matched=!busy&&pending==0&&label.startsWith("Up to date")&&state.getLong("agreement",0)>0;
+                boolean manual=!state.getBoolean("auto",false);
+                if(matched){
+                    String when=stamp(state.getLong("agreement",0));
+                    label="Synced with Sheets · "+("Just now".equals(when)?"just now":when)+(manual?" · Manual":"");
+                }else if(!busy&&conflicts>0)label="Google Sheets · "+unit(conflicts,"conflict","conflicts");
+                else if(!busy&&pending>0)label="Dictionary sync · Review needed";
+                boolean spin=busy&&motion();
+                checking.setVisibility(spin?View.VISIBLE:View.GONE);
+                mark.setVisibility(spin?View.GONE:View.VISIBLE);
+                String icon=matched?"circle-check":busy?"clock":conflicts>0?"arrow-up-down":"table-2";
+                mark.color=matched?(dark?0xff76d6bc:0xff08755f):accent;
+                if(!icon.equals(mark.kind))mark.setKind(icon);
+                status.setText(label);
+                status.setContentDescription("Dictionary sync, "+label);
+                return;
+            }
+            status.setText(label);
             review.setVisibility(pending>0?View.VISIBLE:View.GONE);
             count.setText("Review "+unit(pending,"change","changes")+" · "+unit(words,"word","words"));
-            if(compact)return;
             time.setText("Checked · "+stamp(state.getLong("checked",0))+"\nLast matched · "+stamp(state.getLong("agreement",0)));
             if(state.contains("activity"))time.append("\n"+state.getString("activity","")+" · "+stamp(state.getLong("activityTime",0)));
             signal.show(busy,label.startsWith("Up to date"));
@@ -4074,6 +4185,7 @@ public class MainActivity extends Activity {
                     String undoBase=plan.downloaded>0&&!plan.newWords?DictionarySync.aligned(plan.base,DictionarySync.rows(plan.entries,plan.ids,pair),plan.ids.length()).toString():"";
                     SyncCopy incoming=plan.downloaded>0?new SyncCopy(original,plan.entries,"Google Sheets"):null;
                     int total=DictionarySync.wordCount(plan.ids),count=plan.review.changes.size();
+                    int conflicts=(int)plan.review.changes.stream().filter(change->change.conflict).count();
                     java.util.HashSet<String> pending=new java.util.HashSet<>(plan.review.words);
                     for(ReviewQueue.Change c:plan.review.changes)if(!c.added())pending.add(c.phone.optString(0));
                     long now=System.currentTimeMillis();
@@ -4083,7 +4195,7 @@ public class MainActivity extends Activity {
                             SharedPreferences.Editor save=state.edit().putLong("checked",now).putString("ids",ids).putString("base",baseline)
                                 .putString("queueBook",id).putString("queuePair",pair.id).putString("skips",skips)
                                 .putStringSet("heldWords",pending).putInt("reviewWords",plan.review.words.size())
-                                .putInt("changes",count).putString("queue",queue).putString("pendingMoves",plan.outstanding.toString());
+                                .putInt("reviewConflicts",conflicts).putInt("changes",count).putString("queue",queue).putString("pendingMoves",plan.outstanding.toString());
                             if(incoming!=null){
                                 installingSync=true;
                                 try{incoming.install();}finally{installingSync=false;}

@@ -1,8 +1,8 @@
-Search Settings
-Find a voice, Gemini, spacing or backups. Tap a result to see the control highlighted, then go back to your search.
-Review separate words
-When a second meaning has become a separate word in Sheets, review both spellings before saving the new entry.
-Keep the right sources
-Meanings can have different references. If a change needs attention, the review now explains why.
-Manage your books
-Use the three dots beside a book in Library or Read to delete your copy. Saved words and your original file stay safe.
+A new Research home
+See what needs your attention first. Create a batch, return to one in progress or review a reply.
+A living Thai landscape
+Follow the light from dawn to night. As you save Thai words, watch the valley grow from rice terraces to a lakeside village.
+Your words and replies
+Check your progress under Your words. Use Import results to paste a reply, choose a file or open the research inbox.
+Dictionary sync
+Tap the sync line to check Google Sheets. Changes that need your decision appear at the top of Research.

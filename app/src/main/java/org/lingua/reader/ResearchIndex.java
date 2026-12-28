@@ -7,6 +7,7 @@ import org.json.*;
 /** One read-only snapshot shared by Saved, Research and the batch picker. */
 final class ResearchIndex {
     final String snapshot,events;
+    final JSONArray history;
     final Set<String> pending,active=new HashSet<>(),receipts=new HashSet<>();
     final Map<String,String> activeWords=new LinkedHashMap<>();
     final List<Map<Integer,List<String>>> byScope=new ArrayList<>();
@@ -26,7 +27,8 @@ final class ResearchIndex {
         this.profile=profile;
         this.snapshot=snapshot;this.events=events;
         JSONArray entries=new JSONArray(snapshot);
-        pending=ResearchProgress.pending(new JSONArray(events));
+        history=new JSONArray(events);
+        pending=ResearchProgress.pending(history);
         Map<String,ResearchProgress.Word> words=new LinkedHashMap<>();
         for(int k=0;k<4;k++)byScope.add(new LinkedHashMap<>());
         for(int i=0;i<entries.length();i++){
