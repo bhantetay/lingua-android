@@ -54,6 +54,7 @@ final class AtmosphereLayer extends View {
     }
 
     private final Scene scene;
+    private final GalaxyPlate plate;
     private final View content;
     private final Atmosphere model;
     private final PowerManager power;
@@ -66,6 +67,16 @@ final class AtmosphereLayer extends View {
     private final ViewTreeObserver.OnScrollChangedListener scroll=this::changed;
     private final ViewTreeObserver.OnGlobalFocusChangeListener focus=(a,b)->changed();
     private final ViewTreeObserver.OnPreDrawListener ready=this::prepare;
+    // Text views may be rebound while a fly is still following a glyph.
+    // Distinguish each binding and character offset without retaining the text.
+    private static long nextBinding;
+    private static final class Binding extends java.lang.ref.WeakReference<CharSequence> {
+        final long key=0x4000000000000000L|(++nextBinding<<24);
+        final java.lang.ref.WeakReference<TextView> label;
+        Binding(TextView view,CharSequence value){super(value);label=new java.lang.ref.WeakReference<>(view);}
+    }
+    private final java.util.WeakHashMap<TextView,Binding> bindings=new java.util.WeakHashMap<>();
+    private final ArrayList<Binding> visibleLetters=new ArrayList<>();
     private final java.util.WeakHashMap<View,Integer> offsets=new java.util.WeakHashMap<>();
     private boolean active,scheduled,adjusting;
     private float x0,y0,edge=Float.NaN,clipBottom;
@@ -77,6 +88,8 @@ final class AtmosphereLayer extends View {
         this.content=content;this.scene=scene;model=scene.model;
         density=getResources().getDisplayMetrics().density;
         power=getContext().getSystemService(PowerManager.class);
+        plate=model instanceof Galaxy sky&&scene.focus>.26f?
+            GalaxyPlate.install(content,sky.seed,content.getBackground() instanceof android.graphics.drawable.GradientDrawable):null;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(false);setClickable(false);
     }
@@ -98,6 +111,7 @@ final class AtmosphereLayer extends View {
         // A sheet that covers a whole window should not make it redraw behind it.
         for(int i=0;i<scene.layers.size();i++){
             AtmosphereLayer layer=scene.layers.get(i);
+            if(layer.plate!=null&&model instanceof Galaxy sky)layer.plate.pulse(sky.lightTime());
             if(layer==this||layer.clipBottom>(i==0?layer.content.getPaddingTop()/density:layer.edge))layer.invalidate();
         }
     }
@@ -139,10 +153,27 @@ final class AtmosphereLayer extends View {
         scene.layers.remove(this);scene.refresh();
         super.onDetachedFromWindow();
     }
+    // A same-size text replacement can skip a layout pass. Only inspect labels
+    // that actually supplied a letter to the current map.
+    private boolean replacedLetter(){
+        for(int i=0;i<scene.layers.size();i++){
+            ArrayList<Binding> visible=scene.layers.get(i).visibleLetters;
+            for(int j=0;j<visible.size();j++){
+                Binding binding=visible.get(j);
+                TextView view=binding.label.get();
+                if(view==null||!view.isAttachedToWindow()||view.getText()!=binding.get())return true;
+            }
+        }
+        return false;
+    }
     private boolean prepare(){
+        if(plate!=null&&scene.level==0)plate.setAlpha(0);
         if(!top()||scene.level==0||getWidth()==0)return true;
         if(scene.panel==null&&scene.layers.get(0)==this)lastPanel=0;
-        if(!scene.dirty&&!adjusting&&SystemClock.uptimeMillis()>follow)return true;
+        if(!scene.dirty&&!adjusting&&SystemClock.uptimeMillis()>follow){
+            if(!(model instanceof Fireflies)||!replacedLetter())return true;
+            scene.dirty=true;
+        }
         boolean dirty=scene.dirty,wasAdjusting=adjusting;
         scene.dirty=adjusting=false;
         AtmosphereLayer main=scene.layers.get(0);
@@ -166,8 +197,10 @@ final class AtmosphereLayer extends View {
             View page=layer.content;
             page.getLocationOnScreen(location);
             float x=(location[0]-originX)/density,y=(location[1]-originY)/density;
+            if(layer.plate!=null)layer.plate.align(main.getWidth(),main.getHeight(),x*density,y*density,scene.level,scene.focus);
             if(i>0)layer.panel(page,y,h);
             layer.adjusting=false;
+            layer.visibleLetters.clear();
             layer.map(page,x,y,0,h);
             adjusting|=layer.adjusting;
         }
@@ -250,43 +283,70 @@ final class AtmosphereLayer extends View {
             if(r-l<1)continue;
             float point=Float.NaN;
             int from=layout.getLineStart(i),to=layout.getLineEnd(i);
-            // Use the ink of short plain Latin labels. For styled and complex
-            // scripts reserve the entire shaped line, including marks and leading.
-            if(layout.getLineCount()==1&&to>from&&to-from<=96&&layout.getEllipsisCount(i)==0&&value instanceof String plain){
-                int bracket=-1,letter=-1;
-                boolean latin=true;
+            // A single-line title can have an Ellipsizer even when nothing
+            // was truncated. Check the actual line and original unstyled text.
+            if(to>from&&to-from<=192&&layout.getEllipsisCount(i)==0&&
+                    label.getText() instanceof String plain&&to<=plain.length()&&
+                    (value==plain||android.text.TextUtils.regionMatches(value,from,plain,from,to-from))){
+                while(to>from&&(plain.charAt(to-1)=='\n'||plain.charAt(to-1)==' '))to--;
+                int bracket=-1;
+                boolean latin=true,capital=false,rtl=false;
                 for(int j=from;j<to;j++){
                     char c=plain.charAt(j);
-                    if(c<32||c>126){latin=false;break;}
+                    if(c<32||c>126)latin=false;
+                    if(c>126&&layout.isRtlCharAt(j))rtl=true;
                     if(c==')'||c=='(')bracket=j;
-                    if(c=='O'&&letter<0&&(j==from||j==to-1||plain.charAt(j-1)==' '||plain.charAt(j+1)==' '))letter=j;
+                    if(c=='O')capital=true;
                 }
-                if(latin){
+                float baseline=oy+layout.getLineBaseline(i)/density;
+                if(latin&&to>from){
                     label.getPaint().getTextBounds(plain,from,to,ink);
-                    float baseline=oy+layout.getLineBaseline(i)/density;
                     top=min(baseline-1,baseline+ink.top/density);end=max(baseline+1,baseline+ink.bottom/density);
-                    if(letter>=0&&model instanceof Fireflies&&top>=t&&end<=b&&layout.getParagraphDirection(i)==1){
-                        // Measure only the printed O. Its neighbours still protect
-                        // their ink, so the fly can disappear behind the next letter.
-                        float at=ox+layout.getPrimaryHorizontal(letter)/density;
-                        label.getPaint().getTextBounds(plain,letter,letter+1,ink);
-                        float a=at+ink.left/density,z=at+ink.right/density;
-                        float up=baseline+ink.top/density,down=baseline+ink.bottom/density;
-                        if(z-a>=6&&z-a<31&&down-up>=7&&down-up<34&&a>=0&&z<=getWidth()/density&&up>=t&&down<=b){
-                            int before=letter,after=letter+1;
-                            while(before>from&&plain.charAt(before-1)==' ')before--;
-                            while(after<to&&plain.charAt(after)==' ')after++;
-                            if(before>from)model.area(l-1,top,ox+layout.getPrimaryHorizontal(before)/density,end,id+0x10000,TEXT);
-                            model.area(a,up,z,down,id+0x20000+letter,Fireflies.CAPITAL_O);
-                            if(after<to)model.area(ox+layout.getPrimaryHorizontal(after)/density,top,r+1,end,id+0x30000,TEXT);
-                            continue;
-                        }
-                    }
                     if(bracket>=0)point=ox+(layout.getPrimaryHorizontal(bracket)+layout.getPrimaryHorizontal(bracket+1))/(2*density);
                 }
+                // Keep complex neighbours inside the full shaped line and
+                // exclude bidirectional runs, combining marks and active reading.
+                if(capital&&model instanceof Fireflies&&scene.focus>=.35f&&top>=t&&end<=b&&
+                    layout.getParagraphDirection(i)==1&&!rtl&&
+                    letters(label,plain,layout,from,to,ox,baseline,l,r,top,end,id+i))continue;
             }
             model.area(l-1,max(t,top),r+1,min(b,end),id+i,top<t||end>b?BLOCK:TEXT,point);
         }
+    }
+    private boolean letters(TextView label,String text,Layout layout,int from,int to,float ox,float baseline,
+                            float left,float right,float top,float end,long line){
+        int cursor=from,found=0;
+        for(int j=from;j<to&&found<8;j++){
+            if(text.charAt(j)!='O')continue;
+            if(j>from&&Character.isLetterOrDigit(text.charAt(j-1))&&j+1<to&&Character.isLetterOrDigit(text.charAt(j+1)))continue;
+            if(j+1<to){
+                int type=Character.getType(text.codePointAt(j+1));
+                if(type==Character.NON_SPACING_MARK||type==Character.COMBINING_SPACING_MARK||type==Character.ENCLOSING_MARK)continue;
+            }
+            float at=ox+layout.getPrimaryHorizontal(j)/density;
+            label.getPaint().getTextBounds(text,j,j+1,ink);
+            float l=at+ink.left/density,r=at+ink.right/density;
+            float y=baseline+ink.top/density,b=baseline+ink.bottom/density;
+            if(r-l<6||r-l>=31||b-y<7||b-y>=34||l<0||r>getWidth()/density||y<top||b>end)continue;
+            int before=j;
+            while(before>cursor&&text.charAt(before-1)==' ')before--;
+            if(before>cursor){
+                float edge=cursor==from?left-1:ox+layout.getPrimaryHorizontal(cursor)/density;
+                model.area(edge,top,ox+layout.getPrimaryHorizontal(before)/density,end,line+0x10000+cursor,TEXT);
+            }
+            Binding binding=bindings.get(label);
+            if(binding==null||binding.get()!=text){
+                binding=new Binding(label,text);bindings.put(label,binding);
+            }
+            if(visibleLetters.isEmpty()||visibleLetters.get(visibleLetters.size()-1)!=binding)visibleLetters.add(binding);
+            model.area(l,y,r,b,binding.key+j,CAPITAL_O);
+            found++;
+            cursor=j+1;
+            while(cursor<to&&text.charAt(cursor)==' ')cursor++;
+        }
+        if(found>0&&cursor<to)
+            model.area(ox+layout.getPrimaryHorizontal(cursor)/density,top,right+1,end,line+0x10000+cursor,TEXT);
+        return found>0;
     }
     @Override protected void onDraw(Canvas c){
         if(scene.level==0||model.saturated())return;
@@ -344,7 +404,7 @@ final class AtmosphereLayer extends View {
     private static final int[] STAR={0xfff9ead2,0xffd6dcff,0xffcad9ff,0xfff8eee5,
         0xffbcd4ff,0xffe3e8ff,0xffecf2ff,0xffe2eafe};
     private final RadialGradient mist=new RadialGradient(0,0,1,
-        new int[]{0xff8393e5,0x708197e1,0x004161a8},new float[]{0,.42f,1},Shader.TileMode.CLAMP);
+        new int[]{0xffe5ecff,0x768695ef,0x15758abc,0x004161a8},new float[]{0,.12f,.49f,1},Shader.TileMode.CLAMP);
     private void halo(Canvas c,float x,float y,float radius,int alpha){
         if(radius<2||alpha<2)return;
         light.setShader(mist);light.setAlpha(alpha);
@@ -358,15 +418,17 @@ final class AtmosphereLayer extends View {
             if(s.y<lower||s.y>=clipBottom||s.shine<.03f)continue;
             float energy=s.shine*dim;
             // Inscribe the entire glow in empty space, including over a moving sheet.
-            if(s.cloud)halo(c,s.x,s.y,min(s.gap,34*s.breath),round(energy*43*s.breath));
-            if(s.radius>.76f)halo(c,s.x,s.y,min(s.gap,(7+energy*5)*s.breath),round(energy*94));
-            light.setColor(STAR[s.tint]);light.setAlpha(round(energy*255));
-            c.drawCircle(s.x,s.y,s.radius,light);
-            if(s.radius>1&&energy>.48f){
-                float reach=min(s.gap,energy*3.7f);
-                light.setAlpha(round(energy*92));
-                c.drawOval(s.x-.26f,s.y-reach,s.x+.26f,s.y+reach,light);
-                c.drawOval(s.x-reach*.76f,s.y-.25f,s.x+reach*.76f,s.y+.25f,light);
+            float sharp=s.radius*s.radius;
+            if(s.radius>.86f)halo(c,s.x,s.y,min(s.gap,(4+sharp*5)*s.breath),round(energy*71));
+            light.setColor(STAR[s.tint]);
+            light.setAlpha(round(energy*230));
+            c.drawCircle(s.x,s.y,.18f+.69f*sharp,light);
+            // Only the very brightest points show a trace of diffraction.
+            if(s.radius>1&&energy>.40f){
+                float reach=min(s.gap,1+energy*5);
+                light.setAlpha(round((energy-.4f)*123));
+                c.drawOval(s.x-.22f,s.y-reach,s.x+.22f,s.y+reach,light);
+                c.drawOval(s.x-reach*.65f,s.y-.22f,s.x+reach*.65f,s.y+.22f,light);
             }
         }
         if(sky.meteorAge<0||scene.layers.size()>1)return;

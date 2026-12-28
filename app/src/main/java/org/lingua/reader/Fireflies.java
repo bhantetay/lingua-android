@@ -83,9 +83,18 @@ final class Fireflies extends Atmosphere {
             Area a=find(f.perch);
             if(a==null){depart(f);continue;}
             float x=px(a,f.u,f.side),y=py(a,f.v,f.side);
-            if(f.turns>0&&(a.kind!=CAPITAL_O||focus<.35f||abs(x-f.toX)>.6f||abs(y-f.toY)>.6f||
-                    abs((a.r-a.l)*.5f+3.7f-f.rx)>.6f||abs((a.b-a.t)*.5f+2.6f-f.ry)>.6f)){
-                depart(f);continue;
+            if(f.turns>0){
+                if(a.kind!=CAPITAL_O||focus<.35f||!room(a)||
+                    abs((a.r-a.l)*.5f+3.7f-f.rx)>.6f||abs((a.b-a.t)*.5f+2.6f-f.ry)>.6f){
+                    depart(f);continue;
+                }
+                if(f.circling){
+                    // Carry the centre with this exact glyph, even on a fast reversal.
+                    // step(0) below resamples the orbit at its unchanged phase.
+                    f.toX=x;f.toY=y;
+                    continue;
+                }
+                if(abs(x-f.toX)>.6f||abs(y-f.toY)>.6f){depart(f);continue;}
             }
             if(abs(x-f.toX)>24||abs(y-f.toY)>24||clearance(x,y)<2){depart(f);continue;}
             f.toX=x;f.toY=y;
@@ -177,6 +186,7 @@ final class Fireflies extends Atmosphere {
         float force=min(1,abs(dy)/14f);
         for(int i=0;i<count;i++){
             Fly f=flies[i];
+            if(f.circling&&!panel)continue;
             if(f.y<low||f.y>high||f.x<left||f.x>right||time<f.bumpUntil)continue;
             if(!chance((panel?.85f:.18f+.7f*force)*(1-.42f*f.nerve)))continue;
             if(panel&&f.perch!=0){
@@ -190,25 +200,36 @@ final class Fireflies extends Atmosphere {
             flight(f,2.3f+force*2);
         }
     }
-    // A passing insect occasionally notices an O. Only attempt the detour
-    // when the top, bottom and at least one flank have room for the whole body.
+    private boolean room(Area a){
+        float x=(a.l+a.r)*.5f,mid=(a.t+a.b)*.5f;
+        return clearance(x,a.t-2.6f)>=2&&clearance(x,a.b+2.6f)>=2&&
+            max(clearance(a.l-3.7f,mid),clearance(a.r+3.7f,mid))>=2;
+    }
     private boolean notice(Fly f){
         if(time<nextLoop||focus<.35f)return false;
+        // A single chance per encounter, even if a title contains several Os.
+        // Reservoir sampling weights nearby letters without favouring layout order.
+        Area picked=null;
+        float total=0;
         for(int i=0;i<areas();i++){
             Area a=bounds(i);
             if(a.kind!=CAPITAL_O)continue;
-            float x=(a.l+a.r)*.5f,y=a.t-2.6f,mid=(a.t+a.b)*.5f;
-            if(hypot(x-f.x,y-f.y)>82||crowded(f,x,y)||clearance(x,y)<2||clearance(x,a.b+2.6f)<2||
-                max(clearance(a.l-3.7f,mid),clearance(a.r+3.7f,mid))<2||!chance(.06f+.1f*f.curiosity))continue;
-            release(f);
-            f.perch=a.id;f.u=.5f;f.side=0;f.toX=x;f.toY=y;
-            f.rx=(a.r-a.l)*.5f+3.7f;f.ry=(a.b-a.t)*.5f+2.6f;
-            f.turns=chance(.74f)?2:3;f.direction=chance(.5f)?1:-1;
-            nextLoop=time+rand(115,320);
-            flight(f,1.24f);
-            return true;
+            float x=(a.l+a.r)*.5f,y=a.t-2.6f;
+            float distance=(float)hypot(x-f.x,y-f.y);
+            if(distance>72||crowded(f,x,y)||!room(a))continue;
+            if(picked==null&&!chance(.045f+.065f*f.curiosity))return false;
+            float weight=1-distance/100;
+            total+=weight;
+            if(picked==null||chance(weight/total))picked=a;
         }
-        return false;
+        if(picked==null)return false;
+        release(f);
+        f.perch=picked.id;f.u=.5f;f.side=0;f.toX=(picked.l+picked.r)*.5f;f.toY=picked.t-2.6f;
+        f.rx=(picked.r-picked.l)*.5f+3.7f;f.ry=(picked.b-picked.t)*.5f+2.6f;
+        f.turns=chance(.74f)?2:3;f.direction=chance(.5f)?1:-1;
+        nextLoop=time+rand(150,360);
+        flight(f,1.24f);
+        return true;
     }
     private void circle(Fly f,float t){
         float angle=t*f.turns*(float)(2*PI);

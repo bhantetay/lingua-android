@@ -30,8 +30,19 @@ public class CapitalLoopTest {
             int passes=0;
             starts++;
             if(starts==3){
+                float phase=f.elapsed,direction=f.direction,x=f.x,y=f.y;
+                float priorOffset=0;
+                for(float dy:new float[]{-3,-18,-46,15,36,4,0}){
+                    a.disturb(0,0,147,138,dy-priorOffset,false);
+                    a.layout(147,138);a.area(67,58+dy,81,75+dy,33,CAPITAL_O);
+                    a.settle(72,1);
+                    assert f.circling&&f.turns>0&&f.elapsed==phase&&f.direction==direction;
+                    assert abs(f.y-(y+dy))<.001f&&abs(f.x-x)<.001f;
+                    priorOffset=dy;
+                }
+                // A new binding at the same coordinates cannot inherit this orbit.
                 a.layout(147,138);
-                a.area(67,55,81,72,33,CAPITAL_O);
+                a.area(67,58,81,75,34,CAPITAL_O);
                 a.settle(72,1);
                 assert !f.circling&&f.turns==0;
                 break;
@@ -48,6 +59,25 @@ public class CapitalLoopTest {
             assert f.flying()&&f.perch==0&&f.turns==0;
         }
         assert starts==3;
-        System.out.println("Capital O turns, departure, cooldown, scrolling and quiet reading passed");
+        int left=0,right=0;
+        for(int seed=0;seed<28;seed++){
+            Fireflies s=new Fireflies(seed);
+            s.layout(180,144);
+            s.area(57,64,70,80,2,CAPITAL_O);s.area(110,64,123,80,3,CAPITAL_O);
+            s.settle(100,1);
+            Fly f=null;
+            for(int j=0;j<18000&&(f=orbit(s))==null;j++)s.step(.05f);
+            assert f!=null;
+            if(f.perch==2)left++;else if(f.perch==3)right++;
+            s.layout(180,144);
+            if(seed%2==0){
+                s.area(57,64,70,80,2,CAPITAL_O);s.area(110,64,123,80,3,CAPITAL_O);
+                s.panel(59,17);
+            }
+            s.settle(100,1);
+            assert !f.circling&&f.turns==0;
+        }
+        assert left>4&&right>4;
+        System.out.println("Capital O scroll, exit, panel, rebind and choices passed ("+left+" left, "+right+" right)");
     }
 }

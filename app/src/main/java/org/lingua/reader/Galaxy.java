@@ -29,6 +29,7 @@ final class Galaxy extends Atmosphere {
             wait=r.nextFloat()*43;
         }
     }
+    final long seed;
     private final Star[] stars=new Star[LIMIT];
     private final Random random;
     private int count;
@@ -37,7 +38,7 @@ final class Galaxy extends Atmosphere {
     static final float PASS=1.35f;
 
     Galaxy(long seed){
-        random=new Random(seed);
+        this.seed=seed;random=new Random(seed);
         for(int i=0;i<LIMIT;i++)stars[i]=new Star(random,i);
         meteorIn=45+random.nextFloat()*140;
     }
@@ -119,6 +120,7 @@ final class Galaxy extends Atmosphere {
         }else if(focus>=.7f&&height>=300&&abs(shift)<.25f&&(meteorIn-=dt*level/.6f)<=0)meteor();
         position(dt,false);
     }
+    float lightTime(){return time;}
     int delay(){
         if(count==0||focus<.1f||focus<=.26f&&still>=25)return 0;
         if(meteorAge>=0||abs(shift)>.2f)return 22;

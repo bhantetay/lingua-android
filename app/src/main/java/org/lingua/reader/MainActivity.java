@@ -7576,6 +7576,7 @@ public class MainActivity extends Activity {
         }
         void render(){
             if(preview.getChildCount()>1)preview.removeViewAt(1);
+            bookshelf.setBackground(null);
             details.removeAllViews();
             boolean galaxy=mode==2;
             note(details,mode==0?"No ambient lights.":galaxy?"A familiar night sky shifts gently as you scroll.":"Soft lights explore Lingua and settle as you read.");
