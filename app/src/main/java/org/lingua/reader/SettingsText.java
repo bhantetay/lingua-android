@@ -16,6 +16,13 @@ final class SettingsText {
             case "Explanations and custom actions":return "คำอธิบายและการทำงานที่กำหนดเอง";
             case "Privacy, backups and updates":return "ความเป็นส่วนตัว การสำรองข้อมูล และการอัปเดต";
             case "Motion preview":return "ตัวอย่างภาพเคลื่อนไหว";
+            case "Atmosphere":return "บรรยากาศ";
+            case "Fireflies":return "หิ่งห้อย";
+            case "Stillness":return "นิ่งสงบ";
+            case "Intensity":return "ความเข้ม";
+            case "Soft lights drift between books on your Library shelf.":return "แสงนวลลอยไปมาระหว่างหนังสือบนชั้นในคลังหนังสือ";
+            case "Motion is paused by Android.":return "Android หยุดภาพเคลื่อนไหวชั่วคราว";
+            case "Done":return "เสร็จสิ้น";
             case "Off in Android":return "ปิดใน Android";
             case "Save a word":return "บันทึกคำ";
             case "Copy research prompt":return "คัดลอกคำสั่งค้นคว้า";
@@ -37,7 +44,6 @@ final class SettingsText {
             case "About app":return "เกี่ยวกับแอป";
             case "Privacy policy":return "นโยบายความเป็นส่วนตัว";
             case "Appearance":return "การแสดงผล";
-            case "App theme":return "ธีมแอป";
             case "Automatic":return "อัตโนมัติ";
             case "Light":return "สว่าง";
             case "Dark":return "มืด";

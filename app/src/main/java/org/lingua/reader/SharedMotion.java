@@ -25,7 +25,7 @@ final class SharedMotion {
         final float density;
         float position;
         private ValueAnimator travel;
-        public Tabs(Context context){this(context,Design.LIGHT_ACCENT,-1);}
+        public Tabs(Context context){this(context,Design.DARK_ACCENT,-1);}
         Tabs(Context context,int color,float start){
             super(context);
             setGravity(Gravity.CENTER_VERTICAL);

@@ -22,7 +22,7 @@ Lingua is an editorial reading instrument, not a dashboard or collection of tile
 | Margin / control radius / sheet radius | 20 / 6 / 16dp |
 | Touch target | 48dp for buttons and rows; compact drag grip is a dedicated gesture area |
 
-Use native sans-serif with Thai fallback; serif reserved for Latin book display titles and typographic cover treatments. No artificial letter spacing for Thai. Respect Android text scaling. Body and controls should wrap rather than clip at larger font sizes. Use underlined text tabs rather than filled pills. Avoid chevrons on immediate commands; reserve them for rows opening another level. Light and dark themes share geometry. Existing reader theme/typography overrides are intentionally retained.
+Use native sans-serif with Thai fallback; serif reserved for Latin book display titles and typographic cover treatments. No artificial letter spacing for Thai. Respect Android text scaling. Body and controls should wrap rather than clip at larger font sizes. Use underlined text tabs rather than filled pills. Avoid chevrons on immediate commands; reserve them for rows opening another level. The app and reader use the dark tokens throughout, independent of Android’s appearance. Light values in the table are historical. Preserve explicit dark reader colours, typography, wallpaper and book-specific cover matching. Retain legacy day settings on disk.
 
 ## Interaction principles
 

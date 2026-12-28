@@ -4,6 +4,15 @@ import java.util.*;
 
 public class ResearchOverviewTest {
     public static void main(String[] args)throws Exception{
+        // The valley uses the active pair’s grouped word count, even for an empty dictionary.
+        org.json.JSONArray multi=new org.json.JSONArray();
+        for(String[] pair:new String[][]{{"Thai","English","one"},{"Sinhala","English","one"},
+                {"Sinhala","English","one"},{"Sinhala","English","two"},{"Sinhala","French","three"}})
+            multi.put(new org.json.JSONObject().put("source",pair[0]).put("target",pair[1]).put("word",pair[2]).put("meaning","test"));
+        for(String source:new String[]{"Thai","Sinhala","Pāli"}){
+            ResearchIndex profile=new ResearchIndex(multi.toString(),"[]",e->e.optString("word"),new StudyProfile(source,"English"));
+            assert profile.total==(source.equals("Thai")?1:source.equals("Sinhala")?2:0);
+        }
         String row="{\"word\":\"test\",\"meaning\":\"example\",\"researchId\":\"abc\"}";
         String snapshot="["+row+","+row+"]";
         ResearchIndex index=new ResearchIndex(snapshot,"[]",e->e.optString("word"));

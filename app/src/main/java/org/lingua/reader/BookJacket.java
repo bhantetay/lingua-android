@@ -10,10 +10,12 @@ import android.widget.FrameLayout;
 /** Draw the crease and paper edge on the artwork itself, including photographic covers. */
 final class BookJacket extends FrameLayout {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    final String bookId;
     private final float density;
     private LinearGradient binding;
-    public BookJacket(Context context){
-        super(context);
+    public BookJacket(Context context){this(context,null);}
+    BookJacket(Context context,String bookId){
+        super(context);this.bookId=bookId;
         density=getResources().getDisplayMetrics().density;
         setClipToOutline(true);
     }

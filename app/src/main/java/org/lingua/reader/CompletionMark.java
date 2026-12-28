@@ -19,7 +19,7 @@ final class CompletionMark extends View {
     private ValueAnimator animation;
 
     public CompletionMark(Context context){
-        this(context,Kind.CHECK,Design.LIGHT_ACCENT,Design.LIGHT_SURFACE);
+        this(context,Kind.CHECK,Design.DARK_ACCENT,Design.DARK_SURFACE);
     }
     CompletionMark(Context context,Kind kind,int fill,int contrast){
         super(context);

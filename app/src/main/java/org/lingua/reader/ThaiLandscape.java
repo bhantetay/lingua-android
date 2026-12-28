@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.util.LruCache;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import androidx.core.graphics.PathParser;
@@ -24,7 +25,15 @@ final class ThaiLandscape extends View {
         new LinkedBlockingQueue<>(),r->new Thread(()->{
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);r.run();
         },"Thai landscape"));
-    private static volatile ThaiPanorama latest;
+    // Different dictionaries at the same growth stage can reuse the same scene.
+    // At 720px this holds three recent word counts. A minute change replaces the
+    // old version in place. No dictionary contents or Activity references are cached.
+    private static final LruCache<Integer,ThaiPanorama> SCENES=new LruCache<Integer,ThaiPanorama>(8*1024){
+        @Override protected int sizeOf(Integer words,ThaiPanorama p){
+            return (p.sky.getAllocationByteCount()+p.land.getAllocationByteCount()+p.bank.getAllocationByteCount()
+                +p.clouds.getAllocationByteCount()+p.lake.getAllocationByteCount()+1023)/1024;
+        }
+    };
     private final int words;
     private final PowerManager power;
     private final Rect visible=new Rect();
@@ -34,7 +43,7 @@ final class ThaiLandscape extends View {
     private static final int ROWS=80;
     private final float[] ripples=new float[8*(ROWS+1)];
     private final float[] dots=new float[224*4];
-    private final Runnable clock=this::refresh;
+    private final Runnable clock=()->refresh(true);
     private ThaiPanorama scene;
     private Runnable pending;
     private int request;
@@ -48,14 +57,23 @@ final class ThaiLandscape extends View {
         Calendar time=Calendar.getInstance();
         return 60*time.get(Calendar.HOUR_OF_DAY)+time.get(Calendar.MINUTE);
     }
-    // A first visit to Personal normally precedes Research. Warm one frame only,
-    // not a clock or a second cache, and coalesce with an immediate tab change.
+    // The single worker rechecks the cache in case Personal just prepared this scene.
+    private static ThaiPanorama render(int width,int time,int words){
+        ThaiPanorama p=SCENES.get(words);
+        if(matches(p,width,time,words))return p;
+        p=new ThaiPanorama(new ValleyLight(time,words),width);
+        SCENES.put(words,p);
+        return p;
+    }
+    // Called on the main thread. Keep just the latest queued warm-up, even when
+    // a previous dictionary is still rendering. Never capture the activity.
+    private static Runnable warmup;
     static void warm(int screenWidth,int count){
         int words=min(count,3000),width=min(1080,max(540,screenWidth));
-        if(latest!=null||WORKER.getActiveCount()!=0||!WORKER.getQueue().isEmpty())return;
-        WORKER.execute(()->{
-            if(latest==null)latest=new ThaiPanorama(new ValleyLight(minute(),words),width);
-        });
+        if(warmup!=null)WORKER.remove(warmup);
+        if(matches(SCENES.get(words),width,minute(),words))return;
+        warmup=()->render(width,minute(),words);
+        WORKER.execute(warmup);
     }
     public ThaiLandscape(Context context){this(context,0);}
     ThaiLandscape(Context context,int count){
@@ -63,8 +81,6 @@ final class ThaiLandscape extends View {
         words=max(0,min(count,3000));
         power=context.getSystemService(PowerManager.class);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        ThaiPanorama cached=latest;
-        if(cached!=null&&cached.light.words==words)scene=cached;
         Random random=new Random(713);
         for(int i=0;i<dots.length;i++)dots[i]=random.nextFloat();
     }
@@ -75,19 +91,15 @@ final class ThaiLandscape extends View {
     }
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         super.onSizeChanged(w,h,oldW,oldH);
-        if(scene==null){
-            ValleyLight l=new ValleyLight(minute(),words);
-            brush.setShader(new LinearGradient(0,0,0,max(h,1),new int[]{l.zen,l.horizon,l.deep},null,Shader.TileMode.CLAMP));
-        }
-        refresh();
+        refresh(false);
     }
     @Override public void onVisibilityAggregated(boolean shown){
         super.onVisibilityAggregated(shown);
-        if(shown)refresh();else stop();
+        if(shown)refresh(false);else stop();
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(focused)refresh();else moving=false;
+        if(focused)refresh(false);else moving=false;
     }
     @Override protected void onAttachedToWindow(){
         super.onAttachedToWindow();
@@ -101,22 +113,29 @@ final class ThaiLandscape extends View {
         moving=false;removeCallbacks(clock);request++;
         if(pending!=null){WORKER.remove(pending);pending=null;}
     }
-    private void refresh(){
+    private void refresh(boolean ticking){
         stop();
         if(!isAttachedToWindow()||!isShown()||getWindowVisibility()!=VISIBLE||getWidth()==0)return;
         moving=hasWindowFocus()&&ValueAnimator.areAnimatorsEnabled()&&(power==null||!power.isPowerSaveMode());
         postDelayed(clock,60040-System.currentTimeMillis()%60000);
         int width=min(1080,max(540,getWidth())),time=minute(),count=words,ticket=request;
-        ThaiPanorama cached=latest;
+        ThaiPanorama cached=SCENES.get(count);
         if(matches(cached,width,time,count)){scene=cached;invalidate();return;}
+        // A retained view can still contain yesterday's light. Drop it before
+        // the first draw, even if the worker hasn't finished the new artwork.
+        if(scene==null||!scene.light.canShow(time,ticking)){
+            scene=null;
+            ValleyLight l=new ValleyLight(time,count);
+            brush.setShader(new LinearGradient(0,0,0,max(getHeight(),1),new int[]{l.zen,l.horizon,l.deep},null,Shader.TileMode.CLAMP));
+            invalidate();
+        }
         WeakReference<ThaiLandscape> target=new WeakReference<>(this);
         pending=()->{
-            ThaiPanorama prior=latest;
-            ThaiPanorama next=matches(prior,width,time,count)?prior:new ThaiPanorama(new ValleyLight(time,count),width);
-            latest=next;
+            ThaiPanorama next=render(width,minute(),count);
             MAIN.post(()->{
                 ThaiLandscape v=target.get();
                 if(v!=null&&v.request==ticket&&v.isAttachedToWindow()){
+                    if(next.light.minute!=minute()){v.refresh(false);return;}
                     if(v.scene==null&&v.moving){
                         v.setAlpha(.35f);v.animate().alpha(1).setDuration(180).start();
                     }

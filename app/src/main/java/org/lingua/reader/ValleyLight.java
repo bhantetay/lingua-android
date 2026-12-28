@@ -50,6 +50,11 @@ final class ValleyLight {
         glint=mix(field,sun,.54);
         green=mix(forest,field,.27+.08*rise(5.2,7.9,h)*rise(19.25,16.55,h));
     }
+    // Keep a still-visible frame during an ordinary minute tick, even across midnight.
+    // On entry or after a clock jump, only the current minute may be shown.
+    boolean canShow(int now,boolean ticking){
+        return minute==now||(ticking&&(minute+1)%1440==now);
+    }
     static double clamp(double v){return max(0,min(1,v));}
     static double rise(double lo,double hi,double v){
         double t=clamp((v-lo)/(hi-lo));

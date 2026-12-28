@@ -1,8 +1,8 @@
-A new Research home
-See what needs your attention first. Create a batch, return to one in progress or review a reply.
-A living Thai landscape
-Follow the light from dawn to night. As you save Thai words, watch the valley grow from rice terraces to a lakeside village.
-Your words and replies
-Check your progress under Your words. Use Import results to paste a reply, choose a file or open the research inbox.
-Dictionary sync
-Tap the sync line to check Google Sheets. Changes that need your decision appear at the top of Research.
+Fireflies on your bookshelf
+Open Settings → Appearance → Atmosphere to try Fireflies in the Library. Adjust the intensity in the live preview or turn them off for Stillness.
+Dark throughout Lingua
+The app and reader now use dark mode. Your night reading colours, font choices and cover matching stay in place.
+One valley for every language
+The Research landscape grows with the words you save in each language pair.
+Light that follows your day
+Lingua prepares the valley for the current local time when you return, even if you start on a different tab.

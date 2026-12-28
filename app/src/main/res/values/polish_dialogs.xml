@@ -1,12 +1,4 @@
 <resources>
-    <style name="LinguaDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:colorAccent">#345989</item>
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:windowAnimationStyle">@style/LinguaDialogMotion</item>
-        <item name="android:colorBackground">#FDFCF9</item>
-        <item name="android:textColorPrimary">#222326</item>
-        <item name="android:textColorSecondary">#656971</item>
-    </style>
     <style name="LinguaDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#A4C4EF</item>
         <item name="android:fontFamily">sans-serif</item>

@@ -16,8 +16,9 @@ Reference: https://github.com/PyThaiNLP/thai-g2p-wiktionary-corpus ; https://cre
 
 | Surface / control | Code path and change | Acceptance test on device |
 | --- | --- | --- |
-| App theme | `colors`, `base` | Switch day/night/system and inspect all screens; contrast at large font scales |
-| Reader modes and theme | `readerMode`, `themeBackground`, `readerColors`, `refreshLiveReader`, `closeAppearance` | Change theme while reading; toolbar and audio bar update; no unexpected navigation |
+| Dark interface | `colors`, `base`, `LinguaBase` | Launch under both Android system themes and with old preferences. Verify dark startup, dialogs and reader. |
+| Atmosphere | `atmosphereOptions`, `showLibrary`, `FireflyShelf`, `Fireflies` | Default off. Compare the live preview and Library grid/list, change intensity, scroll, open a menu, search and return. Verify no motion with animations disabled or battery saver active. |
+| Reader presets | `ap`, `themeBackground`, `readerColors`, `refreshLiveReader`, `closeAppearance` | Change theme while reading; toolbar and audio bar update; no unexpected navigation |
 | Reader colours | `roleColor`, `segments`, `styleReading`, `refreshLiveReader` | Try each colour role with a saved/learned/selected word; confirm it affects the corresponding element |
 | Fonts | `fontPref`, `numberPref`, `readingFont`, `styleReading` | Choose source/target typography; only languages of current book exposed; show parallel text to see target typography. Existing default fallback retained. Device fonts may fall back for Thai glyphs. |
 | Custom font and wallpaper | `importAppearance`, `applyWallpaper` | Import valid and invalid files, reopen book, remove wallpaper; inspect image sizing |
@@ -41,7 +42,7 @@ Reference: https://github.com/PyThaiNLP/thai-g2p-wiktionary-corpus ; https://cre
 
 ## Settings and reader controls
 
-Settings uses seven destinations. The theme button switches directly between light and dark. Interface restores automatic theme selection. Android Back returns from a section to the Settings index.
+Settings uses nine destinations. Appearance offers an opt-in Fireflies trial for the Library. Lingua always uses the dark interface. Android Back returns from a section to the Settings index.
 
 | Destination | Behavior and checks |
 | --- | --- |
@@ -66,7 +67,7 @@ Settings now has nine destinations. Search follows visible controls in the activ
 | Destination | Behaviour to verify |
 | --- | --- |
 | Languages | Switch dictionary and download offline packs. Existing books retain their language pairs. |
-| Appearance | Check theme, motion and the current book preview. Closing the preview returns to Settings without recording a visit. |
+| Appearance | Check Atmosphere, motion and the current book preview. Closing the preview returns to Settings without recording a visit. |
 | Reading | Change layout, paragraph display and assistance. Thai-specific assistance follows the dictionary language. |
 | Audio | Confirm voice, engine and playback controls. Thai Tone Flow controls stay separate. |
 | Translation | Check accounts, Gemini on tap, Word lookup and AI actions. Free models only takes priority. |
