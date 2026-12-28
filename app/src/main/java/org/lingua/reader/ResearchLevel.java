@@ -118,7 +118,7 @@ enum ResearchLevel {
         String notes=detail.optString("usage");
         if(notes.isEmpty())notes=row.optString("usage");
         else if(UsageLabels.read(notes).isEmpty())notes=UsageLabels.format(UsageLabels.read(row.optString("usage")),notes);
-        for(String key:ResearchFile.SENSE)if(!detail.optString(key).isEmpty()){
+        for(String key:ResearchFile.SENSE)if(!EntryText.researchValue(key,detail.optString(key)).isEmpty()){
             String oldValue=detail.optString(key),incoming=row.optString(key);
             if(key.equals("grammar")&&!GrammarUses.label(incoming).isEmpty()&&GrammarUses.label(oldValue).isEmpty()){
                 row.put(key,incoming.substring(0,incoming.indexOf(']')+1)+" "+oldValue);

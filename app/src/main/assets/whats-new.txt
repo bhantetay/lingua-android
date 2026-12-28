@@ -1,8 +1,8 @@
-Research at a glance
-Check sync, start a batch or bring in a ChatGPT reply from one place. Words awaiting a Sheets decision are set aside in new batches.
-Choose what to keep
-Compare each meaning, use Sheets, keep your wording, edit or decide later. Your choices stay on this phone until you confirm.
-Automatic dictionary sync
-With automatic sync on, Lingua checks when you return, after edits, on reconnect and every minute while open. Routine updates can continue during review.
-Compare shared translations
-See readings and usage side by side, compare examples and open the original entries directly.
+Come back when you’re ready
+Copy a prompt, then keep reading or close Lingua. Your batch stays in Research so you can paste the reply later.
+Find the right batch
+See the words and research level in each open batch. Recopy the original prompt if your clipboard has changed.
+See when results arrive
+A dot on Research marks a reply received through linked Google Sheets. Ready batches appear first so you can review them.
+Cleaner dictionary entries
+Empty literal meanings and placeholder labels stay out of the way. Genuine literal meanings still appear beneath the headword.

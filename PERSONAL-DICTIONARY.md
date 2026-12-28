@@ -382,6 +382,16 @@ The entry viewer prepares the two neighbouring pages while idle and loads closed
 
 The linked dictionary uses the **Dictionary** tab. A prompt with direct delivery enabled returns through **Research results** in that workbook. Sending or importing rows uses **Research inbox** in the separately chosen research workbook. The latter may be a different file. Lingua shows the end of each linked file ID and provides a way to open the file. Linking one never implicitly links the other.
 
+### Returning to a batch
+
+After copying a prompt, continue using Lingua or open ChatGPT. Send the prompt there. Copying does not start a remote job. Return to Research at any time, including after restarting Lingua. Open batches show a sample of the words, the research level and the remaining word count. Expand the other batches to switch between them. Lingua uses the existing local history of up to 100 events and matches words by revision and sense. Completion, closing a batch or clearing the waiting list removes the corresponding shortcut.
+
+- **Manual reply** ends with Import. Paste the complete reply from the matching batch, or recopy its prompt. If a reply belongs to a different batch, Lingua offers to review it separately.
+- **Direct Google Sheets delivery** ends with Review. With Automatic sync and Receive changes enabled, the next successful check for the linked dictionary picks up the reply. A dot on Research and a Review results action indicate that the reply is available on this phone. Ready batches appear first. Open Delivery help for manual recovery if ChatGPT could not write the reply. Saving changes still requires confirmation.
+- **Research inbox** opens the workbook selected when the rows were sent. Older batches without that information use the currently selected research workbook.
+
+The research prompt asks for literal meanings only when supported by the language. Research imports ignore blank labels, punctuation and placeholder values in that field. Existing empty labels stay hidden and a blank reply leaves an earlier literal gloss intact.
+
 ### Timing
 
 The existing Automatic sync and Receive changes choices are preserved. When automatic sync is enabled, opening Lingua, returning to the foreground, entering Dictionary from another tab or regaining a network connection requests a check for the active language pair. Local edits are grouped for about 1.5 seconds. Rapid visits share a running check or wait briefly. The next foreground check is scheduled a minute after completion. Android can delay callbacks. Checks stop when the activity stops. There is no closed-app dictionary polling service. A manual check can request Google sign-in. Automatic checks never launch a sign-in dialog.

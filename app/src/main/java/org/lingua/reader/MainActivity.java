@@ -2553,6 +2553,7 @@ public class MainActivity extends Activity {
             tab.setTextSize(Design.LABEL);
             tab.setPadding(0,d(4),0,d(4));
             stripTab(tab,i==dictionaryTab);
+            if(i==3){researchTab=tab;updateResearchTab();}
             weight(tabs,tab);
         }
         add(top,tabs);
@@ -2615,32 +2616,33 @@ public class MainActivity extends Activity {
             labels.add(when+" · "+keys.size()+" awaiting · "+event.optString("action"));
         }
         if(batches.isEmpty()){showWords();toast("No prompts are waiting");return;}
-        java.util.function.IntConsumer choose=i->{
-            JSONObject batch=batches.get(i);
-            List<String> keys=ResearchInbox.active(batch,active);
-            String exact=promptArchive().getString(batch.optString("promptKey"),"");
-            if(!exact.isEmpty()){
-                Runnable copy=()->copyBatch(exact,"Original prompt copied");
-                if(keys.size()<batch.optJSONArray("keys").length())
-                    confirmSheet("Copy the whole batch?","This includes words that have already been processed.","Copy original",copy);
-                else copy.run();
-                return;
-            }
-            confirmSheet("Rebuild this prompt?","The original prompt was not saved. Use today's instructions for the remaining words, without saved translations, book passages or Google Sheets access.","Copy rebuilt prompt",()->{
-                String snapshot=prefs.getString("vocab","[]"),standard=researchStandard();
-                LinearLayout origin=body;StudyProfile pair=study;
-                io.execute(()->{
-                    try{
-                        ResearchLevel level=ResearchLevel.STANDARD;
-                        for(ResearchLevel option:ResearchLevel.values())if(option.prefix.equals(batch.optString("level")))level=option;
-                        String prompt=ResearchInbox.rebuild(new JSONArray(snapshot),keys,pair,level,standard);
-                        runOnUiThread(()->{if(body==origin&&study==pair&&researchCurrent(snapshot))copyBatch(prompt,"Rebuilt prompt copied");});
-                    }catch(Exception error){runOnUiThread(()->{if(body==origin)toast("Could not rebuild this batch. Prepare a new one.");});}
-                });
-            });
-        };
+        java.util.function.IntConsumer choose=i->recopyBatch(batches.get(i));
         if(batches.size()==1)choose.accept(0);
         else sheetMenu("Recopy prompt",labels.toArray(new String[0]),choose);
+    }
+    private void recopyBatch(JSONObject batch){
+        if(currentResearchKeys==null)return;
+        List<String> keys=ResearchInbox.active(batch,currentResearchKeys);
+        String exact=promptArchive().getString(batch.optString("promptKey"),"");
+        if(!exact.isEmpty()){
+            Runnable copy=()->copyBatch(exact,"Original prompt copied");
+            if(keys.size()<batch.optJSONArray("keys").length())
+                confirmSheet("Copy the whole batch?","This includes words that have already been processed.","Copy original",copy);
+            else copy.run();
+            return;
+        }
+        confirmSheet("Rebuild this prompt?","The original prompt was not saved. Use today's instructions for the remaining words, without saved translations, book passages or Google Sheets access.","Copy rebuilt prompt",()->{
+            String snapshot=prefs.getString("vocab","[]"),standard=researchStandard();
+            LinearLayout origin=body;StudyProfile pair=study;
+            io.execute(()->{
+                try{
+                    ResearchLevel level=ResearchLevel.STANDARD;
+                    for(ResearchLevel option:ResearchLevel.values())if(option.prefix.equals(batch.optString("level")))level=option;
+                    String prompt=ResearchInbox.rebuild(new JSONArray(snapshot),keys,pair,level,standard);
+                    runOnUiThread(()->{if(body==origin&&study==pair&&researchCurrent(snapshot))copyBatch(prompt,"Rebuilt prompt copied");});
+                }catch(Exception error){runOnUiThread(()->{if(body==origin)toast("Could not rebuild this batch. Prepare a new one.");});}
+            });
+        });
     }
     private void receiveDelivery(String token,String id,SharedPreferences state){
         if(state!=pilotPrefs()||!state.getBoolean("notes",false)||!fullSync())return;
@@ -2649,7 +2651,7 @@ public class MainActivity extends Activity {
             JSONArray inbox=null;
             for(int i=requests.length()-1;i>=0;i--){
                 JSONObject event=requests.getJSONObject(i);
-                if(event.optBoolean("closed")||!id.equals(event.optString("workbook"))||event.optBoolean("received"))continue;
+                if(event.optBoolean("closed")||event.optBoolean("imported")||!id.equals(event.optString("workbook"))||event.optBoolean("received"))continue;
                 String batch=event.getString("delivery");
                 if(!batch.matches("[a-f0-9]{16}"))continue;
                 if(inbox==null)inbox=ResearchSheets.delivery(token,id);
@@ -2667,17 +2669,18 @@ public class MainActivity extends Activity {
                 ResearchBatch.Result result=ResearchBatch.review(raw,new JSONArray(snapshot));
                 result.delivery=batch;
                 runOnUiThread(()->{
-                    if(!foreground||isDestroyed()||isFinishing()||!state.getBoolean("notes",false)
+                    if(!foreground||isDestroyed()||isFinishing()||state!=pilotPrefs()||!state.getBoolean("notes",false)
                             ||!id.equals(pilotPrefs().getString("id",""))||!snapshot.equals(prefs.getString("vocab","[]")))return;
                     JSONArray history=batchHistory();
                     for(int j=0;j<history.length();j++){
                         JSONObject current=history.optJSONObject(j);
-                        if(current==null||!batch.equals(current.optString("delivery"))||current.optBoolean("closed")||current.optBoolean("received"))continue;
+                        if(current==null||!batch.equals(current.optString("delivery"))||current.optBoolean("closed")||current.optBoolean("imported")||current.optBoolean("received"))continue;
                         try{
                             current.put("received",true).put("action","Research received from Google Sheets")
-                                .put("when",System.currentTimeMillis()).put("count",result.changes.size());
+                                .put("receivedAt",System.currentTimeMillis());
                             state.edit().putString("reply."+batch,raw).apply();
                             prefs.edit().putString(study.key("batchHistory"),history.toString()).apply();
+                            updateResearchTab();
                             toast("Research received from Google Sheets · Open Research");
                             if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)showWords();
                         }catch(JSONException ignored){toast("Check research history");}
@@ -2689,21 +2692,95 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{if(foreground&&!isDestroyed())toast("Check Research results in Sheets or paste the JSON reply");});
         }
     }
-    private void deliveryRows(LinearLayout col){
+    private TextView researchTab;
+    private void updateResearchTab(){
+        if(researchTab==null||screen!=2)return;
+        SharedPreferences state=pilotPrefs();
+        String workbook=state.getString("id","");
+        boolean ready=false;
         JSONArray history=batchHistory();
         for(int i=history.length()-1;i>=0;i--){
             JSONObject event=history.optJSONObject(i);
-            if(event==null||!event.optBoolean("received")||event.optBoolean("closed")
-                    ||!event.optString("workbook").equals(pilotPrefs().getString("id","")))continue;
-            String batch=event.optString("delivery");
-            if(!pilotPrefs().contains("reply."+batch))continue;
-            gap(col,8);
-            add(col,text("Research received from Google Sheets",Design.SECTION,ink,true));
-            toolRow(col,"circle-check","View results · "+java.text.DateFormat.getDateTimeInstance(3,3).format(new Date(event.optLong("when"))),true,
-                ()->reviewBatch(pilotPrefs().getString("reply."+batch,""),false,batch));
-            divider(col);
+            if(event!=null&&ResearchSessions.available(event,workbook,id->state.contains("reply."+id))){ready=true;break;}
+        }
+        researchTab.setText(ready?"Research •":"Research");
+        researchTab.setContentDescription(ready?"Research, results ready to review":"Research");
+    }
+    private void resumeResearch(LinearLayout col,ResearchIndex index){
+        SharedPreferences state=pilotPrefs();
+        List<ResearchSessions.Batch> batches=ResearchSessions.list(batchHistory(),index.activeWords,index.receipts,
+            state.getString("id",""),id->state.contains("reply."+id));
+        if(batches.isEmpty())return;
+        gap(col,12);divider(col);gap(col,16);
+        addBatch(col,batches.get(0));
+        if(batches.size()==1)return;
+        LinearLayout more=vertical();
+        int others=batches.size()-1;
+        disclosureRow(col,more,unit(others,"other batch","other batches"),false,open->{
+            if(!open||more.getChildCount()!=0)return;
+            for(int i=1;i<batches.size();i++){
+                divider(more);gap(more,14);
+                addBatch(more,batches.get(i));
+            }
+        });
+    }
+    private String batchLabel(ResearchSessions.Batch batch){
+        return unit(batch.words,"word","words")+(batch.level.isEmpty()?"":" · "+batch.level);
+    }
+    private void addBatch(LinearLayout parent,ResearchSessions.Batch batch){
+        JSONObject event=batch.event;
+        long when=batch.ready?event.optLong("receivedAt",event.optLong("when")):event.optLong("when");
+        boolean sheets=event.has("delivery");
+        String title=batch.ready?"Ready to review":event.has("applied")?"Partly imported":sheets?"Awaiting Sheets reply":
+            "Share opened".equals(event.optString("action"))?"Prompt prepared":"Awaiting results";
+        LinearLayout heading=horizontal();
+        heading.addView(new Glyph(batch.ready?"circle-check":"clock",accent),d(18),d(18));space(heading,9);
+        weight(heading,sectionTitle(title));add(parent,heading);gap(parent,5);
+        add(parent,text(batchLabel(batch)+(when==0?"":" · "+stamp(when)),13,muted,false));
+        if(!batch.preview.isEmpty()){
+            TextView sample=text(batch.preview,16,ink,false);sample.setSingleLine();sample.setEllipsize(TextUtils.TruncateAt.END);
+            gap(parent,4);add(parent,sample);
+        }
+        gap(parent,8);researchSteps(parent,batch.ready?3:2,false,sheets);
+        if(batch.ready){
+            String delivery=event.optString("delivery");
+            add(parent,action("Review results",true,()->{
+                if(!event.optString("workbook").equals(pilotPrefs().getString("id","")))return;
+                String raw=pilotPrefs().getString("reply."+delivery,"");
+                if(raw.isEmpty()){showWords();return;}
+                reviewBatch(raw,false,delivery);
+            }));
+        }else if(batch.inbox){
+            String link=event.optString("inbox",prefs.getString(study.key("researchWorkbook"),""));
+            add(parent,action("Check research inbox",false,()->sheetConnection(null,false,link)));
+        }else if(sheets){
+            String id=event.optString("workbook");
+            SharedPreferences sync=pilotPrefs();
+            boolean linked=id.equals(sync.getString("id",""));
+            String message=!linked?"Reconnect the original spreadsheet "+bookLabel(id)+" to receive this reply.":
+                !sync.getBoolean("notes",false)?"Turn on Receive changes in Dictionary sync to receive this reply.":
+                !sync.getBoolean("auto",false)?"Use Sync now in Dictionary sync to check for results.":
+                "Lingua will check for results when it syncs. You can keep reading.";
+            add(parent,text(message,13,muted,false));
+            LinearLayout actions=horizontal();
+            weight(actions,link("Recopy prompt",()->recopyBatch(event)));
+            weight(actions,link("Delivery help",()->{
+                LinearLayout form=studioForm();
+                add(form,text("ChatGPT writes to Research results in spreadsheet "+bookLabel(id)+". Review the reply in Lingua before saving changes.",14,ink,false));
+                gap(form,12);
+                add(form,text("If ChatGPT could not write to Sheets, paste its JSON reply instead.",13,muted,false));
+                Dialog[] box=new Dialog[1];
+                toolRow(form,"clipboard-paste","Paste results instead",true,()->{box[0].dismiss();pasteResearch("",batch);});
+                box[0]=formSheet("Google Sheets delivery",form,"Dictionary sync",d->{d.dismiss();dictionarySync();});
+            }));add(parent,actions);
+        }else{
+            LinearLayout actions=horizontal();
+            weight(actions,action("Paste results",true,()->pasteResearch("",batch)));
+            space(actions,6);weight(actions,link("Recopy prompt",()->recopyBatch(event)));
+            add(parent,actions);
         }
     }
+
     private void finishDelivery(String batch){finishDelivery(batch,false);}
     private void finishDelivery(String batch,boolean imported){
         if(batch.isEmpty())return;
@@ -2723,10 +2800,16 @@ public class MainActivity extends Activity {
         try{
             JSONArray history=batchHistory();
             event.put("when",System.currentTimeMillis()).put("action",action);
+            if("Google Sheets".equals(action))event.put("inbox",prefs.getString(study.key("researchWorkbook"),""));
             if(table!=null){
                 List<String> keys=ResearchProgress.keys(table);
                 if(keys.isEmpty())return;
-                event.put("keys",new JSONArray(keys));count=keys.size();
+                Set<String> words=new LinkedHashSet<>();
+                for(String row:table.split("\n")){
+                    String[] parts=row.split("\t",3);
+                    if(parts.length>1&&parts[0].length()==21&&parts[0].startsWith("L"))words.add(parts[1]);
+                }
+                event.put("keys",new JSONArray(keys)).put("words",words.size());count=keys.size();
             }
             history.put(event.put("count",count));
             while(history.length()>100){
@@ -2736,7 +2819,9 @@ public class MainActivity extends Activity {
                 history.remove(0);
             }
             prefs.edit().putString(study.key("batchHistory"),history.toString()).apply();
-            if(table!=null&&screen==2&&dictionaryTab==3){batchScope=-1;showWords();}
+            if(table!=null&&screen==2&&dictionaryTab==3){
+                pagePositions.remember("research:"+study.id,0);batchScope=-1;showWords();
+            }
         }catch(JSONException e){toast("Could not record batch");}
     }
     private void researchHistory(Set<String> pending){
@@ -2767,7 +2852,7 @@ public class MainActivity extends Activity {
             if(open>0){
                 String exact=promptArchive().getString(event.optString("promptKey"),"");
                 if(!exact.isEmpty())add(form,link("Copy original prompt",()->copyBatch(exact,"Original prompt copied")));
-                if(!event.optBoolean("received"))add(form,link("Paste reply",()->{dialog[0].dismiss();pasteResearch();}));
+                if(!event.optBoolean("received"))add(form,link(event.has("delivery")?"Paste instead":"Paste reply",()->{dialog[0].dismiss();pasteResearch();}));
             }
             if(open>0)add(form,link("Stop waiting for results ("+open+")",()->{
                 try{event.put("closed",true);}catch(JSONException e){return;}
@@ -2830,7 +2915,7 @@ public class MainActivity extends Activity {
         else{
             currentResearchKeys=index.active;currentReceipts=index.receipts;
             if(batchScope>=0){new BatchSheet(index.byScope,index.pending).open();return;}
-            researchOverview(index.groups,index.total,index.events);
+            researchOverview(index);
         }
         revealTab(slide);
     }
@@ -2857,13 +2942,14 @@ public class MainActivity extends Activity {
                 });
             }).show();
     }
-    private void researchOverview(Map<Integer,List<ResearchProgress.Word>> groups,int total,String events){
+    private void researchOverview(ResearchIndex index){
+        Map<Integer,List<ResearchProgress.Word>> groups=index.groups;
+        int total=index.total;String events=index.events;
         LinearLayout col=scroll();rememberScroll(col,"research:"+study.id);gap(col,8);
         overviewPanel=new SyncPanel(true);add(col,overviewPanel.box);
-        deliveryRows(col);
+        resumeResearch(col,index);
         gap(col,12);divider(col);gap(col,16);
         int complete=groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
-        int waiting=groups.getOrDefault(ResearchProgress.WAITING,Collections.emptyList()).size();
         LinearLayout progress=horizontal();
         weight(progress,sectionTitle("Vocabulary"));
         progress.addView(text(complete+" of "+total+" researched",13,muted,false));add(col,progress);
@@ -2875,10 +2961,6 @@ public class MainActivity extends Activity {
         col.addView(bar,-1,d(5));gap(col,16);
         if(total==0)add(col,text("Save a word to start your first batch.",14,muted,false));
         else add(col,action("Create research batch",true,()->{batchScope=0;showWords();}));
-        if(waiting>0){
-            LinearLayout resume=horizontal();weight(resume,text(waiting+" awaiting results",13,muted,false));
-            resume.addView(link("Copy prompt again",this::recopyPrompt));add(col,resume);
-        }
         gap(col,18);add(col,sectionTitle("ChatGPT replies"));gap(col,4);
         toolRow(col,"clipboard-paste","Paste reply",true,this::pasteResearch);
         toolRow(col,"file-up","Import a file",true,()->dataPicker(196,false,"*/*",""));
@@ -2892,8 +2974,8 @@ public class MainActivity extends Activity {
             String icon=status==ResearchProgress.NEW?"circle-dashed":status==ResearchProgress.PARTIAL?"circle-dot":status==ResearchProgress.WAITING?"clock":"circle-check";
             if(list.isEmpty()&&status==ResearchProgress.PARTIAL)continue;
             reportSection(col,label,list.size(),false,i->{
-                List<Integer> records=list.get(i).records;int index=records.get(0);
-                return vocabularyRow(index,vocab.optJSONObject(index),records,null);
+                List<Integer> records=list.get(i).records;int first=records.get(0);
+                return vocabularyRow(first,vocab.optJSONObject(first),records,null);
             },icon,status==ResearchProgress.WAITING?()->clearAwaiting(list.size(),events):null);
         }
         gap(col,16);divider(col);gap(col,12);
@@ -2905,10 +2987,12 @@ public class MainActivity extends Activity {
             toolRow(col,"undo-2","Undo last research import",true,this::undoResearch);
         }
     }
-    private void researchSteps(LinearLayout parent,int step){
+    private void researchSteps(LinearLayout parent,int step){researchSteps(parent,step,true);}
+    private void researchSteps(LinearLayout parent,int step,boolean animate){researchSteps(parent,step,animate,false);}
+    private void researchSteps(LinearLayout parent,int step,boolean animate,boolean sheets){
         LinearLayout strip=vertical(),labels=horizontal();
         strip.setPadding(d(Design.X3),d(4),d(Design.X3),d(8));
-        String[] names={"Select","Prepare","Research","Import"};
+        String[] names={"Select","Prepare","Research",sheets?"Review":"Import"};
         for(int i=0;i<names.length;i++){
             TextView label=text((i<step?"✓":String.valueOf(i+1))+"\n"+names[i],Design.CAPTION,i==step?ink:i<step?accent:muted,i==step);
             label.setContentDescription(names[i]+(i<step?", completed":i==step?", current step":", upcoming"));
@@ -2918,10 +3002,10 @@ public class MainActivity extends Activity {
         ProgressBar track=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         track.setProgressTintList(ColorStateList.valueOf(accent));
         track.setProgressBackgroundTintList(ColorStateList.valueOf(line));
-        track.setProgress(step*25);
+        track.setProgress((step+(animate?0:1))*25);
         track.setContentDescription("Step "+(step+1)+" of 4 · "+names[step]);
         strip.addView(track,-1,d(3));add(parent,strip);
-        track.post(()->track.setProgress((step+1)*25,motion()));
+        if(animate)track.post(()->track.setProgress((step+1)*25,motion()));
     }
     private final class BatchSheet {
         List<Map<Integer,List<String>>> byScope;
@@ -3132,7 +3216,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(!activeImport(progress,token)||body!=origin||!researchCurrent(snapshot))return;
                     LinearLayout form=studioForm();
-                    researchSteps(form,1);
+                    LinearLayout steps=vertical();add(form,steps);researchSteps(steps,1);
                     add(form,text(indices.size()+(indices.size()==1?" word":" words"),Design.TITLE,ink,false));
                     gap(form,5);add(form,text(context?"Includes short book excerpts":"No book excerpts included",Design.LABEL,muted,false));
                     gap(form,12);divider(form);
@@ -3192,7 +3276,7 @@ public class MainActivity extends Activity {
                     CheckBox direct=studyCheck("Save results directly to Google Sheets",false);
                     direct.setEnabled(linked);
                     String batch=UUID.randomUUID().toString().replace("-","").substring(0,16);
-                    promptOption(form,direct,"Allow ChatGPT to write this batch to Research results using your Google Drive access. Lingua brings it into Research on the next sync. Review and import to update your dictionary. If writing fails, paste the JSON reply instead.");
+                    promptOption(form,direct,"Allow ChatGPT to write this batch to Research results using your Google Drive access. Lingua brings it into Research on the next sync. Review the reply before saving changes. If writing fails, paste the JSON reply instead.");
                     if(!linked)add(form,text("Link your dictionary in Dictionary sync first.",Design.LABEL,muted,false));
                     else if(!pilotPrefs().getBoolean("auto",false)||!pilotPrefs().getBoolean("notes",false))
                         add(form,text("Turn on Automatic sync and Receive changes to receive results automatically.",Design.LABEL,muted,false));
@@ -3233,8 +3317,10 @@ public class MainActivity extends Activity {
 
                     TextView nextStep=text("Copy the prompt into ChatGPT, then paste the whole reply back into Lingua.",Design.BODY,muted,false);
                     String pasteStep=nextStep.getText().toString();
-                    direct.setOnCheckedChangeListener((button,on)->nextStep.setText(on?
-                        "Send the prompt to ChatGPT. Open Research after sync to review the results.":pasteStep));
+                    direct.setOnCheckedChangeListener((button,on)->{
+                        steps.removeAllViews();researchSteps(steps,1,false,on);
+                        nextStep.setText(on?"Send the prompt to ChatGPT. Your reply will be ready to review after Sheets syncs.":pasteStep);
+                    });
                     add(form,nextStep);
                     add(extras,link("Share prompt",()->{
                         String outgoing=prompt.get();
@@ -3252,17 +3338,17 @@ public class MainActivity extends Activity {
                         if(!copyBatch(outgoing,""))return;
                         dialog.dismiss();
                         sentPrompt(table,"Prompt copied",direct.isChecked(),batch,dictionaryId,level[0].prefix,compare.isChecked(),outgoing);
-                        LinearLayout receipt=studioForm();researchSteps(receipt,2);
+                        LinearLayout receipt=studioForm();
                         LinearLayout done=horizontal();
                         done.addView(new CompletionMark(this,CompletionMark.Kind.COPY,accent,paper),d(34),d(34));space(done,12);
-                        weight(done,sectionTitle(indices.size()+(indices.size()==1?" word":" words")));add(receipt,done);
-                        gap(receipt,12);add(receipt,text(direct.isChecked()?
-                            "Paste and send in ChatGPT. Results return here through Google Sheets for review.":
-                            "Paste and send in ChatGPT, then bring the whole reply back here for review.",Design.BODY,muted,false));
+                        weight(done,sectionTitle(unit(indices.size(),"word","words")+" · "+level[0].label));add(receipt,done);
+                        gap(receipt,14);researchSteps(receipt,2,true,direct.isChecked());gap(receipt,6);
+                        add(receipt,text(direct.isChecked()?
+                            "Send the prompt in ChatGPT. When results arrive through Sheets, look for the dot on Research.":
+                            "Send the prompt in ChatGPT. You can leave Lingua and return to Research to paste the results whenever you’re ready.",14,muted,false));
                         gap(receipt,12);
                         Dialog[] box=new Dialog[1];
-                        toolRow(receipt,"copy","Recopy prompt",false,()->copyBatch(outgoing,"Prompt copied"));
-                        toolRow(receipt,"clipboard-paste","Paste reply",true,()->{box[0].dismiss();pasteResearch();});
+                        add(receipt,link("Continue using Lingua",()->box[0].dismiss()));
                         box[0]=formSheet("Research prompt copied",receipt,"Open ChatGPT",d->{d.dismiss();openUrl("https://chatgpt.com/");});
                     });
                 });
@@ -3280,9 +3366,14 @@ public class MainActivity extends Activity {
         return true;
     }
     private void pasteResearch(){pasteResearch("");}
-    private void pasteResearch(String reply){
+    private void pasteResearch(String reply){pasteResearch(reply,null);}
+    private void pasteResearch(String reply,ResearchSessions.Batch batch){
         LinearLayout form=studioForm();
         researchSteps(form,3);
+        if(batch!=null){
+            add(form,text(batchLabel(batch),14,ink,true));
+            if(!batch.preview.isEmpty())add(form,text(batch.preview,14,muted,false));
+        }
         EditText input=field("Copy the whole reply from ChatGPT",reply);
         input.setSingleLine(false);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -3303,7 +3394,7 @@ public class MainActivity extends Activity {
         formSheet("Paste research results",form,"Review",d->{
             String raw=input.getText().toString();
             if(raw.trim().isEmpty()){input.setError("Paste research results first");return;}
-            d.dismiss();reviewBatch(raw,true);
+            d.dismiss();reviewBatch(raw,true,"",batch);
         });
     }
     private void pasteReply(EditText input){
@@ -3329,7 +3420,8 @@ public class MainActivity extends Activity {
     }
     private void reviewBatch(String raw){reviewBatch(raw,false);}
     private void reviewBatch(String raw,boolean pasted){reviewBatch(raw,pasted,"");}
-    private void reviewBatch(String raw,boolean pasted,String delivery){
+    private void reviewBatch(String raw,boolean pasted,String delivery){reviewBatch(raw,pasted,delivery,null);}
+    private void reviewBatch(String raw,boolean pasted,String delivery,ResearchSessions.Batch batch){
         Dialog progress=bookBusy("Checking results…");progress.setCancelable(true);int token=generation;
         LinearLayout origin=body;
         String snapshot=prefs.getString("vocab","[]");
@@ -3340,13 +3432,19 @@ public class MainActivity extends Activity {
                     previous!=null&&researchHash(snapshot).equals(prefs.getString(study.key("researchAfter"),""))?new JSONArray(previous):null);
                 runOnUiThread(()->{
                     if(!activeImport(progress,token)||body!=origin||!researchCurrent(snapshot))return;
+                    if(batch!=null&&!result.retryKeys.isEmpty()&&!batch.matches(result)){
+                        confirmSheet("Different batch","These results match other saved words. You can review them separately. This batch will stay open.","Review separately",()->{
+                            if(body==origin&&researchCurrent(snapshot))reviewResearch(snapshot,result);
+                        });
+                        return;
+                    }
                     result.delivery=delivery;
                     reviewResearch(snapshot,result);
                 });
             }catch(Exception e){
                 runOnUiThread(()->{
                     if(!activeImport(progress,token)||body!=origin||!researchCurrent(snapshot))return;
-                    if(pasted&&raw.length()<=ResearchBatch.SHARE_LIMIT)pasteResearch(raw);
+                    if(pasted&&raw.length()<=ResearchBatch.SHARE_LIMIT)pasteResearch(raw,batch);
                     toast(e instanceof IOException?e.getMessage():"Copy the complete reply, including the closing braces.");
                 });
             }
@@ -3630,6 +3728,7 @@ public class MainActivity extends Activity {
         }
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener pilotListener=(store,key)->{
+        if(study.key("batchHistory").equals(key))updateResearchTab();
         if("vocab".equals(key)||study.key("batchHistory").equals(key))requestIndex(null,0);
         if("vocab".equals(key)&&!installingSync)requestSync(true);
     };
@@ -3651,6 +3750,7 @@ public class MainActivity extends Activity {
     private int reviewCount(SharedPreferences state){return currentQueue(state)?state.getInt("changes",0):0;}
     private String stamp(long time){
         if(time==0)return "Not yet";
+        if(Math.abs(System.currentTimeMillis()-time)<60000)return "Just now";
         return android.text.format.DateUtils.getRelativeTimeSpanString(time,System.currentTimeMillis(),60000).toString();
     }
     private String bookLabel(String id){return id.isEmpty()?"Not linked":"…"+id.substring(Math.max(0,id.length()-7));}
@@ -4286,8 +4386,11 @@ public class MainActivity extends Activity {
     private static final int SHEETS_AUTH=6103;
     private void sheetConnection(String table){sheetConnection(table,false);}
     private void sheetConnection(String table,boolean updating){
+        sheetConnection(table,updating,prefs.getString(study.key("researchWorkbook"),""));
+    }
+    private void sheetConnection(String table,boolean updating,String link){
         LinearLayout form=studioForm();
-        EditText url=studioField(form,"Google Sheets link",prefs.getString(study.key("researchWorkbook"),""),false);
+        EditText url=studioField(form,"Google Sheets link",link,false);
         add(form,text(updating?"Read the Research prompt tab for a preview. This action does not upload any vocabulary.":table==null?"Check the Research inbox for ready rows. You choose which changes to accept.":"Send only this batch to Research inbox. Lingua creates the tab if needed and skips keys already present.",Design.BODY,ink,false));
         gap(form,12);
         add(form,text(updating?"Google will request read access to spreadsheets. Lingua reads the linked research standard.":"Google grants access to spreadsheets on your account. Lingua uses only the linked workbook. People with access to it can see the submitted words and any included excerpts.",Design.LABEL,muted,false));
@@ -4532,6 +4635,7 @@ public class MainActivity extends Activity {
         }
         else{
             LinearLayout col=studioForm();
+            researchSteps(col,3,false,!result.delivery.isEmpty());
             int ready=result.changes.size();
             int green=Color.parseColor(dark?"#49C984":"#087743");
             LinearLayout counts=horizontal();counts.setGravity(Gravity.TOP);
@@ -4564,7 +4668,8 @@ public class MainActivity extends Activity {
             }
             add(col,text("Only ready words will be saved. Review them to choose a smaller selection.",13,muted,false));
             if(!result.related.isEmpty()||!result.clarified.isEmpty())add(col,text(result.related.size()+" related entries · "+result.clarified.size()+" distinctions",13,muted,false));
-            summary[0]=formSheet(result.delivery.isEmpty()?"Research received":"Research from Google Sheets",col,ready==1?"Import 1 word":"Import "+ready+" words",dialog->{
+            String commit=(result.delivery.isEmpty()?"Import ":"Save ")+unit(ready,"word","words");
+            summary[0]=formSheet(result.delivery.isEmpty()?"Research received":"Research from Google Sheets",col,commit,dialog->{
                 if(!researchCurrent(snapshot))return;
                 Set<Integer> all=new HashSet<>();
                 for(ResearchFile.Proposal item:result.changes)all.add(item.index);
@@ -4803,7 +4908,7 @@ public class MainActivity extends Activity {
             for(String[] group:groups){
                 LinearLayout body=vertical();
                 for(int i=1;i<group.length;i++){
-                    String value=GrammarUses.display(group[i],data.optString(group[i]));
+                    String value=GrammarUses.display(group[i],EntryText.researchValue(group[i],data.optString(group[i])));
                     if(value.isEmpty())continue;
                     String label=labels[Arrays.asList(fields).indexOf(group[i])];
                     if(group[i].equals("breakdown")){ideaParts(body,entry,meaning,value);continue;}
@@ -4885,7 +4990,7 @@ public class MainActivity extends Activity {
                     if(body!=origin||!researchCurrent(snapshot)){toast("Dictionary changed. Review again.");return;}
                     prefs.edit().putString("vocab",encoded).putString(study.key("researchUndo"),snapshot).putString(study.key("researchAfter"),hash).apply();
                     vocab=updated;
-                    if(selected.size()==result.changes.size()&&result.issues.isEmpty())finishDelivery(result.delivery,true);
+                    if(selected.size()==result.changes.size()&&result.issues.isEmpty()&&result.pending.isEmpty())finishDelivery(result.delivery,true);
                     JSONObject event=new JSONObject();
                     try{
                         Set<String> keys=new HashSet<>();
@@ -10070,7 +10175,7 @@ public class MainActivity extends Activity {
                     studioField(more,"Part of speech for this meaning",info.optString("role"),false).setTag("role");
                     fields[0].setTag(R.string.vocabulary_meaning,more);
                     for(int i=1;i<ResearchFile.SENSE.length;i++)if(!ResearchFile.SENSE[i].equals("breakdown")){
-                        fields[i+1]=studioField(more,ResearchFile.LABELS[i],info.optString(ResearchFile.SENSE[i]),true);
+                        fields[i+1]=studioField(more,ResearchFile.LABELS[i],EntryText.researchValue(ResearchFile.SENSE[i],info.optString(ResearchFile.SENSE[i])),true);
                         if(i==2)usageEditor(more,fields[i+1]);
                         if("grammar".equals(ResearchFile.SENSE[i])){
                             String grammar=info.optString("grammar");
@@ -10629,9 +10734,9 @@ public class MainActivity extends Activity {
         }
         JSONObject detail=ResearchFile.detail(entry,primary);
         for(String key:new String[]{"family","distinction","antonyms"})relations(extra,key,detail.optString(key),entry,primary,false);
-        for(int n=1;n<ResearchFile.SENSE.length;n++)if((n!=2||!UsageLabels.strip(detail.optString("usage"),null).isEmpty())&&!WordRelations.field(ResearchFile.SENSE[n])&&!ResearchFile.SENSE[n].equals("breakdown")&&!detail.optString(ResearchFile.SENSE[n]).isEmpty()&&
+        for(int n=1;n<ResearchFile.SENSE.length;n++)if((n!=2||!UsageLabels.strip(detail.optString("usage"),null).isEmpty())&&!WordRelations.field(ResearchFile.SENSE[n])&&!ResearchFile.SENSE[n].equals("breakdown")&&!EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n])).isEmpty()&&
             !(!prefs.getBoolean(study.key("exampleRoman"),true)&&Arrays.asList("exampleReading","reading2","reading3").contains(ResearchFile.SENSE[n])))
-            add(extra,linguistic(ResearchFile.LABELS[n]+" · "+GrammarUses.display(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n])),Design.BODY,ink,entry,primary));
+            add(extra,linguistic(ResearchFile.LABELS[n]+" · "+GrammarUses.display(ResearchFile.SENSE[n],EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n]))),Design.BODY,ink,entry,primary));
         for(int n=2;n<ResearchFile.WORD.length;n++)if(!entry.optString(ResearchFile.WORD[n]).isEmpty())
             add(extra,text(study.wordLabels()[n]+" · "+entry.optString(ResearchFile.WORD[n]),Design.LABEL,muted,false));
         if(isThai(source))addThaiDetail(extra,token,entry);
@@ -10999,7 +11104,7 @@ public class MainActivity extends Activity {
     }
     private void senseBody(LinearLayout parent,JSONObject entry,String meaning){
         JSONObject detail=ResearchFile.detail(entry,meaning);
-        String literal=detail.optString("literalMeaning");
+        String literal=EntryText.literal(detail.optString("literalMeaning"));
         String subtitle=(literal.isEmpty()?"":"[lit. “"+literal+"”]");
         if(!subtitle.isEmpty()){gap(parent,3);add(parent,text(subtitle,Design.LABEL,muted,false));}
         addDefinition(parent,entry,meaning);entryExample(parent,entry,meaning,0);

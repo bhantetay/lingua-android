@@ -50,8 +50,10 @@ final class ResearchFile {
             if(detail(entry,translation).has("role"))lines.add("Part of speech · "+role(entry,translation));
             if(detail(entry,translation).has("qualifier"))lines.add("Context · "+detail(entry,translation).optString("qualifier"));
             JSONObject row=detail(entry,translation);
-            for(int i=0;i<SENSE.length;i++)if(!row.optString(SENSE[i]).isEmpty())
-                lines.add(LABELS[i]+" · "+row.optString(SENSE[i]));
+            for(int i=0;i<SENSE.length;i++){
+                String value=EntryText.researchValue(SENSE[i],row.optString(SENSE[i]));
+                if(!value.isEmpty())lines.add(LABELS[i]+" · "+value);
+            }
         }
         for(int i=0;i<WORD.length;i++)if(!entry.optString(WORD[i]).isEmpty())lines.add(NAMES[i]+" · "+entry.optString(WORD[i]));
         return String.join("\n",lines);
@@ -248,6 +250,7 @@ final class ResearchFile {
             Object value=row.opt(key);
             if(!(value instanceof String)||((String)value).length()>(key.equals("context")?200000:8000))throw new IOException("Invalid field.");
         }
+        row.put("literalMeaning",EntryText.literal(row.optString("literalMeaning")));
     }
     static Proposal proposal(int index,JSONObject old,Map<Integer,JSONObject> group)throws Exception{
         String rev=revision(old);
@@ -289,7 +292,10 @@ final class ResearchFile {
             String part=row.getString("classification").trim();
             if(add)roles.add(part);else if(!part.isEmpty())roles.set(slot,part);
             JSONObject sense=new JSONObject(detail(old,prior).toString());
-            for(String k:SENSE)if(!row.optString(k).trim().isEmpty())sense.put(k,row.optString(k).trim());
+            for(String k:SENSE){
+                String value=EntryText.researchValue(k,row.optString(k)).trim();
+                if(!value.isEmpty())sense.put(k,value);
+            }
             String function=GrammarUses.function(old,prior);
             if(!function.isEmpty()&&translation.equals(prior)&&GrammarUses.label(sense.optString("grammar")).isEmpty()&&!"Replace".equalsIgnoreCase(row.optString("status")))
                 sense.put("grammar","[Function: "+function+"] "+sense.optString("grammar"));

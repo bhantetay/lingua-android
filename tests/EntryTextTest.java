@@ -2,6 +2,12 @@ package org.lingua.reader;
 
 public class EntryTextTest {
     public static void main(String[] args){
+        for(String absent:new String[]{"","\u00a0\u200b","…","--","“”","[lit. “…”]","lit.","Literal meaning: N/A","N/A","not applicable","null"})
+            assert EntryText.literal(absent).isEmpty():absent;
+        assert EntryText.literal("[lit. “face + sour”]").equals("face + sour");
+        assert EntryText.literal("  เข้า + ใจ\u200b").equals("เข้า + ใจ");
+        assert EntryText.literal("අ\u200dබ").equals("අ\u200dබ");
+        assert EntryText.researchValue("definition","unknown").equals("unknown");
         assert EntryText.suffix(" [of a substance] ").equals("  [of a substance]");
         assert EntryText.suffix("  ").isEmpty()&&EntryText.suffix("-").isEmpty();
         assert EntryText.gloss("far away","emphasises separation").equals("far away  [emphasises separation]");

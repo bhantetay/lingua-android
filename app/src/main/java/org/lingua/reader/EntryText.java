@@ -6,6 +6,38 @@ import java.util.regex.*;
 /** Text ranges stay in the original UTF-16 coordinates used by Android spans. */
 final class EntryText {
     private EntryText(){}
+    // A label or punctuation left by a prompt template is not a gloss.
+    // Inspect a folded copy only. Preserve script, accents and internal joiners.
+    static String literal(String raw){
+        if(raw==null)return "";
+        int start=0,end=raw.length();
+        while(start<end&&padding(raw.charAt(start)))start++;
+        while(end>start&&padding(raw.charAt(end-1)))end--;
+        String value=raw.substring(start,end);
+        if(value.isEmpty())return "";
+        String token=value.toLowerCase(Locale.ROOT).replaceAll("[\\s\\p{Z}\\p{Cf}\\p{P}\\p{S}]","");
+        switch(token){
+            case "":case "lit":case "literalmeaning":case "null":case "na":case "notapplicable":
+            case "notavailable":case "noliteralmeaning":case "unknown":case "none":case "undefined":
+            case "notprovided":case "notestablished":case "optionalestablishedcompositionalmeaning":return "";
+        }
+        if(!value.codePoints().anyMatch(Character::isLetterOrDigit))return "";
+        Matcher wrapped=WRAPPED_LITERAL.matcher(value);
+        if(wrapped.matches()){
+            String body=wrapped.group(1).trim();
+            if(body.length()>1&&((body.startsWith("“")&&body.endsWith("”"))||(body.startsWith("\"")&&body.endsWith("\""))))
+                body=body.substring(1,body.length()-1).trim();
+            if(body.length()<value.length()&&!WRAPPED_LITERAL.matcher(body).matches())return literal(body);
+        }
+        return value;
+    }
+    private static boolean padding(char c){
+        return Character.isWhitespace(c)||Character.isSpaceChar(c)||Character.getType(c)==Character.FORMAT;
+    }
+    private static final Pattern WRAPPED_LITERAL=Pattern.compile("(?is)^\\[?\\s*(?:lit\\.|literal meaning\\s*:)\\s*(.*?)\\]?$");
+    static String researchValue(String key,String value){
+        return "literalMeaning".equals(key)?literal(value):value;
+    }
     static String qualifier(String value){
         String q=value.trim().replaceAll("\\s+"," ");
         if(q.startsWith("[")&&q.endsWith("]"))q=q.substring(1,q.length()-1).trim();
