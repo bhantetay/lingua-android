@@ -22,6 +22,7 @@ public class SettingsDirectoryTest {
         assert has(d,"spacing",2,"Word spacing")&&has(d,"line spacing",1,"Reader appearance");
         assert d.find("App theme").isEmpty();
         assert has(d,"fireflies",1,"Atmosphere")&&has(d,"stillness",1,"Atmosphere");
+        assert has(d,"galaxy",1,"Atmosphere")&&has(d,"stars",1,"Atmosphere");
         assert has(d,"classic green",1,"Atmosphere")&&has(d,"while reading",1,"Atmosphere");
         assert has(d,"backup",11,"Create backup")&&has(d,"restore",11,"Import backup");
         assert d.find("backup").size()==2;
@@ -31,6 +32,7 @@ public class SettingsDirectoryTest {
         assert has(d,"word action",4,"Word action")&&d.find("token").isEmpty();
         SettingsDirectory si=new SettingsDirectory(SettingsText::thai,"si",true,true,true);
         assert has(si,"หิ่งห้อย",1,"Atmosphere")&&has(si,"บรรยากาศ",1,"Atmosphere");
+        assert has(si,"กาแล็กซี",1,"Atmosphere");
         assert has(si,"เลือกเสียง",3,"Choose voice")&&has(si,"voice",3,"Choose voice");
         assert has(si,"token",7,"Remove old update token");
         assert has(si,"gemini",4,"Set up Gemini")&&!has(si,"word action",4,"Word action");

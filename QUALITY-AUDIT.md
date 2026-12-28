@@ -17,7 +17,7 @@ Reference: https://github.com/PyThaiNLP/thai-g2p-wiktionary-corpus ; https://cre
 | Surface / control | Code path and change | Acceptance test on device |
 | --- | --- | --- |
 | Dark interface | `colors`, `base`, `LinguaBase` | Launch under both Android system themes and with old preferences. Verify dark startup, dialogs and reader. |
-| Atmosphere | `atmosphereOptions`, `mountFireflies`, `FireflyShelf`, `Fireflies` | Default off. Compare the preview with grid/list, tabs, dialogs and reading. Try all colours, intensity, scrolling, panel movement, selection and Advanced → Show while reading. Check focus, hidden windows, disabled animations and battery saver. |
+| Atmosphere | `AtmosphereOptions`, `mountAtmosphere`, `AtmosphereLayer`, `Fireflies`, `Galaxy` | Compare Stillness, Fireflies and Galaxy at low and high intensity in the preview, grid, list, dialogs and book. Verify separate reading choices, focus, scrolling, hidden windows, disabled animations and battery saver. |
 | Reader presets | `ap`, `themeBackground`, `readerColors`, `refreshLiveReader`, `closeAppearance` | Change theme while reading; toolbar and audio bar update; no unexpected navigation |
 | Reader colours | `roleColor`, `segments`, `styleReading`, `refreshLiveReader` | Try each colour role with a saved/learned/selected word; confirm it affects the corresponding element |
 | Fonts | `fontPref`, `numberPref`, `readingFont`, `styleReading` | Choose source/target typography; only languages of current book exposed; show parallel text to see target typography. Existing default fallback retained. Device fonts may fall back for Thai glyphs. |
@@ -42,7 +42,7 @@ Reference: https://github.com/PyThaiNLP/thai-g2p-wiktionary-corpus ; https://cre
 
 ## Settings and reader controls
 
-Settings uses nine destinations. Appearance offers optional Fireflies throughout Lingua. Existing Fireflies users keep their intensity. Natural mix is the default. Use Advanced → Show while reading to exclude books and the word inspector. The Read shelf stays enabled. Lingua always uses the dark interface. Android Back returns from a section to the Settings index.
+Settings uses nine destinations. Appearance → Atmosphere offers Stillness (default), Fireflies and Galaxy. Existing Fireflies users keep their intensity and colour. Natural mix is the default palette. Each atmosphere remembers its own intensity and Advanced → Show while reading preference. Turning that off excludes books and the word inspector. The Read shelf stays enabled. Lingua always uses the dark interface. Android Back returns from a section to the Settings index.
 
 | Destination | Behavior and checks |
 | --- | --- |
@@ -77,3 +77,10 @@ Settings now has nine destinations. Search follows visible controls in the activ
 | About & updates | Check version, manual update, notifications, help and privacy. Turning off automatic checks disables automatic downloads while retaining the previous choice. |
 
 For imported or created books, open the three dots in Library or Read, cancel Delete book once, then confirm with a disposable book. Verify the other book, original file, personal dictionary and shared cover survive, and the removed title and its bookmarks stay gone after restart. The built-in sample remains available. Book removal leaves existing backups and the shared translation cache alone.
+
+
+### Ambient motion checks
+
+- Keep the dark interface legible throughout. Both scenes use the visible layout and leave the Research artwork, text, active controls and decisions clear. Compare the same covers in Stillness before judging brightness.
+- Fireflies keep the bright part of the glow inside available space. A soft outer falloff avoids rectangular cutouts at label padding. A nearby capital O in an unobstructed short label occasionally draws two or three loops followed by a departure and cooldown. Check that a scroll, a missing label or a new panel interrupts the loop. Plain zeros and lowercase letters do not qualify.
+- Galaxy keeps a local random seed independent of reading data. Most stars hold position. A light foreground shift, slow local changes in the haze and rare glints give the sky depth. A meteor requires an open path. It disappears if the path closes. Check the edges of covers, menus and text while scrolling. In a book, the animation settles after about 25 seconds without scrolling. Disabling motion leaves a still scene.

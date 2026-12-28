@@ -18,6 +18,9 @@ final class SettingsText {
             case "Motion preview":return "ตัวอย่างภาพเคลื่อนไหว";
             case "Atmosphere":return "บรรยากาศ";
             case "Fireflies":return "หิ่งห้อย";
+            case "Galaxy":return "กาแล็กซี";
+            case "No ambient lights.":return "ไม่มีแสงตกแต่ง";
+            case "A familiar night sky shifts gently as you scroll.":return "ท้องฟ้ายามค่ำคืนที่คุ้นเคยขยับเบา ๆ เมื่อเลื่อนหน้าจอ";
             case "Stillness":return "นิ่งสงบ";
             case "Intensity":return "ความเข้ม";
             case "Soft lights explore Lingua and settle as you read.":return "แสงนวลลอยไปทั่ว Lingua และค่อย ๆ สงบลงขณะอ่าน";

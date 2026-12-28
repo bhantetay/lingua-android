@@ -1,20 +1,12 @@
 package org.lingua.reader;
 
-import java.util.ArrayList;
 import java.util.Random;
 import static java.lang.Math.*;
 
 /** One continuous population. All distances are in dp and times in seconds. */
-final class Fireflies {
-    static final int DEFAULT_LEVEL=45, LIMIT=8, BLOCK=0, BOOK=1, TEXT=2, RIM=3;
+final class Fireflies extends Atmosphere {
+    static final int DEFAULT_LEVEL=45, LIMIT=8;
     static final int MIX=0, AMBER=1, GREEN=2;
-    private static final int MAX_AREAS=384;
-    static final class Area {
-        float l,t,r,b,point;
-        long id;
-        int kind;
-        float distance(float x,float y){return max(max(l-x,x-r),max(t-y,y-b));}
-    }
     static final class Fly {
         final float depth,pace,phase,rest,curiosity,nerve,drift;
         final int hue;
@@ -22,7 +14,9 @@ final class Fireflies {
         float u,v,avoidUntil,bumpUntil,homeX,homeY,homeUntil;
         long perch,last,home;
         int side,homeSide;
-        boolean reconsider;
+        int turns;
+        float rx,ry,direction;
+        boolean reconsider,circling;
         Fly(Random r){
             depth=.50f+.50f*r.nextFloat();pace=10+r.nextFloat()*16;phase=r.nextFloat()*31;
             curiosity=r.nextFloat();nerve=r.nextFloat();rest=4+(1-curiosity)*26;
@@ -32,11 +26,10 @@ final class Fireflies {
         int colour(int palette){return palette==AMBER?hue%3:palette==GREEN?3+hue%3:hue;}
     }
     private final Random random;
-    private final ArrayList<Area> areas=new ArrayList<>();
     private final Fly[] flies=new Fly[LIMIT];
-    private float width,height,activity,quiet,time,focus=1,still,top,bottom;
-    private int areaCount,count;
-    private boolean full;
+    private float activity,quiet,time,focus=1,still;
+    private int count;
+    private float nextLoop=24;
     Fireflies(long seed){
         random=new Random(seed);
         for(int i=0;i<flies.length;i++)flies[i]=new Fly(random);
@@ -45,44 +38,16 @@ final class Fireflies {
     Fly get(int i){return flies[i];}
     private float rand(float a,float b){return a+random.nextFloat()*(b-a);}
     private boolean chance(float p){return random.nextFloat()<p;}
-    private static float clip(float x,float low,float high){return max(low,min(high,x));}
 
     void layout(float w,float h){
         if(width>0&&height>0&&(width!=w||height!=h)){
             for(int i=0;i<count;i++){
                 Fly f=flies[i];
-                f.x=f.toX=f.x*w/width;f.y=f.toY=f.y*h/height;f.perch=0;
+                f.x=f.toX=f.x*w/width;f.y=f.toY=f.y*h/height;f.perch=0;f.turns=0;f.circling=false;
                 f.duration=f.elapsed=f.wings=0;f.wait=rand(.2f,2);
             }
         }
-        width=w;height=h;areaCount=0;full=false;top=0;bottom=h;
-    }
-    void viewport(float t,float b){top=t;bottom=b;}
-    boolean saturated(){return full;}
-    int areas(){return areaCount;}
-    Area bounds(int i){return areas.get(i);}
-    void area(float l,float t,float r,float b,long id,int kind){area(l,t,r,b,id,kind,Float.NaN);}
-    void area(float l,float t,float r,float b,long id,int kind,float point){
-        if(r<=0||b<=top||l>=width||t>=bottom||l>=r||t>=b)return;
-        if(areaCount==MAX_AREAS){full=true;return;}
-        if(areaCount==areas.size())areas.add(new Area());
-        Area a=areas.get(areaCount++);
-        a.l=l;a.t=t;a.r=r;a.b=b;a.id=id;a.kind=kind;a.point=point;
-    }
-    // The moving panel hides the old geometry below its leading edge.
-    void panel(float y,long id){
-        for(int i=areaCount-1;i>=0;i--){
-            Area a=areas.get(i);
-            if(a.t>=y){
-                Area tail=areas.get(--areaCount);areas.set(i,tail);areas.set(areaCount,a);
-            }else if(a.b>y){a.kind=BLOCK;a.b=y;}
-        }
-        area(0,y,width,y+1,id,RIM);
-    }
-    float clearance(float x,float y){
-        float gap=min(40,min(min(x,width-x),min(y-top,bottom-y)));
-        for(int i=0;i<areaCount&&gap>0;i++)gap=min(gap,areas.get(i).distance(x,y));
-        return full?0:gap;
+        super.layout(w,h);
     }
     private boolean crowded(Fly f,float x,float y){
         for(int j=0;j<count;j++){
@@ -92,7 +57,7 @@ final class Fireflies {
         return false;
     }
     private Area find(long id){
-        for(int j=0;j<areaCount;j++)if(areas.get(j).id==id&&areas.get(j).kind!=BLOCK)return areas.get(j);
+        for(int j=0;j<areas();j++)if(bounds(j).id==id&&bounds(j).kind!=BLOCK)return bounds(j);
         return null;
     }
     private float px(Area a,float u,int side){
@@ -118,13 +83,17 @@ final class Fireflies {
             Area a=find(f.perch);
             if(a==null){depart(f);continue;}
             float x=px(a,f.u,f.side),y=py(a,f.v,f.side);
+            if(f.turns>0&&(a.kind!=CAPITAL_O||focus<.35f||abs(x-f.toX)>.6f||abs(y-f.toY)>.6f||
+                    abs((a.r-a.l)*.5f+3.7f-f.rx)>.6f||abs((a.b-a.t)*.5f+2.6f-f.ry)>.6f)){
+                depart(f);continue;
+            }
             if(abs(x-f.toX)>24||abs(y-f.toY)>24||clearance(x,y)<2){depart(f);continue;}
             f.toX=x;f.toY=y;
             if(!f.flying()){f.x=x;f.y=y;}
         }
         while(count<target){
             Fly f=flies[count];
-            f.perch=0;f.duration=f.elapsed=f.wings=f.tilt=0;
+            f.perch=0;f.turns=0;f.circling=false;f.duration=f.elapsed=f.wings=f.tilt=0;
             if(!openPoint(f,true))break;
             f.x=f.toX;f.y=f.toY;
             if(chance(.32f))land(f,true);
@@ -139,8 +108,8 @@ final class Fireflies {
     private boolean land(Fly f,boolean spawn){
         float total=0;
         long chosen=0;
-        for(int j=0;j<areaCount;j++){
-            Area a=areas.get(j);
+        for(int j=0;j<areas();j++){
+            Area a=bounds(j);
             if(a.kind==BLOCK||a.r-a.l<3)continue;
             boolean home=f.home==a.id&&time<f.homeUntil&&chance(.48f);
             if(!home&&a.id==f.last&&time<f.avoidUntil&&chance(.92f))continue;
@@ -185,6 +154,7 @@ final class Fireflies {
         f.reconsider=boost==1&&chance(.08f+f.curiosity*.13f);
     }
     private void release(Fly f){
+        f.turns=0;f.circling=false;
         if(f.perch==0)return;
         f.last=f.perch;f.avoidUntil=time+rand(9,39);f.perch=0;
     }
@@ -220,6 +190,40 @@ final class Fireflies {
             flight(f,2.3f+force*2);
         }
     }
+    // A passing insect occasionally notices an O. Only attempt the detour
+    // when the top, bottom and at least one flank have room for the whole body.
+    private boolean notice(Fly f){
+        if(time<nextLoop||focus<.35f)return false;
+        for(int i=0;i<areas();i++){
+            Area a=bounds(i);
+            if(a.kind!=CAPITAL_O)continue;
+            float x=(a.l+a.r)*.5f,y=a.t-2.6f,mid=(a.t+a.b)*.5f;
+            if(hypot(x-f.x,y-f.y)>82||crowded(f,x,y)||clearance(x,y)<2||clearance(x,a.b+2.6f)<2||
+                max(clearance(a.l-3.7f,mid),clearance(a.r+3.7f,mid))<2||!chance(.06f+.1f*f.curiosity))continue;
+            release(f);
+            f.perch=a.id;f.u=.5f;f.side=0;f.toX=x;f.toY=y;
+            f.rx=(a.r-a.l)*.5f+3.7f;f.ry=(a.b-a.t)*.5f+2.6f;
+            f.turns=chance(.74f)?2:3;f.direction=chance(.5f)?1:-1;
+            nextLoop=time+rand(115,320);
+            flight(f,1.24f);
+            return true;
+        }
+        return false;
+    }
+    private void circle(Fly f,float t){
+        float angle=t*f.turns*(float)(2*PI);
+        angle+=.14f*(float)sin(angle)+.28f*(float)sin(PI*t);
+        float wave=(float)sin(PI*t);
+        float wiggle=wave*(1.35f+.85f*(float)sin(angle*.77f+f.phase));
+        f.x=f.toX+f.direction*(f.rx+wiggle)*(float)sin(angle);
+        f.y=f.toY+f.ry-(f.ry+wiggle)*(float)cos(angle);
+        f.tilt=38*f.direction*(float)cos(angle);
+        f.wings=.66f+.32f*(float)sin(time*22+f.phase);
+        if(t>=1){
+            f.x=f.toX;f.y=f.toY;
+            depart(f);
+        }
+    }
     private boolean visit(Fly f){
         if(count<2||!chance(.055f))return false;
         Fly other=flies[random.nextInt(count)];
@@ -239,25 +243,14 @@ final class Fireflies {
             if(f.flying()){
                 f.elapsed=min(f.duration,f.elapsed+dt);
                 float t=f.elapsed/f.duration,k=t*t*(3-2*t);
-                float arc=k*(1-k)*4;
-                float sway=(float)sin(f.phase+time*2.5*f.drift)*min(3,f.duration);
-                f.x=f.fromX+(f.toX-f.fromX)*k+arc*(f.bend+sway);
-                f.y=f.fromY+(f.toY-f.fromY)*k+arc*(sway*.6f-abs(f.bend)*.62f-2);
-                f.tilt=arc*clip(f.toX-f.fromX,-52,52);
-                f.wings=arc*(.6f+.4f*(float)sin(time*23+f.phase));
-                if(f.reconsider&&t>.46f&&t<.76f){
-                    release(f);f.reconsider=false;
-                    if(openPoint(f,false)){flight(f,1);f.reconsider=false;}
-                }
-                if(!f.flying()){
-                    f.x=f.toX;f.y=f.toY;
-                    f.wait=f.perch!=0?f.rest*rand(.34f,1.9f):rand(.25f,4);
-                    f.wait*=(1.48f-activity*.85f)*(1+calm*4);
-                }
+                if(f.circling)circle(f,t);
+                else advance(f,t,k,calm);
             }else if((f.wait-=dt)<=0&&quiet==0&&moving<1+round(activity*2*focus)){
-                if(f.perch!=0)depart(f);
-                else if(visit(f)||(chance(f.home!=0?.75f:.68f-.56f*f.curiosity)&&land(f,false))||openPoint(f,false))flight(f,1);
-                else f.wait=1;
+                if(!notice(f)){
+                    if(f.perch!=0)depart(f);
+                    else if(visit(f)||(chance(f.home!=0?.75f:.68f-.56f*f.curiosity)&&land(f,false))||openPoint(f,false))flight(f,1);
+                    else f.wait=1;
+                }
                 if(f.flying())moving++;
             }
             if(f.homeUntil<time)f.home=0;
@@ -265,6 +258,29 @@ final class Fireflies {
             double pulse=.5+.5*sin(phase+.68*sin(time*.78+f.phase));
             double warmth=.8+.2*sin(time*.48-f.phase);
             f.shine=(float)((.25+.75*pulse*pulse)*warmth*(.7+.65*activity)*(.65+.35*f.depth)*(.46+.54*focus)*(1-.52*calm));
+            if(f.circling)f.shine=max(f.shine,.32f+.18f*activity);
+        }
+    }
+    private void advance(Fly f,float t,float k,float calm){
+        float arc=k*(1-k)*4;
+        float sway=(float)sin(f.phase+time*2.5*f.drift)*min(3,f.duration);
+        f.x=f.fromX+(f.toX-f.fromX)*k+arc*(f.bend+sway);
+        f.y=f.fromY+(f.toY-f.fromY)*k+arc*(sway*.6f-abs(f.bend)*.62f-2);
+        f.tilt=arc*clip(f.toX-f.fromX,-52,52);
+        f.wings=arc*(.6f+.4f*(float)sin(time*23+f.phase));
+        if(f.reconsider&&t>.46f&&t<.76f){
+            release(f);f.reconsider=false;
+            if(openPoint(f,false)){flight(f,1);f.reconsider=false;}
+        }
+        if(!f.flying()){
+            f.x=f.toX;f.y=f.toY;
+            if(f.turns>0){
+                f.circling=true;f.elapsed=0;
+                f.duration=f.turns*clip((f.rx+f.ry)*.082f,1.14f,2.3f)*rand(.88f,1.18f);
+                return;
+            }
+            f.wait=f.perch!=0?f.rest*rand(.34f,1.9f):rand(.25f,4);
+            f.wait*=(1.48f-activity*.85f)*(1+calm*4);
         }
     }
 }

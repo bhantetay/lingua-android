@@ -1,8 +1,6 @@
-Fireflies throughout Lingua
-Lights explore covers, lettering and menus, and react to scrolling. Choose a colour in Settings → Appearance → Atmosphere. Open Advanced to turn them off while reading.
-Review removals from Sheets
-Compare removed meanings before deleting them on your phone or restoring them in Sheets. Deleting an entry on your phone archives its linked rows before clearing them on sync.
-Clearer dictionary sync
-Review shows the actual spreadsheet row. Word family accepts up to 12,000 characters of plain text.
-A valley ready on your return
-Lingua keeps the current landscape ready while Dictionary is open, even when you switch to another dictionary tab.
+A familiar night sky
+Choose Galaxy under Settings → Appearance → Atmosphere. A few stars shift gently as you scroll. Look for an occasional meteor in open space.
+Two kinds of quiet
+Galaxy and Fireflies remember their own intensity and Show while reading settings. Choose Stillness to turn both off.
+A little detour
+Fireflies cast softer light near lettering. Once in a while, one might take a few playful turns around a capital O.
