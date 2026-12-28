@@ -51,7 +51,7 @@ final class SheetSenses {
             String where="Row "+positions.get(key)+" · ";
             JSONArray parent=parents.get(prefix+"-1");
             JSONObject e=entries.get(ids.optString(index));
-            if(index>=500)throw new DictionarySync.Conflict(where+"word ID exceeds the 500-slot limit.");
+            if(index>=DictionarySync.WORD_SLOTS)throw new DictionarySync.Conflict(where+"word ID exceeds the available slots.");
             if(!prefix.equals("W"+index))throw new DictionarySync.Conflict(where+"check the Sense ID "+key+".");
             if(slot==1&&(index>=ids.length()||ids.optString(index).equals("reserved:"+index))&&parent==null){
                 String word=r.optString(0);
@@ -62,7 +62,7 @@ final class SheetSenses {
                 String id=UUID.randomUUID().toString();
                 e=new JSONObject().put("source",pair.source).put("target",pair.target).put("researchId",id)
                     .put("word",word).put("meaning","").put("context","");
-                for(int c=1;c<DictionarySync.FIELDS.length;c++)if(DictionarySync.shared(c)&&!r.optString(c).isEmpty())
+                for(int c=1;c<DictionarySync.FIELDS.length;c++)if((DictionarySync.shared(c)||DictionarySync.sources(c))&&!r.optString(c).isEmpty())
                     e.put(DictionarySync.FIELDS[c],r.optString(c));
                 // External batches can skip numbers. Reserve the unused slots only
                 // on the candidate copy so future phone additions never reuse them.
@@ -91,6 +91,8 @@ final class SheetSenses {
                     // A different sense may have its own pronunciation. Keep the
                     // original headword reading and any manual override intact.
                     if(!value.isEmpty()&&!value.equals(parent.optString(c)))detail.put("senseReading",value);
+                }else if(DictionarySync.sources(c)){
+                    if(!value.equals(e.optString(field)))detail.put(field,value);
                 }else if(DictionarySync.shared(c)){
                     if(!value.isEmpty()&&!value.equals(parent.optString(c)))
                         throw new DictionarySync.Conflict(where+"check "+DictionarySync.HEADER[c]+" against the first meaning.");

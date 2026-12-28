@@ -107,7 +107,7 @@ public class SheetSensesTest {
         copy.put(both.getJSONObject(1));
         JSONArray next=DictionarySync.extend(links,copy);
         assert next.length()==206&&next.getString(205).equals("b");
-        for(String key:new String[]{"W203-1","W500-1","W206-2","W0206-1","W207-1"}){
+        for(String key:new String[]{"W203-1","W1000-1","W206-2","W0206-1","W207-1"}){
             JSONArray invalid=new JSONArray(sparse.toString()).put(new JSONArray(fresh.toString())
                 .put(0,key.equals("W207-1")?"ทางไกล":"ใหม่").put(37,key));
             try{new SheetSenses(seen,invalid).append(copy,links,seen,delta);throw new AssertionError(key);}

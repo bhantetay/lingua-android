@@ -15,6 +15,10 @@ final class SyncExchange {
     final String book;
     final boolean receive;
     int downloaded,sent,ignored,decided,stale;
+    // Persist before transfer. If a response is lost we can still recognise the
+    // re-keyed physical row, revalidate its contents and resume the same review.
+    final JSONObject moves=new JSONObject(),outstanding=new JSONObject();
+    private final Map<String,String> recovered=new HashMap<>(),splitKeys=new HashMap<>();
     boolean newWords,held;
     private final Map<String,JSONArray> server=new LinkedHashMap<>(),local=new LinkedHashMap<>(),original=new LinkedHashMap<>();
     private final Map<String,Integer> index=new HashMap<>();
@@ -32,6 +36,10 @@ final class SyncExchange {
     }
     SyncExchange(String book,StudyProfile pair,boolean full,boolean receive,String vocabulary,JSONArray priorIds,
                  JSONArray baseline,JSONArray remote,JSONObject skips,JSONObject decisions)throws Exception{
+        this(book,pair,full,receive,vocabulary,priorIds,baseline,remote,skips,decisions,new JSONObject());
+    }
+    SyncExchange(String book,StudyProfile pair,boolean full,boolean receive,String vocabulary,JSONArray priorIds,
+                 JSONArray baseline,JSONArray remote,JSONObject skips,JSONObject decisions,JSONObject pending)throws Exception{
         this.book=book;this.pair=pair;this.remote=remote;this.receive=receive;
         draft=decisions;previousSkips=skips;
         entries=new JSONArray(vocabulary);
@@ -44,9 +52,22 @@ final class SyncExchange {
         if(baseline.length()<1||remote==null||remote.length()>1501||remote.length()<1||
            !baseline.getJSONArray(0).toString().equals(remote.getJSONArray(0).toString()))
             throw new DictionarySync.Conflict("Check the column headings in Dictionary.");
+        if(pending.length()>0){
+            Map<String,JSONArray> seen=new HashMap<>();map(remote,seen);
+            remote=copy(remote);
+            for(int i=1;i<remote.length();i++){
+                JSONArray row=remote.getJSONArray(i);
+                String key=row.optString(LAST),old=pending.optString(key);
+                if(old.isEmpty()||seen.containsKey(old))continue;
+                if(!old.matches("W[0-9]{1,3}-(?:[2-9]|[1-9][0-9]{1,3})")||!key.matches("W[0-9]{1,3}-1")||slot(key)>=DictionarySync.WORD_SLOTS)
+                    throw new DictionarySync.Conflict();
+                recovered.put(old,key);row.put(LAST,old);
+            }
+        }
         SheetSenses incoming=new SheetSenses(baseline,remote);
         map(remote,server);map(baseline,original);
         JSONArray reserved=copy(priorIds);
+        for(String key:recovered.values())while(reserved.length()<=slot(key))reserved.put("reserved:"+reserved.length());
         JSONArray initial=full?DictionarySync.extend(reserved,entries,pair):reserved;
         JSONArray rows=DictionarySync.aligned(baseline,DictionarySync.rows(entries,initial,pair),priorIds.length());
         map(rows,local);
@@ -56,7 +77,7 @@ final class SyncExchange {
             JSONArray r=incoming.added.getJSONArray(i);
             String key=r.getString(LAST);
             int n=slot(key);
-            if(n>=500||!prefix(key).equals("W"+n))throw new DictionarySync.Conflict("Check word numbers in Dictionary.");
+            if(n>=DictionarySync.WORD_SLOTS||!prefix(key).equals("W"+n))throw new DictionarySync.Conflict("Check word numbers in Dictionary.");
             if(n<priorIds.length())continue;
             while(reserved.length()<=n)reserved.put("reserved:"+reserved.length());
             if(key.endsWith("-1")&&local.containsKey(key)&&r.toString().equals(local.get(key).toString()))
@@ -98,21 +119,39 @@ final class SyncExchange {
             groups.computeIfAbsent(slot(key),x->new ArrayList<>()).add(item);
         }
         for(Map.Entry<Integer,List<Change>> group:groups.entrySet())process(group.getKey(),group.getValue());
-        stale=Math.max(0,draft.length()-decided);
+        stale=draft.length();
+        for(List<Change> group:groups.values())for(Change c:group)if(draft.has(c.version))stale--;
+        stale=Math.max(0,stale);
         // Rebuild from the accepted data. The shadow table preserves physical row order,
         // including unaccepted additions, so sorting Sheets never shifts write addresses.
         JSONArray accepted=new JSONArray().put(baseline.getJSONArray(0));
-        for(JSONArray r:original.values())accepted.put(r);
+        for(JSONArray r:original.values()){
+            String moved=splitKeys.get(r.optString(LAST));
+            accepted.put(moved==null?r:copy(r).put(LAST,moved));
+        }
         JSONArray merged=downloaded==0?rows:DictionarySync.aligned(accepted,DictionarySync.rows(entries,ids,pair),priorIds.length());
         Map<String,JSONArray> output=new LinkedHashMap<>();map(merged,output);
         base=new JSONArray().put(baseline.getJSONArray(0));
         beforeWrite=new JSONArray().put(remote.getJSONArray(0));
         afterWrite=new JSONArray().put(remote.getJSONArray(0));
+        JSONArray keyWrites=new JSONArray();
         for(Map.Entry<String,JSONArray> record:server.entrySet()){
-            String key=record.getKey();
+            String old=record.getKey(),key=splitKeys.getOrDefault(old,old);
+            String onSheet=recovered.getOrDefault(old,old);
+            if(blocked.contains(old)&&recovered.containsKey(old)){
+                key=onSheet;moves.put(key,old);outstanding.put(key,old);
+            }
             JSONArray actual=record.getValue(),next=output.get(key);
-            if(next==null||blocked.contains(key))next=actual;
-            else if(!next.toString().equals(actual.toString()))sent++;
+            if(!old.equals(key))actual=copy(actual).put(LAST,key);
+            // The values batch changes only this identifier in the physical row.
+            // Keep the family, row order and the read-back check intact.
+            if(!key.equals(onSheet)){
+                keyWrites.put(new JSONObject().put("range","Dictionary!AL"+(beforeWrite.length()+1))
+                    .put("values",new JSONArray().put(new JSONArray().put(key))));
+                if(!key.equals(old))moves.put(key,old);
+            }
+            if(next==null||blocked.contains(old))next=actual;
+            if(!key.equals(onSheet)||!next.toString().equals(actual.toString()))sent++;
             beforeWrite.put(actual);afterWrite.put(next);
         }
         for(Map.Entry<String,JSONArray> record:output.entrySet()){
@@ -121,11 +160,12 @@ final class SyncExchange {
                 if(original.containsKey(key))base.put(original.get(key));
                 continue;
             }
-            if(!server.containsKey(key)){append.put(record.getValue());sent++;}
+            if(!server.containsKey(key)&&!splitKeys.containsValue(key)){append.put(record.getValue());sent++;}
             base.put(record.getValue());
         }
         if(remote.length()+append.length()>1501)throw new DictionarySync.Conflict("The Dictionary tab is full.");
         writes=DictionarySync.changes(beforeWrite,afterWrite,beforeWrite);
+        for(int i=0;i<keyWrites.length();i++)writes.getJSONArray("data").put(keyWrites.get(i));
         DictionarySync.checkNewReadings(appendWithHeader(),1);
     }
     JSONArray appendWithHeader()throws JSONException{
@@ -146,6 +186,22 @@ final class SyncExchange {
             String choice=c.choice(draft);
             if(sharedChoice==null)sharedChoice=choice;
             else if(!choice.equals(sharedChoice))sharedChoice="";
+        }
+        // A secondary row can be a compound which the editor renamed in place.
+        // Never apply its spelling or sources to the whole parent word.
+        JSONArray parent=server.get("W"+n+"-1");
+        if(parent!=null&&!KEEP.equals(sharedChoice)){
+            for(Change c:group)if(separate(c)&&!c.word().equals(parent.optString(0))){
+                String error="";
+                if(USE.equals(sharedChoice))try{
+                    split(n,c,group,parent);return;
+                }catch(DictionarySync.Conflict ex){error=ex.getMessage();}
+                for(Change item:group){
+                    item.error=error;review.add(item);blocked.add(item.key());
+                    if(LATER.equals(item.choice(draft)))decided++;
+                }
+                return;
+            }
         }
         // A shared property belongs to the word. Conflicting values on sibling rows
         // cannot both be represented. Never let the last writer silently win.
@@ -194,6 +250,50 @@ final class SyncExchange {
             }
         }
     }
+    private void split(int n,Change child,List<Change> group,JSONArray parent)throws Exception{
+        String id=ids.getString(n);
+        if(!index.containsKey(id)||child.phone.optString(0).isEmpty())
+            throw new DictionarySync.Conflict("This meaning was removed on the phone. Check the original entry.");
+        JSONObject existing=entries.getJSONObject(index.get(id));
+        List<String> meanings=PersonalLexicon.meanings(existing.getString("meaning"));
+        int count=meanings.size();
+        if(count<2||!child.key().equals("W"+n+"-"+count)||!parent.optString(0).equals(existing.optString("word"))
+                ||group.stream().anyMatch(c->c!=child&&!c.key().endsWith("-1")))
+            throw new DictionarySync.Conflict("Separate the renamed meaning in Sheets first. Keep the original word on its other rows.");
+        if(names.contains(PersonalLexicon.spelling(child.word())))
+            throw new DictionarySync.Conflict("This headword already exists. Check the two entries before combining them.");
+        int next=recovered.containsKey(child.key())?slot(recovered.get(child.key())):ids.length();
+        if(next>=DictionarySync.WORD_SLOTS)throw new DictionarySync.Conflict("No free word numbers. The spreadsheet is unchanged.");
+        String key="W"+next+"-1";
+        JSONArray row=child.target(draft).put(LAST,key);
+        JSONArray known=new JSONArray().put(remote.getJSONArray(0)),trialIds=copy(ids),fresh=new JSONArray();
+        new SheetSenses(known,copy(known).put(row)).append(fresh,trialIds,known,new JSONArray());
+        JSONObject created=fresh.getJSONObject(0);
+        JSONObject kept=new JSONObject(existing.toString());
+        JSONArray trial=new JSONArray().put(kept),updates=new JSONArray();
+        for(Change c:group)if(c!=child){
+            JSONArray before=table(remote,c.phone);
+            updates=DictionarySync.notes(before,before,table(remote,c.target(draft)));
+            DictionarySync.applyNotes(trial,ids,updates,false);
+        }
+        meanings=PersonalLexicon.meanings(kept.getString("meaning"));
+        String removed=meanings.remove(count-1);
+        JSONArray done=new JSONArray();
+        for(String m:meanings)if(ResearchProgress.done(kept,m))done.put(m);
+        if(kept.has("senseDetails"))kept.getJSONObject("senseDetails").remove(removed);
+        kept.put("meaning",String.join("\n",meanings)).put("researchedSenses",done);
+        if(meanings.size()==1){
+            JSONObject detail=ResearchFile.detail(kept,meanings.get(0));
+            for(String field:new String[]{"references","originSource"})if(detail.has(field))kept.put(field,detail.remove(field));
+        }
+        if(removed.equals(kept.optString("preferredMeaning")))kept.put("preferredMeaning",meanings.get(0));
+        // Commit the two trial entries together only after both validated.
+        entries.put(index.get(id),kept);
+        ids.put(next,trialIds.getString(next));index.put(trialIds.getString(next),entries.length());
+        entries.put(created);names.add(PersonalLexicon.spelling(child.word()));
+        splitKeys.put(child.key(),key);newWords=true;
+        decided+=group.size();downloaded+=group.size();
+    }
     private void apply(int n,Change c)throws Exception{
         JSONArray target=c.target(draft);
         String id=ids.optString(n);
@@ -228,6 +328,10 @@ final class SyncExchange {
         names.add(PersonalLexicon.spelling(changed.optString("word")));
         entries.put(at,changed);
         for(int i=0;i<updates.length();i++)undo.put(updates.getJSONArray(i));
+    }
+    String problem(){
+        for(Change item:review.changes)if(!item.error.isEmpty())return item.error;
+        return "";
     }
     boolean hasWrites(){return sent>0;}
     boolean agreement(){return !held&&blocked.isEmpty()&&stale==0;}

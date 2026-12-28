@@ -76,12 +76,25 @@ final class ReviewQueue {
         if(!book.equals(data.optString("book"))||!scope.equals(data.optString("scope")))return result;
         JSONArray rows=data.getJSONArray("rows");
         for(int i=0;i<rows.length();i++)result.add(new Change(rows.getJSONObject(i)));
+        // Older builds rejected separate citations before considering a split.
+        for(Change c:result.changes)if(c.error.startsWith("The meanings disagree on References.")
+                ||c.error.startsWith("The meanings disagree on Origin source."))c.error="";
         return result;
     }
     JSONObject retain(JSONObject draft)throws JSONException{
         JSONObject valid=new JSONObject();
         for(Change item:changes)if(draft.has(item.version))valid.put(item.version,draft.getJSONObject(item.version));
         return valid;
+    }
+    static boolean separate(Change item){
+        return !item.added()&&!item.key().endsWith("-1")&&!item.word().isEmpty()
+            &&!item.phone.optString(0).equals(item.word());
+    }
+    boolean splits(Change item){
+        if(!separate(item))return false;
+        for(Change other:changes)if(other.group().equals(item.group())&&other.key().endsWith("-1"))
+            return !other.word().equals(item.word());
+        return true;
     }
     boolean linked(Change item){
         int size=0;boolean shared=false;

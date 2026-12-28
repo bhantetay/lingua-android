@@ -4059,9 +4059,14 @@ public class MainActivity extends Activity {
                     };
                     wire.check();
                     SyncExchange plan=new SyncExchange(id,pair,full,receive,original,new JSONArray(linked),previous,wire.read(),
-                        new JSONObject(state.getString("skips","{}")),new JSONObject(decisions.isEmpty()?"{}":decisions));
+                        new JSONObject(state.getString("skips","{}")),new JSONObject(decisions.isEmpty()?"{}":decisions),
+                        new JSONObject(state.getString("pendingMoves","{}")));
                     if(plan.downloaded>0)syncing("Receiving "+plan.downloaded+(plan.downloaded==1?" change":" changes"));
                     if(plan.hasWrites())syncing("Sending "+plan.sent+(plan.sent==1?" change":" changes"));
+                    if(plan.moves.length()>0){
+                        wire.check();
+                        if(!state.edit().putString("pendingMoves",plan.moves.toString()).commit())throw new IOException();
+                    }
                     plan.transfer(wire);
                     wire.check();
                     String queue=plan.review.encode(id,pair.id),baseline=plan.base.toString(),ids=plan.ids.toString();
@@ -4078,7 +4083,7 @@ public class MainActivity extends Activity {
                             SharedPreferences.Editor save=state.edit().putLong("checked",now).putString("ids",ids).putString("base",baseline)
                                 .putString("queueBook",id).putString("queuePair",pair.id).putString("skips",skips)
                                 .putStringSet("heldWords",pending).putInt("reviewWords",plan.review.words.size())
-                                .putInt("changes",count).putString("queue",queue);
+                                .putInt("changes",count).putString("queue",queue).putString("pendingMoves",plan.outstanding.toString());
                             if(incoming!=null){
                                 installingSync=true;
                                 try{incoming.install();}finally{installingSync=false;}
@@ -4089,7 +4094,7 @@ public class MainActivity extends Activity {
                             if(plan.downloaded>0||plan.sent>0)save.putString("activity",plan.downloaded+" received · "+plan.sent+" sent").putLong("activityTime",now);
                             if(count==0)save.remove("draft8");
                             save.apply();
-                            String message=plan.stale>0?"Some changes need a fresh review":plan.held?"Receiving is off · Changes in Sheets":
+                            String message=!plan.problem().isEmpty()?"Check a row in Review changes":plan.stale>0&&count>0?"Some changes need a fresh review":plan.held?"Receiving is off · Changes in Sheets":
                                 count>0?"Waiting for review":plan.ignored>0?"Checked · "+plan.ignored+" skipped":
                                 "Up to date · "+total+(total==1?" word":" words");
                             pilotEnd(message,true);
@@ -4097,10 +4102,15 @@ public class MainActivity extends Activity {
                             if(currentBatch!=null)currentBatch.refreshHeld();
                             if(!decisions.isEmpty()&&pair==study&&foreground&&!isDestroyed()&&screen==2&&dictionaryTab==3){
                                 LinearLayout receipt=studioForm(),lineup=horizontal();
-                                lineup.addView(new CompletionMark(MainActivity.this,CompletionMark.Kind.COPY,accent,paper),d(34),d(34));
-                                space(lineup,12);weight(lineup,sectionTitle(unit(plan.decided,"decision","decisions")+" saved"));add(receipt,lineup);gap(receipt,16);
+                                if(plan.decided>0){
+                                    lineup.addView(new CompletionMark(MainActivity.this,CompletionMark.Kind.COPY,accent,paper),d(34),d(34));
+                                    space(lineup,12);
+                                }
+                                weight(lineup,sectionTitle(plan.decided>0?unit(plan.decided,"decision","decisions")+" saved":
+                                    count>0?"Review needed":"Already up to date"));add(receipt,lineup);gap(receipt,16);
                                 add(receipt,text(plan.downloaded+" received · "+plan.sent+" sent · "+count+" left to review",14,ink,false));
-                                if(plan.stale>0){gap(receipt,12);add(receipt,text("Some values changed or could not be applied. Open the latest comparison to check them.",14,muted,false));}
+                                if(!plan.problem().isEmpty()){gap(receipt,12);add(receipt,text(plan.problem(),14,ink,false));}
+                                else if(plan.stale>0&&count>0){gap(receipt,12);add(receipt,text("Some values changed during review. Compare the latest versions.",14,muted,false));}
                                 formSheet("Dictionary sync",receipt,count>0?"Review remaining":"Done",d->{d.dismiss();if(count>0)openSheetReview();});
                             }
                         }catch(Exception stale){retryPilot();}
@@ -4203,7 +4213,7 @@ public class MainActivity extends Activity {
             phone=sheet=skipped=later=0;
             for(ReviewQueue.Change c:queue.changes){
                 switch(c.choice(draft)){
-                    case ReviewQueue.USE:phone++;break;
+                    case ReviewQueue.USE:phone++;if(queue.splits(c))sheet++;break;
                     case ReviewQueue.KEEP:sheet++;break;
                     case ReviewQueue.EDIT:
                         JSONObject edits=draft.optJSONObject(c.version).optJSONObject("edits");
@@ -4234,8 +4244,9 @@ public class MainActivity extends Activity {
             String group="";
             for(int i=start;i<end;i++){
                 ReviewQueue.Change c=queue.changes.get(i);
-                if(!group.equals(c.group())){
-                    group=c.group();divider(rows);gap(rows,11);
+                String heading=c.group()+" "+c.word();
+                if(!group.equals(heading)){
+                    group=heading;divider(rows);gap(rows,11);
                     LinearLayout title=horizontal();
                     weight(title,text(c.word().isEmpty()?c.phone.optString(0):c.word(),20,ink,false));
                     String reading=c.sheet.optString(1);if(!reading.isEmpty())weight(title,text(reading,13,muted,false));
@@ -4263,7 +4274,9 @@ public class MainActivity extends Activity {
                     }
                     detail=fields.toString();
                 }
+                if(queue.splits(c))detail="Separate entry from "+c.phone.optString(0);
                 gap(copy,2);add(copy,text(detail,13,muted,false));
+                if(!c.error.isEmpty())add(copy,text(c.error,13,ink,false));
                 TextView badge=text("",13,accent,true);badges.put(c,badge);add(copy,badge);
                 weight(row,copy);space(row,10);row.addView(new Glyph("next",muted),d(18),d(18));
                 touch(row,Color.TRANSPARENT,6,()->compare(c));add(rows,row);
@@ -4324,6 +4337,7 @@ public class MainActivity extends Activity {
             add(box,equivalent(c.sheet.optString(2),c.sheet.optString(17),16,c.sheet.optString(18)));
             if(!c.sheet.optString(1).isEmpty())add(box,text(c.sheet.optString(1),13,muted,false));
             if(!c.error.isEmpty()){gap(box,6);add(box,text(c.error,13,muted,false));}
+            if(queue.splits(c)){gap(box,6);add(box,text("Use Sheets moves this meaning to its own entry and gives it a new ID in Sheets. The other meanings stay with "+c.phone.optString(0)+".",13,muted,false));}
             if(queue.linked(c)){gap(box,6);add(box,text("Linked changes for this word are decided together.",13,muted,false));}
             if(c.added()&&queue.changes.stream().anyMatch(other->other!=c&&other.added()&&other.group().equals(c.group()))){
                 gap(box,6);add(box,text("Adding a meaning includes earlier meanings for this word. Skipping one also skips the meanings that follow it.",13,muted,false));
@@ -4348,7 +4362,7 @@ public class MainActivity extends Activity {
             boolean related=queue.linked(c);
             if(!related||queue.onlyExisting(c)){
                 weight(other,link(c.added()?"Skip":"Keep mine",()->{choose(c,c.added()?ReviewQueue.SKIP:ReviewQueue.KEEP,null);window[0].dismiss();}));
-                if(!c.added()&&!related)weight(other,link("Edit",()->edit(c,window[0])));
+                if(!c.added()&&!related&&!queue.splits(c))weight(other,link("Edit",()->edit(c,window[0])));
             }
             weight(other,link("Later",()->{choose(c,ReviewQueue.LATER,null);window[0].dismiss();}));
             add(box,text(related&&!queue.onlyExisting(c)?"Use Sheets adds the linked meanings together.":c.added()?"Skip leaves this version in Sheets. Later keeps it here for review.":"Keep mine sends your values to Sheets. Later leaves both copies untouched.",13,muted,false));
@@ -4382,6 +4396,8 @@ public class MainActivity extends Activity {
                 (later==0?"":"\n"+later+" saved for later.")+
                 "\n\nOnly matching versions will be applied. Other changes stay available to review. Routine sync continues separately."+
                 (phone>0?" This replaces the previous spreadsheet undo. Remove new words individually.":"");
+            for(ReviewQueue.Change c:queue.changes)if(selected(c)&&queue.splits(c))
+                message+="\n\nMove “"+c.word()+"” to its own dictionary entry and assign a new Sense ID in Sheets. The other meanings stay with “"+c.phone.optString(0)+"”.";
             confirmSheet("Apply your choices?",message,"Confirm",()->{
                 if(!valid()||pilotBusy||!state.getBoolean("notes",false)){toast("Reopen the review to check the latest changes");return;}
                 validating=draft.toString();dialog.dismiss();preparePilot(false);
@@ -11401,7 +11417,7 @@ public class MainActivity extends Activity {
                 relations(body,"distinction",detail.optString("distinction"),entry,meaning,true);
                 relations(body,"antonyms",detail.optString("antonyms"),entry,meaning,true);
             });
-        if(shared||EntryExtras.present(detail,"researchNotes")||EntryExtras.present(detail,"equivalence")||!meaningCredit(entry,meaning).isEmpty())
+        if(shared||detail.has("references")||detail.has("originSource")||EntryExtras.present(detail,"researchNotes")||EntryExtras.present(detail,"equivalence")||!meaningCredit(entry,meaning).isEmpty())
             deferredSection(parent,"Research and sources",dialog,research->entryResearch(research,entry,meaning,shared,detail));
     }
     private void entryUsage(LinearLayout usage,JSONObject entry,String meaning,boolean shared,JSONObject detail){
@@ -11435,12 +11451,16 @@ public class MainActivity extends Activity {
         entryNote(research,"Research notes",detail.optString("researchNotes"),entry,meaning);
         String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf("equivalence")];
         entryNote(research,label,detail.optString("equivalence"),entry,meaning);
+        for(int k=2;k<ResearchFile.WORD.length;k++){
+            String field=ResearchFile.WORD[k],value=entry.optString(field);
+            if(k>=6){
+                if(shared||detail.has(field)){
+                    String citations=detail.optString(field,value);
+                    for(String line:citations.split("\n",21))entrySource(research,line.trim());
+                }
+            }else if(shared)entryNote(research,study.wordLabels()[k],value,entry,meaning);
+        }
         if(shared){
-            for(int k=2;k<ResearchFile.WORD.length;k++){
-                String value=entry.optString(ResearchFile.WORD[k]);
-                if(k>=6)entrySource(research,value);
-                else entryNote(research,study.wordLabels()[k],value,entry,meaning);
-            }
             if(isThai(entry.optString("source"))){
                 String original=entry.optString("pronunciation").trim();
                 if(!ReadingQuality.invalid(entry.optString("word"),original)&&!original.isEmpty()&&!original.equals(learnerSound(entry)))

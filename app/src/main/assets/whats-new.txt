@@ -1,8 +1,8 @@
 Search Settings
 Find a voice, Gemini, spacing or backups. Tap a result to see the control highlighted, then go back to your search.
-Languages in one place
-Switch your personal dictionary and find offline downloads in Languages. Existing books keep their language pair.
+Review separate words
+When a second meaning has become a separate word in Sheets, review both spellings before saving the new entry.
+Keep the right sources
+Meanings can have different references. If a change needs attention, the review now explains why.
 Manage your books
 Use the three dots beside a book in Library or Read to delete your copy. Saved words and your original file stay safe.
-About & updates
-Check for updates, read release notes and find help in one place. An indicator in Settings shows when a new version is ready.

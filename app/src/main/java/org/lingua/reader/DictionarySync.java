@@ -6,6 +6,8 @@ import org.json.*;
 
 /** Bounded single-dictionary sync. Private fields never leave the phone. */
 final class DictionarySync {
+    // W0 through W999 fit the existing three-digit ID format. Gaps are reserved.
+    static final int WORD_SLOTS=1000;
     static final String[] HEADER={"Thai","Romanization","English","Usage notes","Definition","Grammar",
         "Example","Example reading","Example translation","Example source","Word family","Literal meaning",
         "Distinctions","Antonyms","Etymology","Region","Research",
@@ -34,7 +36,8 @@ final class DictionarySync {
     private static boolean manual(JSONObject e){
         return e.optString("word").equals(e.optString("thaiReadingWord"))&&!e.optString("thaiReading").trim().isEmpty();
     }
-    static boolean shared(int c){return c<2||c==14||c==15||(c>=19&&c<=22);}
+    static boolean sources(int c){return c==21||c==22;}
+    static boolean shared(int c){return c<2||c==14||c==15||c==19||c==20;}
     static JSONArray all(JSONArray entries)throws Exception{return all(entries,StudyProfile.THAI);}
     static JSONArray all(JSONArray entries,StudyProfile pair)throws Exception{
         JSONArray ids=new JSONArray();
@@ -88,7 +91,8 @@ final class DictionarySync {
     }
     static JSONArray rows(JSONArray vocab,JSONArray ids)throws Exception{return rows(vocab,ids,StudyProfile.THAI);}
     static JSONArray rows(JSONArray vocab,JSONArray ids,StudyProfile pair)throws Exception{
-        if(ids.length()<1||ids.length()>500)throw new Conflict();
+        if(ids.length()<1)throw new Conflict();
+        if(ids.length()>WORD_SLOTS)throw new Conflict("The dictionary has no free word numbers. The sheet is unchanged.");
         Map<String,JSONObject> selected=new LinkedHashMap<>();
         for(int i=0;i<ids.length();i++)selected.put(ids.getString(i),null);
         if(selected.size()!=ids.length())throw new Conflict();
@@ -108,9 +112,9 @@ final class DictionarySync {
         int[] group=new int[ids.length()];for(int i=0;i<group.length;i++)group[i]=i;
         List<Set<String>> names=new ArrayList<>();
         for(JSONObject e:entries)names.add(relatives(e));
-        for(int i=0;i<ids.length();i++)for(int j=i+1;j<ids.length();j++){
+        if(ids.length()<=100)for(int i=0;i<ids.length();i++)for(int j=i+1;j<ids.length();j++){
             JSONObject a=entries.get(i),b=entries.get(j);
-            if(ids.length()<=100&&(names.get(i).contains(PersonalLexicon.spelling(b.optString("word")))||names.get(j).contains(PersonalLexicon.spelling(a.optString("word"))))){
+            if(names.get(i).contains(PersonalLexicon.spelling(b.optString("word")))||names.get(j).contains(PersonalLexicon.spelling(a.optString("word")))){
                 int from=group[j],to=group[i];
                 for(int k=0;k<ids.length();k++)if(group[k]==from)group[k]=to;
             }
@@ -134,7 +138,7 @@ final class DictionarySync {
                     .put(d.optString("exampleTranslation")).put(d.optString("exampleSource")).put(d.optString("family"))
                     .put(d.optString("literalMeaning")).put(d.optString("distinction")).put(d.optString("antonyms"))
                     .put(e.optString("etymology")).put(e.optString("region")).put(ResearchProgress.done(e,m)?"Researched":"Not researched");
-                for(int c=17;c<FIELDS.length;c++)row.put(c==17?ResearchFile.role(e,m):(shared(c)?e:d).optString(FIELDS[c]));
+                for(int c=17;c<FIELDS.length;c++)row.put(c==17?ResearchFile.role(e,m):sources(c)?d.optString(FIELDS[c],e.optString(FIELDS[c])):(shared(c)?e:d).optString(FIELDS[c]));
                 if(d.has("sheetGloss")&&m.equals(d.optString("sheetGloss")+" ["+d.optString("sheetQualifier")+"]"))
                     row.put(2,d.getString("sheetGloss")).put(18,d.getString("sheetQualifier"));
                 row
@@ -418,6 +422,11 @@ final class DictionarySync {
                 else detail.put("senseReading",value);
                 e.getJSONObject("senseDetails").put(sense,detail);
                 continue;
+            }
+            if(sources(c)&&meanings.size()==1){
+                // Old entries store their common bibliography on the word.
+                ResearchFile.detail(e,sense).remove(FIELDS[c]);
+                e.put(FIELDS[c],value);continue;
             }
             if(shared(c)){
                 String prior=sharedValues.put(id+":"+c,value);
