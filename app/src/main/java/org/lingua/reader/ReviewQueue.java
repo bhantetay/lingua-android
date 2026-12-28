@@ -13,29 +13,43 @@ final class ReviewQueue {
         final String version;
         final JSONArray phone,sheet,fields;
         final boolean conflict;
+        final boolean removal;
+        final int row;
         String error="";
         Change(String workbook,String scope,JSONArray phone,JSONArray sheet,JSONArray fields,boolean conflict)throws Exception{
+            this(workbook,scope,phone,sheet,fields,conflict,0,false,"");
+        }
+        Change(String workbook,String scope,JSONArray phone,JSONArray sheet,JSONArray fields,boolean conflict,
+               int row,boolean removal,String context)throws Exception{
+            this.row=row;this.removal=removal;
             this.phone=phone;this.sheet=sheet;this.fields=fields;this.conflict=conflict;
             MessageDigest hash=MessageDigest.getInstance("SHA-256");
             for(String str:new String[]{workbook,scope,phone.toString(),sheet.toString(),fields.toString()}){
                 hash.update(str.getBytes(StandardCharsets.UTF_8));hash.update((byte)0);
             }
+            // Old blanket approvals of blank fields must never authorise a deletion.
+            if(removal)hash.update(("removal:"+context).getBytes(StandardCharsets.UTF_8));
             version=Base64.getUrlEncoder().withoutPadding().encodeToString(hash.digest());
         }
         private Change(JSONObject data)throws JSONException{
+            row=data.optInt("row");removal=data.optBoolean("removal");
             phone=data.getJSONArray("p");sheet=data.getJSONArray("s");fields=data.getJSONArray("f");
             version=data.getString("v");conflict=data.optBoolean("conflict");error=data.optString("error");
         }
         JSONObject json()throws JSONException{
             return new JSONObject().put("p",phone).put("s",sheet).put("f",fields).put("v",version)
-                .put("conflict",conflict).put("error",error);
+                .put("conflict",conflict).put("error",error).put("row",row).put("removal",removal);
         }
         boolean added(){return phone.length()==0;}
         String key(){return sheet.optString(LAST);}
         String group(){return key().split("-")[0];}
-        String word(){return sheet.optString(0);}
+        boolean fromSheet(){return removal&&SheetSlots.cleared(sheet);}
+        String word(){return fromSheet()?phone.optString(0):sheet.optString(0);}
+        String where(){return row>0?"Row "+row:key();}
+        String useLabel(){return fromSheet()?"Remove from phone":"Restore on phone";}
+        String keepLabel(){return fromSheet()?"Restore in Sheets":"Remove from Sheets";}
         boolean sensitive(){
-            if(added()||conflict)return true;
+            if(removal||added()||conflict)return true;
             for(int i=0;i<fields.length();i++){
                 int c=fields.optInt(i);
                 if(c==0||c==2||c==17||c==18||sheet.optString(c).trim().isEmpty())return true;
@@ -87,7 +101,7 @@ final class ReviewQueue {
         return valid;
     }
     static boolean separate(Change item){
-        return !item.added()&&!item.key().endsWith("-1")&&!item.word().isEmpty()
+        return !item.removal&&!item.added()&&!item.key().endsWith("-1")&&!item.word().isEmpty()
             &&!item.phone.optString(0).equals(item.word());
     }
     boolean splits(Change item){
@@ -97,8 +111,9 @@ final class ReviewQueue {
         return true;
     }
     boolean linked(Change item){
+        if(item.removal)return !item.fromSheet();
         int size=0;boolean shared=false;
-        for(Change c:changes)if(c.group().equals(item.group())){
+        for(Change c:changes)if(!c.removal&&c.group().equals(item.group())){
             size++;
             if(!c.added())for(int i=0;i<c.fields.length();i++){
                 int col=c.fields.optInt(i);
@@ -116,7 +131,7 @@ final class ReviewQueue {
         item.decide(draft,value,edits);
         boolean linked=linked(item);
         for(Change other:changes){
-            if(other==item||!other.group().equals(item.group()))continue;
+            if(other==item||other.removal!=item.removal||!other.group().equals(item.group()))continue;
             if(linked)other.decide(draft,value,null);
             else if(item.added()&&other.added()){
                 int here=Integer.parseInt(item.key().split("-")[1]),there=Integer.parseInt(other.key().split("-")[1]);

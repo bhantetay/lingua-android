@@ -20,7 +20,12 @@ final class SettingsText {
             case "Fireflies":return "หิ่งห้อย";
             case "Stillness":return "นิ่งสงบ";
             case "Intensity":return "ความเข้ม";
-            case "Soft lights drift between books on your Library shelf.":return "แสงนวลลอยไปมาระหว่างหนังสือบนชั้นในคลังหนังสือ";
+            case "Soft lights explore Lingua and settle as you read.":return "แสงนวลลอยไปทั่ว Lingua และค่อย ๆ สงบลงขณะอ่าน";
+            case "Natural mix":return "ผสมตามธรรมชาติ";
+            case "Warm amber":return "สีอำพันอุ่น";
+            case "Classic green":return "สีเขียวหิ่งห้อย";
+            case "Show while reading":return "แสดงขณะอ่าน";
+            case "Includes the word panel inside a book.":return "รวมถึงแผงคำศัพท์ในหนังสือ";
             case "Motion is paused by Android.":return "Android หยุดภาพเคลื่อนไหวชั่วคราว";
             case "Done":return "เสร็จสิ้น";
             case "Off in Android":return "ปิดใน Android";

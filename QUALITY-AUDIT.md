@@ -17,7 +17,7 @@ Reference: https://github.com/PyThaiNLP/thai-g2p-wiktionary-corpus ; https://cre
 | Surface / control | Code path and change | Acceptance test on device |
 | --- | --- | --- |
 | Dark interface | `colors`, `base`, `LinguaBase` | Launch under both Android system themes and with old preferences. Verify dark startup, dialogs and reader. |
-| Atmosphere | `atmosphereOptions`, `showLibrary`, `FireflyShelf`, `Fireflies` | Default off. Compare the live preview and Library grid/list, change intensity, scroll, open a menu, search and return. Verify no motion with animations disabled or battery saver active. |
+| Atmosphere | `atmosphereOptions`, `mountFireflies`, `FireflyShelf`, `Fireflies` | Default off. Compare the preview with grid/list, tabs, dialogs and reading. Try all colours, intensity, scrolling, panel movement, selection and Advanced → Show while reading. Check focus, hidden windows, disabled animations and battery saver. |
 | Reader presets | `ap`, `themeBackground`, `readerColors`, `refreshLiveReader`, `closeAppearance` | Change theme while reading; toolbar and audio bar update; no unexpected navigation |
 | Reader colours | `roleColor`, `segments`, `styleReading`, `refreshLiveReader` | Try each colour role with a saved/learned/selected word; confirm it affects the corresponding element |
 | Fonts | `fontPref`, `numberPref`, `readingFont`, `styleReading` | Choose source/target typography; only languages of current book exposed; show parallel text to see target typography. Existing default fallback retained. Device fonts may fall back for Thai glyphs. |
@@ -42,7 +42,7 @@ Reference: https://github.com/PyThaiNLP/thai-g2p-wiktionary-corpus ; https://cre
 
 ## Settings and reader controls
 
-Settings uses nine destinations. Appearance offers an opt-in Fireflies trial for the Library. Lingua always uses the dark interface. Android Back returns from a section to the Settings index.
+Settings uses nine destinations. Appearance offers optional Fireflies throughout Lingua. Existing Fireflies users keep their intensity. Natural mix is the default. Use Advanced → Show while reading to exclude books and the word inspector. The Read shelf stays enabled. Lingua always uses the dark interface. Android Back returns from a section to the Settings index.
 
 | Destination | Behavior and checks |
 | --- | --- |

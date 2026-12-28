@@ -84,7 +84,7 @@ final class SheetSenses {
             JSONObject detail=new JSONObject();
             for(int c=0;c<DictionarySync.FIELDS.length;c++){
                 String value=r.optString(c),field=DictionarySync.FIELDS[c];
-                if(!(r.get(c) instanceof String)||value.trim().startsWith("=")||value.length()>4000||
+                if(!(r.get(c) instanceof String)||value.trim().startsWith("=")||value.length()>DictionarySync.limit(c)||
                         (!value.isEmpty()&&field.toLowerCase(Locale.ROOT).contains("source")&&!value.startsWith("https://")))
                     throw new DictionarySync.Conflict(where+"check "+DictionarySync.HEADER[c]+".");
                 if(c==1&&slot>1){

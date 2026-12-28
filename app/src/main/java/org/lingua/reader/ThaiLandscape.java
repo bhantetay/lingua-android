@@ -123,7 +123,10 @@ final class ThaiLandscape extends View {
         if(matches(cached,width,time,count)){scene=cached;invalidate();return;}
         // A retained view can still contain yesterday's light. Drop it before
         // the first draw, even if the worker hasn't finished the new artwork.
-        if(scene==null||!scene.light.canShow(time,ticking)){
+        // A new View may arrive during a minute rollover or width change.
+        // Reuse the existing layers while the exact resolution finishes.
+        if(cached!=null&&cached.light.canShow(time,true))scene=cached;
+        if(scene==null||!scene.light.canShow(time,ticking||scene==cached)){
             scene=null;
             ValleyLight l=new ValleyLight(time,count);
             brush.setShader(new LinearGradient(0,0,0,max(getHeight(),1),new int[]{l.zen,l.horizon,l.deep},null,Shader.TileMode.CLAMP));
@@ -136,9 +139,6 @@ final class ThaiLandscape extends View {
                 ThaiLandscape v=target.get();
                 if(v!=null&&v.request==ticket&&v.isAttachedToWindow()){
                     if(next.light.minute!=minute()){v.refresh(false);return;}
-                    if(v.scene==null&&v.moving){
-                        v.setAlpha(.35f);v.animate().alpha(1).setDuration(180).start();
-                    }
                     v.pending=null;v.scene=next;v.invalidate();
                 }
             });

@@ -461,9 +461,16 @@ public class MainActivity extends Activity {
     private boolean motion(){return android.animation.ValueAnimator.areAnimatorsEnabled();}
     private void enter(View v,float offset,boolean horizontal,int duration){v.animate().cancel();if(!motion()){v.setAlpha(1f);v.setTranslationX(0f);v.setTranslationY(0f);return;}v.setAlpha(.84f);if(horizontal)v.setTranslationX(d(offset));else v.setTranslationY(d(offset));v.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(duration).setInterpolator(SharedMotion.EASE).start();}
     private GradientDrawable sheetShape(){GradientDrawable g=shape(paper,Design.SHEET);float r=d(Design.SHEET);g.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});return g;}
-    private void showSheet(Dialog dialog,int height){Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.BOTTOM);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.30f);w.setWindowAnimations(motion()?R.style.LinguaSheetMotion:0);}dialog.show();if(w!=null){w.setLayout(-1,height);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}}
+    private void showSheet(Dialog dialog,int height){showSheet(dialog,height,true);}
+    private void showSheet(Dialog dialog,int height,boolean ambient){
+        if(ambient&&fireflyScene!=null){
+            ViewGroup host=dialog.findViewById(android.R.id.content);
+            if(host!=null&&host.getChildCount()>0)fireflyScene.menu(dialog,host.getChildAt(0));
+        }
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.BOTTOM);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.30f);w.setWindowAnimations(motion()?R.style.LinguaSheetMotion:0);}dialog.show();if(w!=null){w.setLayout(-1,height);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}}
     private boolean showingReport;
     private void base(int tab){
+        if(tab!=2)mainHandler.removeCallbacks(valleyClock);
         if(tab!=1)libraryOrigin="";
         if(screen==3){
             View focus=getCurrentFocus();
@@ -485,7 +492,7 @@ public class MainActivity extends Activity {
         int surface=tab==1?paper:bg;getWindow().setStatusBarColor(surface);getWindow().setNavigationBarColor(surface);
         getWindow().getDecorView().setSystemUiVisibility(0);
         if(Build.VERSION.SDK_INT>=35){root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(x.left,x.top,x.right,x.bottom);return insets;});}
-        setContentView(root);body=vertical();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(root);mountFireflies(tab);body=vertical();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         if(!coverTransition&&tab==1&&(from!=1||changedBook)&&motion()){
             body.setScaleX(.96f);body.setScaleY(.96f);body.setAlpha(.82f);
             body.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(210)
@@ -932,7 +939,26 @@ public class MainActivity extends Activity {
         touch(button,Color.TRANSPARENT,6,this::chooseAdd);return button;
     }
     private static final String FIREFLIES="settings:fireflies",FIREFLY_LEVEL="settings:fireflyIntensity";
+    private static final String FIREFLY_COLOUR="settings:fireflyColour",FIREFLY_READING="settings:fireflyReading";
     private Fireflies shelfLights;
+    private FireflyShelf.Scene fireflyScene;
+    private int glowChoice(){
+        return Math.max(0,Math.min(2,prefs.getInt(FIREFLY_COLOUR,Fireflies.MIX)));
+    }
+    private float fireflyFocus(int tab){
+        if(tab==0)return .94f;
+        if(tab==READ_SHELF)return .75f;
+        if(tab==1)return .25f;
+        if(tab==2)return dictionaryTab==3?.30f:dictionaryTab==2?.55f:.45f;
+        return tab==3?.40f:.5f;
+    }
+    private void mountFireflies(int tab){
+        fireflyScene=null;
+        if(!prefs.getBoolean(FIREFLIES,false)||tab==1&&!prefs.getBoolean(FIREFLY_READING,true))return;
+        if(shelfLights==null)shelfLights=new Fireflies(System.nanoTime());
+        fireflyScene=new FireflyShelf.Scene(shelfLights,prefs.getInt(FIREFLY_LEVEL,Fireflies.DEFAULT_LEVEL),glowChoice(),fireflyFocus(tab));
+        addContentView(new FireflyShelf(root,fireflyScene),new ViewGroup.LayoutParams(-1,-1));
+    }
     private void showLibrary(){
         base(0);
         if(browseFolders){LinearLayout col=scroll();rememberScroll(col,"folders");folderShelf(col);return;}
@@ -979,12 +1005,7 @@ public class MainActivity extends Activity {
         shelf.setPadding(d(20),d(7),d(20),d(20));shelf.setClipToPadding(false);shelf.setItemAnimator(null);
         LinearLayoutManager manager=new LinearLayoutManager(this);shelf.setLayoutManager(manager);
         LinearLayout origin=body;
-        View content=shelf;
-        if(search==null&&prefs.getBoolean(FIREFLIES,false)){
-            if(shelfLights==null)shelfLights=new Fireflies(System.nanoTime());
-            content=new FireflyShelf(shelf,shelfLights,prefs.getInt(FIREFLY_LEVEL,Fireflies.DEFAULT_LEVEL));
-        }
-        body.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        body.addView(shelf,new LinearLayout.LayoutParams(-1,0,1));
         LibraryRows adapter=new LibraryRows();
         shelf.setAdapter(adapter);
         Runnable refresh=()->{
@@ -997,6 +1018,7 @@ public class MainActivity extends Activity {
             @Override public void onScrolled(RecyclerView rv,int dx,int dy){
                 int first=manager.findFirstVisibleItemPosition();
                 View row=manager.findViewByPosition(first);
+                if(body==origin&&fireflyScene!=null)fireflyScene.redraw();
                 if(row==null||first<0||adapter.found.isEmpty()||body!=origin)return;
                 pagePositions.remember(adapter.key,first);
                 pagePositions.remember(adapter.key+":y",rv.getPaddingTop()-row.getTop());
@@ -2409,12 +2431,20 @@ public class MainActivity extends Activity {
         });
         menu.item("sliders-horizontal","Playback settings",true,this::audioSettings);menu.show();
     }
+    // Keep a single current-minute painting warm while the dictionary is open,
+    // including Lookup and Study. Outside Dictionary, warm once on foreground entry.
+    private final Runnable valleyClock=this::warmDictionary;
+    private void warmDictionary(){
+        mainHandler.removeCallbacks(valleyClock);
+        if(!foreground||isFinishing()||isDestroyed())return;
+        requestIndex(null,0);
+        if(screen==2)mainHandler.postDelayed(valleyClock,60020-System.currentTimeMillis()%60000);
+    }
     @Override protected void onResume(){
         super.onResume();
-        // Prepare the current pair even if we resume in a book, before the first Research visit.
-        requestIndex(null,0);
+        warmDictionary();
     }
-    @Override protected void onStop(){flushDraft();mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();
+    @Override protected void onStop(){mainHandler.removeCallbacks(valleyClock);flushDraft();mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();
         try{getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(syncNetwork);}catch(RuntimeException ignored){}
         super.onStop();}
     @Override protected void onStart(){super.onStart();foreground=true;visit();optionalEngine();
@@ -2528,6 +2558,8 @@ public class MainActivity extends Activity {
             body.animate().cancel();root.removeView(body);body=vertical();
             root.addView(body,0,new LinearLayout.LayoutParams(-1,0,1));
         }else base(2);
+        if(fireflyScene!=null){fireflyScene.focus=fireflyFocus(2);fireflyScene.redraw();}
+        warmDictionary();
         LinearLayout top=vertical();
         top.setPadding(d(Design.INSET),d(8),d(Design.INSET),0);
         LinearLayout title=horizontal();
@@ -2947,10 +2979,10 @@ public class MainActivity extends Activity {
         });
     }
     private void displayIndex(ResearchIndex index,int slide){
+        prepareValley(index);
         waitingMeanings=index.byScope.get(ResearchProgress.WAITING);
         if(dictionaryTab==1){
             showSaved();
-            prepareValley(index);
         }else{
             currentResearchKeys=index.active;currentReceipts=index.receipts;
             if(batchScope>=0){new BatchSheet(index.byScope,index.pending).open();return;}
@@ -3063,7 +3095,7 @@ public class MainActivity extends Activity {
             weight(tag,label);add(area,tag);gap(area,7);
             TextView headline=sectionTitle(cue.title);headline.setTextSize(20);headline.setLetterSpacing(-.02f);
             add(area,headline);gap(area,3);add(area,text(cue.hint,13,muted,false));gap(area,16);
-            LinearLayout button=horizontal();button.setGravity(Gravity.CENTER);
+            LinearLayout button=new FireflyShelf.SolidButton(MainActivity.this);button.setGravity(Gravity.CENTER);
             button.setMinimumHeight(d(48));button.setPadding(d(12),d(6),d(12),d(6));
             button.addView(new Glyph(cue.icon,buttonForeground()),d(18),d(18));space(button,9);
             button.addView(text(cue.button,14,buttonForeground(),true));
@@ -4014,6 +4046,19 @@ public class MainActivity extends Activity {
             StudyProfile pair=study;
             syncIo.execute(()->{
                 try{
+                    String snapshot=state.getString("undoRemoval",null);
+                    if(snapshot!=null){
+                        if(!researchHash(original).equals(state.getString("undoBase","")))throw new IOException();
+                        JSONArray restored=new JSONArray(snapshot);
+                        runOnUiThread(()->{
+                            if(isDestroyed()||!foreground||pair!=study||pilotBusy||!original.equals(prefs.getString("vocab","[]"))||
+                                    !snapshot.equals(state.getString("undoRemoval",null)))return;
+                            vocab=restored;prefs.edit().putString("vocab",snapshot).apply();
+                            state.edit().remove("undoRemoval").remove("undoNotes").remove("undoBase").apply();
+                            refreshSyncedWords();toast("Previous entries restored");
+                        });
+                        return;
+                    }
                     JSONArray ids=new JSONArray(state.getString("ids","[]")),copy=new JSONArray(original);
                     if(!DictionarySync.aligned(DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),DictionarySync.rows(copy,ids,pair),ids.length()).toString().equals(state.getString("undoBase","")))throw new Exception();
                     DictionarySync.applyNotes(copy,ids,new JSONArray(undo),true);DictionarySync.rows(copy,ids,pair);
@@ -4041,24 +4086,33 @@ public class MainActivity extends Activity {
     // unchanged snapshot must not recreate all the objects used by open editors.
     private final class SyncCopy {
         final JSONArray next;
-        final BitSet untouched=new BitSet();
+        final Map<Integer,Integer> untouched=new HashMap<>();
         final String encoded;
         SyncCopy(String before,JSONArray copy,String reason)throws Exception{
             next=copy;
             JSONArray previous=new JSONArray(before);
-            for(int i=0;i<Math.min(copy.length(),previous.length());i++){
-                JSONObject row=copy.getJSONObject(i),old=previous.getJSONObject(i);
+            // Removals shift positions. Never copy another word's history or live editor.
+            Map<String,Integer> prior=new HashMap<>();
+            for(int i=0;i<previous.length();i++){
+                String id=previous.getJSONObject(i).optString("researchId");
+                if(!id.isEmpty())prior.put(id,i);
+            }
+            for(int i=0;i<copy.length();i++){
+                JSONObject row=copy.getJSONObject(i);
+                Integer at=prior.get(row.optString("researchId"));
+                if(at==null)continue;
+                JSONObject old=previous.getJSONObject(at);
                 if(!row.optString("meaning").equals(old.optString("meaning"))){
                     String updated=row.getString("meaning");
                     row.put("meaning",old.getString("meaning"));
                     recordRevision(row,updated,reason);
                     row.put("meaning",updated);
-                }else if(row.toString().equals(old.toString()))untouched.set(i);
+                }else if(row.toString().equals(old.toString()))untouched.put(i,at);
             }
             encoded=next.toString();
         }
         void install()throws JSONException{
-            for(int i=untouched.nextSetBit(0);i>=0;i=untouched.nextSetBit(i+1))next.put(i,vocab.getJSONObject(i));
+            for(Map.Entry<Integer,Integer> same:untouched.entrySet())next.put(same.getKey(),vocab.getJSONObject(same.getValue()));
             vocab=next;
             prefs.edit().putString("vocab",encoded).apply();
         }
@@ -4206,8 +4260,9 @@ public class MainActivity extends Activity {
                     wire.check();
                     String queue=plan.review.encode(id,pair.id),baseline=plan.base.toString(),ids=plan.ids.toString();
                     String undo=plan.undo.toString(),skips=plan.skipped.toString();
-                    String undoBase=plan.downloaded>0&&!plan.newWords?DictionarySync.aligned(plan.base,DictionarySync.rows(plan.entries,plan.ids,pair),plan.ids.length()).toString():"";
+                    String undoBase=plan.downloaded>0&&!plan.newWords&&plan.removed==0?DictionarySync.aligned(plan.base,DictionarySync.rows(plan.entries,plan.ids,pair),plan.ids.length()).toString():"";
                     SyncCopy incoming=plan.downloaded>0?new SyncCopy(original,plan.entries,"Google Sheets"):null;
+                    String afterRemoval=plan.removed>0&&!plan.newWords?researchHash(incoming.encoded):"";
                     int total=DictionarySync.wordCount(plan.ids),count=plan.review.changes.size();
                     int conflicts=(int)plan.review.changes.stream().filter(change->change.conflict).count();
                     java.util.HashSet<String> pending=new java.util.HashSet<>(plan.review.words);
@@ -4223,7 +4278,9 @@ public class MainActivity extends Activity {
                             if(incoming!=null){
                                 installingSync=true;
                                 try{incoming.install();}finally{installingSync=false;}
-                                if(!plan.newWords)save.putString("undoBase",undoBase).putString("undoNotes",undo);
+                                save.remove("undoRemoval");
+                                if(!afterRemoval.isEmpty())save.putString("undoBase",afterRemoval).putString("undoNotes","[]").putString("undoRemoval",original);
+                                else if(!plan.newWords)save.putString("undoBase",undoBase).putString("undoNotes",undo);
                                 else save.remove("undoBase").remove("undoNotes");
                             }
                             if(plan.agreement())save.putLong("agreement",now).putLong("verified",now);
@@ -4310,25 +4367,35 @@ public class MainActivity extends Activity {
         final TextView summary=text("",13,muted,false),all=link("",this::selectAll);
         final Map<ReviewQueue.Change,TextView> badges=new HashMap<>();
         final Map<ReviewQueue.Change,CheckBox> boxes=new HashMap<>();
-        int start,phone,sheet,skipped,later;
+        int start,phone,sheet,skipped,later,removeHere,removeThere;
         Dialog dialog;
         SheetDecisions(ReviewQueue queue,JSONObject draft){this.queue=queue;this.draft=draft;}
         void open(){
             int size=queue.changes.size();
+            int removals=(int)queue.changes.stream().filter(c->c.removal).count();
             LinearLayout head=horizontal(),counts=vertical();
             add(counts,sectionTitle(unit(queue.words.size(),"word","words")));
-            add(counts,text(unit(queue.additions,"new meaning","new meanings")+" · "+unit(size-queue.additions,"edit","edits"),13,muted,false));
-            weight(head,counts);head.addView(all);add(form,head);gap(form,8);
-            add(form,text("Tap a row to compare. A tick uses the Sheets version. Nothing changes until you confirm.",13,muted,false));
+            add(counts,text(unit(queue.additions,"new meaning","new meanings")+" · "+unit(size-queue.additions-removals,"edit","edits")+(removals>0?" · "+unit(removals,"removal","removals"):""),13,muted,false));
+            weight(head,counts);if(size>removals)head.addView(all);add(form,head);gap(form,8);
+            if(removals>0){
+                add(form,text("Tap a row to compare. Ticks use Sheets. Selecting edits excludes removals. Nothing changes until you confirm.",13,muted,false));
+                if(queue.changes.stream().filter(c->c.fromSheet()&&!c.conflict).count()>1){
+                    add(form,link("Select removals without conflicts",()->{
+                        for(ReviewQueue.Change c:queue.changes)if(c.fromSheet()&&!c.conflict&&c.choice(draft).isEmpty())c.decide(draft,ReviewQueue.USE,null);
+                        save();
+                    }));
+                }
+            }
+            if(removals==0)add(form,text("Tap a row to compare. A tick uses the Sheets version. Nothing changes until you confirm.",13,muted,false));
             gap(form,10);add(form,summary);gap(form,10);add(form,rows);page();
             dialog=formSheet("Review changes",form,"Review choices",d->confirm());
         }
         boolean valid(){return state==pilotPrefs()&&id.equals(state.getString("id",""));}
         boolean selected(ReviewQueue.Change c){return ReviewQueue.USE.equals(c.choice(draft));}
-        boolean allSelected(){return queue.changes.stream().allMatch(this::selected);}
+        boolean allSelected(){return queue.changes.stream().filter(c->!c.removal).allMatch(this::selected);}
         void selectAll(){
             String choice=allSelected()?"":ReviewQueue.USE;
-            for(ReviewQueue.Change c:queue.changes)c.decide(draft,choice,null);
+            for(ReviewQueue.Change c:queue.changes)if(!c.removal)c.decide(draft,choice,null);
             save();
         }
         void save(){
@@ -4337,8 +4404,8 @@ public class MainActivity extends Activity {
         }
         String label(ReviewQueue.Change c){
             switch(c.choice(draft)){
-                case ReviewQueue.USE:return c.added()?"Add":"Use Sheets";
-                case ReviewQueue.KEEP:return "Keep mine";
+                case ReviewQueue.USE:return c.removal?c.useLabel():c.added()?"Add":"Use Sheets";
+                case ReviewQueue.KEEP:return c.removal?c.keepLabel():"Keep mine";
                 case ReviewQueue.SKIP:return "Skip";
                 case ReviewQueue.LATER:return "Later";
                 case ReviewQueue.EDIT:return "Edited";
@@ -4346,11 +4413,11 @@ public class MainActivity extends Activity {
             }
         }
         void update(){
-            phone=sheet=skipped=later=0;
+            phone=sheet=skipped=later=removeHere=removeThere=0;
             for(ReviewQueue.Change c:queue.changes){
                 switch(c.choice(draft)){
-                    case ReviewQueue.USE:phone++;if(queue.splits(c))sheet++;break;
-                    case ReviewQueue.KEEP:sheet++;break;
+                    case ReviewQueue.USE:phone++;if(c.fromSheet())removeHere++;if(queue.splits(c))sheet++;break;
+                    case ReviewQueue.KEEP:sheet++;if(c.removal&&!c.fromSheet())removeThere++;break;
                     case ReviewQueue.EDIT:
                         JSONObject edits=draft.optJSONObject(c.version).optJSONObject("edits");
                         boolean toPhone=false,toSheet=false;
@@ -4370,7 +4437,8 @@ public class MainActivity extends Activity {
                 TextView badge=badges.get(c);String value=label(c);
                 badge.setText(value);badge.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
             }
-            all.setText(allSelected()?"Clear all":"Select all");
+            boolean mixed=queue.changes.stream().anyMatch(c->c.removal);
+            all.setText(mixed?(allSelected()?"Clear edits":"Select edits"):(allSelected()?"Clear all":"Select all"));
             summary.setText(phone+" to phone   ·   "+sheet+" to Sheets"+(skipped>0?"   ·   "+skipped+" skipped":"")+(later>0?"   ·   "+later+" later":""));
         }
         String field(int c){return c==0?"Headword":c==2?"Translation":DictionarySync.HEADER[c];}
@@ -4391,7 +4459,7 @@ public class MainActivity extends Activity {
                 LinearLayout row=horizontal(),copy=vertical();
                 row.setPadding(0,d(6),0,d(10));row.setMinimumHeight(d(60));
                 CheckBox check=studyCheck("",selected(c));boxes.put(c,check);
-                check.setContentDescription("Use Sheets for "+c.word()+" · "+c.sheet.optString(2));
+                check.setContentDescription((c.removal?c.useLabel():"Use Sheets")+" · "+c.word()+" · "+(c.fromSheet()?c.phone:c.sheet).optString(2));
                 check.setOnClickListener(v->choose(c,check.isChecked()?ReviewQueue.USE:"",null));
                 row.addView(check,d(48),d(48));
                 String gloss=c.sheet.optString(2);
@@ -4410,6 +4478,8 @@ public class MainActivity extends Activity {
                     }
                     detail=fields.toString();
                 }
+                if(c.removal)detail=c.fromSheet()?"Removed in Sheets":"Removed on phone";
+                if(c.row>0||c.removal)detail=c.where()+" · "+detail;
                 if(queue.splits(c))detail="Separate entry from "+c.phone.optString(0);
                 gap(copy,2);add(copy,text(detail,13,muted,false));
                 if(!c.error.isEmpty())add(copy,text(c.error,13,ink,false));
@@ -4470,6 +4540,24 @@ public class MainActivity extends Activity {
         }
         void compare(ReviewQueue.Change c){
             LinearLayout box=studioForm();
+            if(c.removal){
+                JSONArray kept=c.fromSheet()?c.phone:c.sheet;
+                add(box,sectionTitle(c.where()+" · "+(c.fromSheet()?"Removed in Sheets":"Removed on phone")));
+                gap(box,10);
+                add(box,text(c.fromSheet()?"Remove this meaning here or send the phone copy back to Sheets. Removing the last meaning also removes the entry and its private notes.":
+                    "Restore the word from Sheets or archive and clear its linked rows. These meanings are decided together.",14,muted,false));
+                if(c.conflict)add(box,text("The surviving copy also changed.",14,ink,true));
+                if(!c.error.isEmpty())add(box,text(c.error,13,ink,false));
+                for(int col=0;col<DictionarySync.FIELDS.length;col++)if(!kept.optString(col).isEmpty()){
+                    gap(box,10);add(box,text(field(col),13,muted,true));add(box,text(kept.optString(col),14,ink,false));
+                }
+                Dialog[] removal=new Dialog[1];
+                LinearLayout options=horizontal();
+                weight(options,link(c.keepLabel(),()->{choose(c,ReviewQueue.KEEP,null);removal[0].dismiss();}));
+                weight(options,link("Later",()->{choose(c,ReviewQueue.LATER,null);removal[0].dismiss();}));
+                removal[0]=formSheet(c.word(),box,c.useLabel(),d->{choose(c,ReviewQueue.USE,null);d.dismiss();},null,options);
+                return;
+            }
             add(box,equivalent(c.sheet.optString(2),c.sheet.optString(17),16,c.sheet.optString(18)));
             if(!c.sheet.optString(1).isEmpty())add(box,text(c.sheet.optString(1),13,muted,false));
             if(!c.error.isEmpty()){gap(box,6);add(box,text(c.error,13,muted,false));}
@@ -4527,14 +4615,16 @@ public class MainActivity extends Activity {
             if(!valid()||pilotBusy){toast("Wait for the current check to finish");return;}
             if(!state.getBoolean("notes",false)){toast("Turn on Receive changes in Dictionary sync first");return;}
             if(draft.length()==0){toast("Choose a change to review first");return;}
-            String message="Update "+unit(phone,"meaning","meanings")+" on this phone. Send "+unit(sheet,"change","changes")+" to Sheets."+
+            String message="Update "+unit(phone-removeHere,"meaning","meanings")+" on this phone. Send "+unit(sheet-removeThere,"change","changes")+" to Sheets."+
+                (removeHere==0?"":"\n\nRemove "+unit(removeHere,"meaning","meanings")+" from this phone. Removing the last meaning deletes the entry, including private notes.")+
+                (removeThere==0?"":"\n\nArchive and clear "+unit(removeThere,"row","rows")+" in Sheets.")+
                 (skipped==0?"":"\n"+skipped+" skipped until they change.")+
                 (later==0?"":"\n"+later+" saved for later.")+
                 "\n\nOnly matching versions will be applied. Other changes stay available to review. Routine sync continues separately."+
                 (phone>0?" This replaces the previous spreadsheet undo. Remove new words individually.":"");
             for(ReviewQueue.Change c:queue.changes)if(selected(c)&&queue.splits(c))
                 message+="\n\nMove “"+c.word()+"” to its own dictionary entry and assign a new Sense ID in Sheets. The other meanings stay with “"+c.phone.optString(0)+"”.";
-            confirmSheet("Apply your choices?",message,"Confirm",()->{
+            confirmSheet("Apply your choices?",message,removeHere+removeThere>0?"Confirm removals":"Confirm",()->{
                 if(!valid()||pilotBusy||!state.getBoolean("notes",false)){toast("Reopen the review to check the latest changes");return;}
                 validating=draft.toString();dialog.dismiss();preparePilot(false);
             });
@@ -7437,7 +7527,9 @@ public class MainActivity extends Activity {
         }
         int start=prefs.getInt(FIREFLY_LEVEL,Fireflies.DEFAULT_LEVEL);
         boolean enabled=prefs.getBoolean(FIREFLIES,false);
-        FireflyShelf preview=new FireflyShelf(bookshelf,new Fireflies(System.nanoTime()),enabled?start:0);
+        FireflyShelf.Scene sample=new FireflyShelf.Scene(new Fireflies(System.nanoTime()),enabled?start:0,glowChoice(),1);
+        FrameLayout preview=new FrameLayout(this);
+        preview.addView(bookshelf,-1,-1);preview.addView(new FireflyShelf(bookshelf,sample),-1,-1);
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         preview.setBackgroundColor(bg);
         form.addView(preview,-1,d(152));
@@ -7448,16 +7540,48 @@ public class MainActivity extends Activity {
         LinearLayout controls=vertical();add(controls,label);
         SeekBar slider=playbackSlider(controls,ui("Intensity"),100,start,n->{
             amount.setText(percent.format(n/100.0));
-            preview.intensity(n);
+            sample.level=n;sample.refresh();
             prefs.edit().putInt(FIREFLY_LEVEL,n).apply();
         });
         slider.setMin(1);slider.setEnabled(enabled);controls.setAlpha(enabled?1f:.5f);
-        flag(form,"Fireflies","Soft lights drift between books on your Library shelf.",FIREFLIES,false,on->{
+        LinearLayout details=vertical();
+        flag(form,"Fireflies","Soft lights explore Lingua and settle as you read.",FIREFLIES,false,on->{
             slider.setEnabled(on);controls.setAlpha(on?1f:.5f);
-            preview.intensity(on?slider.getProgress():0);
-            if(!on)shelfLights=null;
+            sample.level=on?slider.getProgress():0;sample.refresh();
+            details.setVisibility(on?View.VISIBLE:View.GONE);
+            if(!on){
+                if(fireflyScene!=null){fireflyScene.level=0;fireflyScene.refresh();}
+                shelfLights=null;
+            }
         });
-        gap(form,14);add(form,controls);
+        gap(form,14);add(form,controls);add(form,details);
+        details.setVisibility(enabled?View.VISIBLE:View.GONE);
+        LinearLayout colours=tabStrip();
+        String[] names={"Natural mix","Warm amber","Classic green"};
+        TextView[] tabs=new TextView[names.length];
+        for(int i=0;i<names.length;i++){
+            int colour=i;
+            TextView tab=link(ui(names[i]),()->{
+                sample.palette=colour;sample.redraw();
+                prefs.edit().putInt(FIREFLY_COLOUR,colour).apply();
+                for(int k=0;k<tabs.length;k++)stripTab(tabs[k],colour==k);
+            });
+            tab.setPadding(d(4),d(6),d(4),d(8));
+            tabs[i]=tab;stripTab(tab,i==sample.palette);weight(colours,tab);
+        }
+        add(details,colours);divider(details);
+        LinearLayout advanced=vertical();
+        advanced.setVisibility(View.GONE);
+        flag(advanced,"Show while reading","Includes the word panel inside a book.",FIREFLY_READING,true);
+        TextView expand=link(ui("Advanced")+"  ＋",()->{});
+        expand.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);expand.setPadding(0,0,0,0);
+        expand.setOnClickListener(v->{
+            boolean open=advanced.getVisibility()!=View.VISIBLE;
+            advanced.setVisibility(open?View.VISIBLE:View.GONE);
+            expand.setText(ui("Advanced").concat(open?"  −":"  ＋"));
+            if(open)advanced.post(()->advanced.requestRectangleOnScreen(new android.graphics.Rect(0,0,advanced.getWidth(),advanced.getHeight())));
+        });
+        add(details,expand);add(details,advanced);
         PowerManager power=getSystemService(PowerManager.class);
         if(!motion()||power!=null&&power.isPowerSaveMode())note(form,"Motion is paused by Android.");
         Dialog dialog=formSheet(ui("Atmosphere"),form,ui("Done"),Dialog::dismiss);
@@ -8377,6 +8501,7 @@ public class MainActivity extends Activity {
             root.removeView(dictionaryFrame);
         }
         if(audioBar!=null)audioBar.setVisibility(View.GONE);
+        if(fireflyScene!=null)fireflyScene.panel=shell;
         dictionaryFrame=shell;shell.setElevation(0);if(readerFooter!=null)readerFooter.setVisibility(View.GONE);if(readerModes!=null)((View)readerModes.getParent()).setVisibility(View.GONE);root.addView(shell,new LinearLayout.LayoutParams(-1,h));restoreAnchor(a,false);if(fresh)enter(shell,18,false,185);else enter(shell,0,false,115);
         // Carry the selection colour into the top edge of the inspector, aligned to the tapped word.
         if(selectedIndex>=0&&selectedStart>=0){
@@ -8401,7 +8526,7 @@ public class MainActivity extends Activity {
             });
         }
     }
-    private void closeDictionary(){if(dictionaryFrame==null)return;ReaderAnchor a=captureAnchor();root.removeView(dictionaryFrame);dictionaryFrame=null;if(audioBar!=null)audioBar.setVisibility(View.VISIBLE);selectedIndex=selectedStart=selectedEnd=-1;updateLookupHighlight();if(readerFooter!=null)readerFooter.setVisibility(View.VISIBLE);if(readerModes!=null)((View)readerModes.getParent()).setVisibility(View.VISIBLE);restoreAnchor(a,false);}
+    private void closeDictionary(){if(dictionaryFrame==null)return;ReaderAnchor a=captureAnchor();root.removeView(dictionaryFrame);dictionaryFrame=null;if(fireflyScene!=null)fireflyScene.panel=null;if(audioBar!=null)audioBar.setVisibility(View.VISIBLE);selectedIndex=selectedStart=selectedEnd=-1;updateLookupHighlight();if(readerFooter!=null)readerFooter.setVisibility(View.VISIBLE);if(readerModes!=null)((View)readerModes.getParent()).setVisibility(View.VISIBLE);restoreAnchor(a,false);}
     /** Material behaviour, Lingua visual layer. Limited to option menus for now. */
     private void showDraggableMenu(Dialog dialog,LinearLayout shell,int height){
         CoordinatorLayout container=new CoordinatorLayout(this);container.setBackgroundColor(Color.TRANSPARENT);
@@ -8409,7 +8534,9 @@ public class MainActivity extends Activity {
         BottomSheetBehavior<LinearLayout> behavior=new BottomSheetBehavior<>();behavior.setFitToContents(true);behavior.setHideable(true);behavior.setSkipCollapsed(true);behavior.setDraggable(true);behavior.setPeekHeight(height);behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
         CoordinatorLayout.LayoutParams lp=new CoordinatorLayout.LayoutParams(-1,height);lp.setBehavior(behavior);container.addView(shell,lp);shell.setClickable(true);
         behavior.addBottomSheetCallback(new BottomSheetBehavior.BottomSheetCallback(){@Override public void onStateChanged(View view,int state){if(state==BottomSheetBehavior.STATE_HIDDEN&&dialog.isShowing())dialog.dismiss();}@Override public void onSlide(View view,float offset){}});
-        dialog.setContentView(container);Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.30f);w.setGravity(Gravity.BOTTOM);w.setWindowAnimations(0);}dialog.show();if(w!=null){w.setLayout(-1,-1);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}if(motion())androidx.core.view.OneShotPreDrawListener.add(shell,()->{if(dialog.isShowing())enter(shell,12,false,SharedMotion.CHANGE);});
+        dialog.setContentView(container);
+        if(fireflyScene!=null)fireflyScene.menu(dialog,shell);
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.30f);w.setGravity(Gravity.BOTTOM);w.setWindowAnimations(0);}dialog.show();if(w!=null){w.setLayout(-1,-1);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}if(motion())androidx.core.view.OneShotPreDrawListener.add(shell,()->{if(dialog.isShowing())enter(shell,12,false,SharedMotion.CHANGE);});
     }
     private void sheetMenu(String title,String[] items,java.util.function.IntConsumer choice){
         sheetMenu(title,items,-2,choice);
@@ -8461,7 +8588,7 @@ public class MainActivity extends Activity {
         shell.setOrientation(LinearLayout.VERTICAL);
         return shell;
     }
-    private void confirmSheet(String title,String message,String action,Runnable confirmed){Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=contentSheet(440,80);shell.setBackground(sheetShape());shell.setPadding(d(20),d(8),d(20),d(4));LinearLayout head=horizontal();weight(head,sectionTitle(title));if(Build.VERSION.SDK_INT>=28)shell.setAccessibilityPaneTitle(title);head.addView(iconButton("close","Cancel",dialog::dismiss));add(shell,head);divider(shell);LinearLayout content=vertical();TextView detail=text(message,14,muted,false);detail.setPadding(0,d(12),0,d(12));add(content,detail);ScrollView sc=studioScroll(content);shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));divider(shell);LinearLayout footer=horizontal();footer.addView(inspectorAction("Cancel",dialog::dismiss));flexible(footer);footer.addView(inspectorAction(action,()->{dialog.dismiss();confirmed.run();}));add(shell,footer);dialog.setContentView(shell);showSheet(dialog,ViewGroup.LayoutParams.WRAP_CONTENT);}
+    private void confirmSheet(String title,String message,String action,Runnable confirmed){Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout shell=contentSheet(440,80);shell.setBackground(sheetShape());shell.setPadding(d(20),d(8),d(20),d(4));LinearLayout head=horizontal();weight(head,sectionTitle(title));if(Build.VERSION.SDK_INT>=28)shell.setAccessibilityPaneTitle(title);head.addView(iconButton("close","Cancel",dialog::dismiss));add(shell,head);divider(shell);LinearLayout content=vertical();TextView detail=text(message,14,muted,false);detail.setPadding(0,d(12),0,d(12));add(content,detail);ScrollView sc=studioScroll(content);shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));divider(shell);LinearLayout footer=horizontal();footer.addView(inspectorAction("Cancel",dialog::dismiss));flexible(footer);footer.addView(inspectorAction(action,()->{dialog.dismiss();confirmed.run();}));add(shell,footer);dialog.setContentView(shell);showSheet(dialog,ViewGroup.LayoutParams.WRAP_CONTENT,false);}
     private void formSheet(String title,LinearLayout form,java.util.function.Consumer<Dialog> save){formSheet(title,form,"Save",save);}
     private Dialog formSheet(String title,LinearLayout form,String action,java.util.function.Consumer<Dialog> save){
         return formSheet(title,form,action,save,null);
@@ -8488,7 +8615,7 @@ public class MainActivity extends Activity {
             footer.setPadding(d(20),d(8),d(20),d(8));
             add(footer,action(action,true,()->save.accept(dialog)));
         }else{if(pages==null||!pages.paged())flexible(footer);else space(footer,16);footer.addView(link(action,()->save.accept(dialog)));}
-        add(shell,footer);shell.setFocusableInTouchMode(true);shell.requestFocus();dialog.setContentView(shell);showSheet(dialog,ViewGroup.LayoutParams.WRAP_CONTENT);if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);return dialog;}
+        add(shell,footer);shell.setFocusableInTouchMode(true);shell.requestFocus();dialog.setContentView(shell);showSheet(dialog,ViewGroup.LayoutParams.WRAP_CONTENT,!title.equals(ui("Atmosphere")));if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);return dialog;}
     private final ArrayList<LiveRow> liveRows=new ArrayList<>();
     private static final class LiveRow {
         final Book book;final int index;final TextView original,translation,chapter,phrase;
@@ -8550,6 +8677,7 @@ public class MainActivity extends Activity {
         if(audioBar!=null){pauseAudio();audioBar.setVisibility(View.GONE);}
         appearancePage="";appearanceLang="Default";
         appearanceFrame=vertical();appearanceFrame.setPadding(d(16),d(4),d(16),d(4));appearanceFrame.setBackground(sheetShape());
+        if(fireflyScene!=null)fireflyScene.panel=appearanceFrame;
         appearanceFrame.setElevation(d(4));add(appearanceFrame,dragHandle(appearanceFrame,this::closeAppearance));appearanceHeader=vertical();add(appearanceFrame,appearanceHeader);
         ScrollView sc=new ScrollView(this);sc.setVerticalScrollBarEnabled(false);sc.setFillViewport(false);appearanceContent=vertical();sc.addView(appearanceContent);appearanceFrame.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         int available=root.getHeight()-root.getPaddingTop()-root.getPaddingBottom();if(available<=0)available=getResources().getDisplayMetrics().heightPixels-d(64);
@@ -8560,7 +8688,7 @@ public class MainActivity extends Activity {
     private String appearanceParent(){return appearancePage.equals("Typography")?"Fonts":appearancePage.startsWith("Colour:")?"Colours":"";}
     private boolean returnAppearance;
     private void closeAppearance(){
-        if(appearanceFrame==null)return;ReaderAnchor anchor=captureAnchor();root.removeView(appearanceFrame);appearanceFrame=null;appearanceHeader=null;appearanceContent=null;
+        if(appearanceFrame==null)return;ReaderAnchor anchor=captureAnchor();root.removeView(appearanceFrame);if(fireflyScene!=null)fireflyScene.panel=null;appearanceFrame=null;appearanceHeader=null;appearanceContent=null;
         if(returnAppearance){returnAppearance=false;settingsPage(SettingsDirectory.APPEARANCE);return;}
         if(audioBar!=null)audioBar.setVisibility(View.VISIBLE);
         // Rebuild chrome only if necessary to adopt the final palette; preserve actual reader position.
@@ -9153,7 +9281,7 @@ public class MainActivity extends Activity {
         LinearLayout row=horizontal();row.setBackground(sheetShape());row.setPadding(d(20),d(24),d(20),d(24));
         ProgressBar progress=new ProgressBar(this);progress.setIndeterminateTintList(ColorStateList.valueOf(accent));
         row.addView(progress,d(24),d(24));space(row,16);weight(row,sectionTitle(title));
-        dialog.setContentView(row);showSheet(dialog,-2);dialog.setCancelable(false);return dialog;
+        dialog.setContentView(row);showSheet(dialog,-2,false);dialog.setCancelable(false);return dialog;
     }
     private boolean activeImport(Dialog dialog,int token){
         if(isDestroyed()||isFinishing()||!dialog.isShowing())return false;
@@ -10813,6 +10941,15 @@ public class MainActivity extends Activity {
                 if("Reviewed".equals(j.optString("researchStatus")))j.put("researchStatus","Needs research");
             }
             if(thaiManual!=null){j.put("thaiReading",manualValue).put("thaiReadingWord",token);}if(b!=null&&books.contains(b)&&!j.has("bookId"))j.put("bookId",b.id);if(old==null&&offset>=0)j.put("contextOffset",offset);if(j.has("bookContext")&&!ct.getText().toString().equals(passage))j.remove("bookContext");if(old==null)vocab.put(j.put("addedAt",System.currentTimeMillis()));prefs.edit().putString("vocab",vocab.toString()).putBoolean("learned:"+locale(source).toLanguageTag()+":"+token,learned.isChecked()).apply();dlg.dismiss();done.run();acknowledge("Saved to dictionary",CompletionMark.Kind.SAVE);if(pictureHint.getVisibility()==View.VISIBLE)choosePictureSense(j);}catch(Exception e){toast("Could not save entry");}});}
+    private void removeEntry(JSONObject entry,int index){
+        StudyProfile pair=study;
+        boolean linked=pilotPrefs().contains("id")&&pair.includes(entry);
+        String detail=linked?"The next sync archives linked rows in Lingua archive before clearing them from Dictionary. Conflicts need review.":"This removes the entry from your personal dictionary.";
+        confirmSheet("Delete “"+entry.optString("word")+"”?",detail,"Delete entry",()->{
+            if(pair!=study||vocab.optJSONObject(index)!=entry){toast("Entry changed · Open it again");return;}
+            vocab.remove(index);prefs.edit().putString("vocab",vocab.toString()).apply();showWords();
+        });
+    }
     private void entryMenu(int index){JSONObject j=vocab.optJSONObject(index);if(j==null)return;String key="learned:"+locale(j.optString("source")).toLanguageTag()+":"+j.optString("word");
         ToolMenu menu=new ToolMenu(j.optString("word"));
         java.util.function.IntConsumer choose=n->{
@@ -10826,7 +10963,7 @@ public class MainActivity extends Activity {
             if(n==7){WordOrganisation filing=new WordOrganisation(j);chooseCollections(filing.tags,()->{
                 try{filing.apply(j);saveReviews();showWords();}catch(JSONException e){toast("Could not save collections");}
             });}
-            if(n==3)meaningReview(j.optString("source"),j.optString("target"),j.optString("word"),j.optString("context"),"",this::showWords,null);if(n==4)choosePreferred(j);if(n==5)showMeaningHistory(j);if(n==0)editEntry(null,-1,"","","","",j,this::showWords);if(n==1){prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply();showWords();}if(n==10)alert().setMessage("Delete this dictionary entry?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(x,y)->{vocab.remove(index);prefs.edit().putString("vocab",vocab.toString()).apply();showWords();}).show();
+            if(n==3)meaningReview(j.optString("source"),j.optString("target"),j.optString("word"),j.optString("context"),"",this::showWords,null);if(n==4)choosePreferred(j);if(n==5)showMeaningHistory(j);if(n==0)editEntry(null,-1,"","","","",j,this::showWords);if(n==1){prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply();showWords();}if(n==10)removeEntry(j,index);
         };
         menu.item("pencil","Edit entry",true,()->choose.accept(0));
         {
@@ -11846,7 +11983,7 @@ public class MainActivity extends Activity {
             return true;
         });
         dialog.setOnDismissListener(dlg->web.closePicker());
-        showSheet(dialog,-1);web.start(address);
+        showSheet(dialog,-1,false);web.start(address);
     }
     private Dialog googleSheet;
     private String googleSense="";

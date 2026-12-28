@@ -22,6 +22,7 @@ public class SettingsDirectoryTest {
         assert has(d,"spacing",2,"Word spacing")&&has(d,"line spacing",1,"Reader appearance");
         assert d.find("App theme").isEmpty();
         assert has(d,"fireflies",1,"Atmosphere")&&has(d,"stillness",1,"Atmosphere");
+        assert has(d,"classic green",1,"Atmosphere")&&has(d,"while reading",1,"Atmosphere");
         assert has(d,"backup",11,"Create backup")&&has(d,"restore",11,"Import backup");
         assert d.find("backup").size()==2;
         assert has(d,"text-encoding",11,"Text encoding");

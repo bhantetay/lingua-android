@@ -36,7 +36,7 @@ final class SettingsDirectory {
         add(LANGUAGES,"Personal dictionary","language pair switch add");
         rows(LANGUAGES,"Translation language","Interface language");
         if(thai)rows(LANGUAGES,"Region","Server");
-        add(APPEARANCE,"Atmosphere","fireflies stillness ambient intensity library หิ่งห้อย ความเข้ม");
+        add(APPEARANCE,"Atmosphere","fireflies stillness ambient intensity library while reading colour color amber classic green natural mix หิ่งห้อย ความเข้ม ขณะอ่าน สีเขียว");
         add(APPEARANCE,"Reader appearance","typography fonts text size colours colors margins line spacing background cover");
         add(APPEARANCE,"Motion preview","animations");
         add(READING,"Reading mode","scrolling page by page");

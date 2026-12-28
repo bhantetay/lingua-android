@@ -36,6 +36,9 @@ final class DictionarySync {
     private static boolean manual(JSONObject e){
         return e.optString("word").equals(e.optString("thaiReadingWord"))&&!e.optString("thaiReading").trim().isEmpty();
     }
+    // A family can contain many six-part records with full citations.
+    static int limit(int column){return column==10?12000:4000;}
+    static String textRule(int column){return " needs plain text up to "+(column==10?"12,000":"4,000")+" characters.";}
     static boolean sources(int c){return c==21||c==22;}
     static boolean shared(int c){return c<2||c==14||c==15||c==19||c==20;}
     static JSONArray all(JSONArray entries)throws Exception{return all(entries,StudyProfile.THAI);}
@@ -153,6 +156,9 @@ final class DictionarySync {
     // the user changes sort order or a new word joins an existing family.
     static JSONArray extend(JSONArray saved,JSONArray entries)throws Exception{return extend(saved,entries,StudyProfile.THAI);}
     static JSONArray extend(JSONArray saved,JSONArray entries,StudyProfile pair)throws Exception{
+        return extend(saved,entries,pair,false);
+    }
+    static JSONArray extend(JSONArray saved,JSONArray entries,StudyProfile pair,boolean allowEmpty)throws Exception{
         JSONArray ids=new JSONArray(saved.toString());
         Set<String> known=new HashSet<>();
         for(int i=0;i<ids.length();i++)known.add(ids.getString(i));
@@ -162,7 +168,7 @@ final class DictionarySync {
             if(known.contains(e.optString("researchId"))&&!pair.includes(e))throw new Conflict();
         }
         JSONArray current=all(entries,pair);
-        if(current.length()==0)throw new Conflict("No matching entries found. The spreadsheet has been preserved.");
+        if(current.length()==0&&!allowEmpty)throw new Conflict("No matching entries found. The spreadsheet has been preserved.");
         Set<String> active=new HashSet<>();
         for(int i=0;i<current.length();i++){
             String id=current.getString(i);
@@ -176,12 +182,16 @@ final class DictionarySync {
     static JSONArray aligned(JSONArray base,JSONArray local,int oldCount)throws Exception{
         if(base.length()==0)return local;
         int last=HEADER.length-1;
+        SheetSlots slots=new SheetSlots(base);
+        slots.matchSurvivors(base,local);
         Map<String,JSONArray> existing=new LinkedHashMap<>();
         Map<String,String> families=new HashMap<>();
         JSONArray ordered=new JSONArray().put(local.getJSONArray(0));
         for(int i=1;i<local.length();i++){
             JSONArray r=local.getJSONArray(i);
-            if(existing.put(r.getString(last),r)!=null)throw new Conflict();
+            String stable=slots.physical(r.getString(last));
+            if(!stable.equals(r.getString(last)))r=new JSONArray(r.toString()).put(last,stable);
+            if(existing.put(stable,r)!=null)throw new Conflict();
         }
         for(int i=1;i<base.length();i++){
             JSONArray before=base.getJSONArray(i);
@@ -330,8 +340,8 @@ final class DictionarySync {
                         !before.optString(2).equals(phone.optString(2))||
                         ((c==0||c==2)&&!before.toString().equals(phone.toString())))
                     throw new Conflict(where+" changed on both sides. Compare this entry before syncing.");
-                if(value.trim().startsWith("=")||value.length()>4000||!(sheet.get(c) instanceof String))
-                    throw new Conflict(where+" needs plain text up to 4,000 characters.");
+                if(value.trim().startsWith("=")||value.length()>limit(c)||!(sheet.get(c) instanceof String))
+                    throw new Conflict(where+textRule(c));
                 try{checkReading(sheet,c);}catch(Conflict bad){throw new Conflict(where+" has an incomplete pronunciation.");}
                 if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict(where+" needs a single meaning.");
                 if(c==0&&(value.trim().isEmpty()||("Thai".equals(base.getJSONArray(0).optString(0))&&!ThaiReading.thai(value))||value.length()>180))
@@ -452,12 +462,14 @@ final class DictionarySync {
             ||!remote.getJSONArray(0).toString().equals(local.getJSONArray(0).toString()))throw new Conflict();
         Map<String,Integer> positions=new HashMap<>();
         for(int i=1;i<remote.length();i++){
+            if(SheetSlots.gap(remote.getJSONArray(i)))continue;
             String key=remote.getJSONArray(i).optString(HEADER.length-1);
             if(positions.put(key,i)!=null)throw new Conflict();
         }
         JSONArray edits=new JSONArray();
         for(int i=1;i<base.length();i++){
             JSONArray old=base.getJSONArray(i),next=local.getJSONArray(i);
+            if(SheetSlots.gap(old)&&old.toString().equals(next.toString()))continue;
             String key=old.getString(HEADER.length-1);
             Integer index=positions.remove(key);
             if(index==null||!key.equals(next.getString(HEADER.length-1))||!old.getString(HEADER.length-2).equals(next.getString(HEADER.length-2)))throw new Conflict();
