@@ -492,7 +492,9 @@ public class MainActivity extends Activity {
         int surface=tab==1?paper:bg;getWindow().setStatusBarColor(surface);getWindow().setNavigationBarColor(surface);
         getWindow().getDecorView().setSystemUiVisibility(0);
         if(Build.VERSION.SDK_INT>=35){root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(x.left,x.top,x.right,x.bottom);return insets;});}
-        setContentView(root);mountAtmosphere(tab);body=vertical();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(root);readerLights=null;atmosphereScene=null;
+        if(tab!=1)mountAtmosphere(tab); // A book decides when its own background is ready.
+        body=vertical();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         if(!coverTransition&&tab==1&&(from!=1||changedBook)&&motion()){
             body.setScaleX(.96f);body.setScaleY(.96f);body.setAlpha(.82f);
             body.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(210)
@@ -942,7 +944,11 @@ public class MainActivity extends Activity {
     private static final String FIREFLY_COLOUR="settings:fireflyColour",FIREFLY_READING="settings:fireflyReading";
     private static final String GALAXY="settings:galaxy",GALAXY_LEVEL="settings:galaxyIntensity",
         GALAXY_READING="settings:galaxyReading",SKY_SEED="ambient:skySeed";
+    private static final String GALAXY_TWINKLE="settings:galaxyTwinkle",GALAXY_FULL="settings:galaxyFullRead",
+        FIREFLY_FULL="settings:fireflyFullRead";
     private static final String[] ATMOSPHERES={"Stillness","Fireflies","Galaxy"};
+    private AtmosphereLayer readerLights;
+    private int twinkleLevel(){return Math.max(0,Math.min(100,prefs.getInt(GALAXY_TWINKLE,Galaxy.DEFAULT_TWINKLE)));}
     private Fireflies shelfLights;
     private Galaxy nightSky;
     private int atmosphereMode(){return prefs.getBoolean(GALAXY,false)?2:prefs.getBoolean(FIREFLIES,false)?1:0;}
@@ -959,7 +965,7 @@ public class MainActivity extends Activity {
         return Math.max(0,Math.min(2,prefs.getInt(FIREFLY_COLOUR,Fireflies.MIX)));
     }
     private float atmosphereFocus(int tab){
-        if(tab==0)return .94f;
+        if(tab==0||((tab==READ_SHELF||tab==1)&&prefs.getBoolean(atmosphereMode()==2?GALAXY_FULL:FIREFLY_FULL,false)))return .94f;
         if(tab==READ_SHELF)return .75f;
         if(tab==1)return .25f;
         if(tab==2)return dictionaryTab==3?.30f:dictionaryTab==2?.55f:.45f;
@@ -969,12 +975,18 @@ public class MainActivity extends Activity {
         atmosphereScene=null;
         int mode=atmosphereMode();
         boolean galaxy=mode==2;
-        if(mode==0||tab==1&&!prefs.getBoolean(galaxy?GALAXY_READING:FIREFLY_READING,true))return;
+        if(mode==0)return;
         if(galaxy){
             if(nightSky==null)nightSky=new Galaxy(skySeed());
+            nightSky.twinkle(twinkleLevel());
         }else if(shelfLights==null)shelfLights=new Fireflies(System.nanoTime());
         atmosphereScene=new AtmosphereLayer.Scene(galaxy?nightSky:shelfLights,atmosphereLevel(galaxy),glowChoice(),atmosphereFocus(tab));
-        addContentView(new AtmosphereLayer(root,atmosphereScene),new ViewGroup.LayoutParams(-1,-1));
+        AtmosphereLayer layer=new AtmosphereLayer(root,atmosphereScene);
+        if(tab==1){
+            readerLights=layer;atmosphereScene.reading=true;
+            atmosphereScene.panel=appearanceFrame!=null?appearanceFrame:dictionaryFrame;
+        }
+        addContentView(layer,new ViewGroup.LayoutParams(-1,-1));
     }
     private void showLibrary(){
         base(0);
@@ -1286,7 +1298,7 @@ public class MainActivity extends Activity {
         add(root,footer);previousProgress=-1;updateReaderProgress(initial);
         if(pageSlide!=0)enter(readerColumn,24*pageSlide,true,200);
         final ScrollView scroll=readerScroll;scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(scroll!=readerScroll||readerLayoutBusy||token!=generation)return;ReaderAnchor a=captureAnchor();if(a==null)return;updateReaderProgress(a.index);schedulePrefetch();if(continuousReading()&&selectedIndex<0){if(y>oy&&readerColumn.getHeight()-y-scroll.getHeight()<d(300))extendReader(false);else if(y<oy&&y<d(120))extendReader(true);}});
-        restoreAnchor(new ReaderAnchor(initial,-1,0),true);root.setBackgroundColor(roleColor("Background"));body.setBackgroundColor(roleColor("Background"));chrome.setBackgroundColor(paper);readerSky();mountAudio();if(audioPlaying)paintSpeech(true);schedulePrefetch();
+        restoreAnchor(new ReaderAnchor(initial,-1,0),true);chrome.setBackgroundColor(paper);readerSky();mountAudio();if(audioPlaying)paintSpeech(true);schedulePrefetch();
     }
     private void insertReaderRow(Book book,int idx,boolean prepend,int token){
         String paragraph=book.paragraphs.get(idx);LinearLayout panel=vertical();TextView chapterLabel=null;int chapter=book.chapterStarts.indexOf(idx);
@@ -7579,11 +7591,15 @@ public class MainActivity extends Activity {
             bookshelf.setBackground(null);
             details.removeAllViews();
             boolean galaxy=mode==2;
-            note(details,mode==0?"No ambient lights.":galaxy?"A familiar night sky shifts gently as you scroll.":"Soft lights explore Lingua and settle as you read.");
+            preview.getLayoutParams().height=d(152);
+            LinearLayout description=vertical();
+            note(description,mode==0?"No ambient lights.":galaxy?"Stars glimmer as light drifts through the dust.":"Soft lights explore Lingua and settle as you read.");
+            add(details,description);
             int start=atmosphereLevel(galaxy);
             sample=null;
             if(mode!=0){
                 Atmosphere model=galaxy?new Galaxy(skySeed()):new Fireflies(System.nanoTime());
+                if(model instanceof Galaxy sky)sky.twinkle(twinkleLevel());
                 sample=new AtmosphereLayer.Scene(model,start,glowChoice(),1);
                 preview.addView(new AtmosphereLayer(bookshelf,sample),-1,-1);
             }
@@ -7604,11 +7620,30 @@ public class MainActivity extends Activity {
             if(!galaxy)colours();
             LinearLayout advanced=vertical();
             advanced.setVisibility(View.GONE);
+            if(galaxy){
+                LinearLayout row=horizontal();
+                String caption=ui("Twinkle intensity");
+                weight(row,text(caption,Design.BODY,ink,false));
+                TextView value=text(percent.format(twinkleLevel()/100.0),Design.LABEL,muted,false);
+                row.addView(value);add(advanced,row);
+                playbackSlider(advanced,caption,100,twinkleLevel(),n->{
+                    if(sample==null||!(sample.model instanceof Galaxy sky))return;
+                    value.setText(percent.format(n/100.0));
+                    sky.twinkle(n);sample.redraw();
+                    prefs.edit().putInt(GALAXY_TWINKLE,n).apply();
+                });
+            }
             flag(advanced,"Show while reading","Includes the word panel inside a book.",galaxy?GALAXY_READING:FIREFLY_READING,true);
+            flag(advanced,"Keep Library intensity","Use the same strength in Read and in plain books. Book styles take priority.",
+                galaxy?GALAXY_FULL:FIREFLY_FULL,false);
             TextView expand=link(ui("Advanced")+"  ＋",()->{});
             expand.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);expand.setPadding(0,0,0,0);
             expand.setOnClickListener(v->{
                 boolean open=advanced.getVisibility()!=View.VISIBLE;
+                // Leave the sample and mode tabs in view while adjusting the second slider.
+                description.setVisibility(open?View.GONE:View.VISIBLE);
+                preview.getLayoutParams().height=d(open?122:152);
+                preview.requestLayout();
                 advanced.setVisibility(open?View.VISIBLE:View.GONE);
                 expand.setText(ui("Advanced").concat(open?"  −":"  ＋"));
                 if(open)advanced.post(()->advanced.requestRectangleOnScreen(new android.graphics.Rect(0,0,advanced.getWidth(),advanced.getHeight())));
@@ -8675,7 +8710,31 @@ public class MainActivity extends Activity {
     private TextView readerLink(String title,Runnable click){TextView v=link(title,click);v.setTextSize(Design.LABEL);v.setTypeface(type().ui(title,false));return v;}
     private float sideInset(String side){return prefs.getFloat("reader:"+side,prefs.getFloat("reader:margin",Design.INSET));}
     private void setReaderInsets(){if(readerColumn!=null){int l=d(sideInset("left")),r=d(sideInset("right")),v=d(prefs.getFloat("reader:vertical",12));if(readerColumn.getPaddingLeft()!=l||readerColumn.getPaddingRight()!=r||readerColumn.getPaddingTop()!=v||readerColumn.getPaddingBottom()!=v)readerColumn.setPadding(l,v,r,v);}}
-    private void refreshReaderWallpaper(){if(readerScroll==null)return;String key=System.identityHashCode(matchedPage)+":"+roleColor("Background")+":"+prefs.getString(ap("wallpaper"),"None")+":"+prefs.getString(ap("image"),"");if(!key.equals(wallpaperState)){wallpaperState=key;applyWallpaper(readerScroll);}}
+    private void refreshReaderWallpaper(){
+        if(readerScroll==null)return;
+        String wallpaper=prefs.getString(ap("wallpaper"),"None");
+        // Respect the book immediately, even while its cover palette is loading.
+        boolean styled=matchEnabled()||!"None".equals(wallpaper)||prefs.contains(ap("color:Background"))||
+            !"Classic".equals(prefs.getString(ap("preset"),"Classic"));
+        int mode=atmosphereMode(),colour=roleColor("Background");
+        boolean show=!styled&&mode!=0&&prefs.getBoolean(mode==2?GALAXY_READING:FIREFLY_READING,true);
+        String key=System.identityHashCode(matchedPage)+":"+colour+":"+wallpaper+":"+prefs.getString(ap("image"),"")+":"+show;
+        if(key.equals(wallpaperState))return;
+        wallpaperState=key;
+        if(readerLights!=null&&!show){
+            if(readerLights.getParent() instanceof ViewGroup host)host.removeView(readerLights);
+            readerLights=null;atmosphereScene=null;
+        }
+        if(readerLights==null){
+            root.setBackgroundColor(colour);
+            if(show)mountAtmosphere(1);
+        }
+        if(show&&mode==2&&atmosphereScene.focus>.26f){
+            body.setBackground(null);readerScroll.setBackground(null);
+        }else{
+            body.setBackgroundColor(colour);applyWallpaper(readerScroll);
+        }
+    }
     private void applyLiveRow(LiveRow r){applyLiveRow(r,!paragraphTranslation(r.book,r.index).isEmpty());}
     private void applyLiveRow(LiveRow r,boolean has){
         styleReading(r.original,r.book.source,false);styleReading(r.translation,r.book.target,true);
@@ -8712,7 +8771,7 @@ public class MainActivity extends Activity {
     }
     private void refreshLiveReader(){
         if(readerColumn==null||screen!=1)return;
-        ReaderAnchor anchor=pendingReflowAnchor!=null?pendingReflowAnchor:captureAnchor();readerColors();root.setBackgroundColor(roleColor("Background"));body.setBackgroundColor(roleColor("Background"));setReaderInsets();refreshReaderWallpaper();
+        ReaderAnchor anchor=pendingReflowAnchor!=null?pendingReflowAnchor:captureAnchor();readerColors();setReaderInsets();refreshReaderWallpaper();
         for(LiveRow row:liveRows)applyLiveRow(row);if(audioPlaying)paintSpeech(true);restoreAnchor(anchor,false);recolorReaderChrome(readerChrome);recolorReaderChrome(readerFooter);readerSky();recolorReaderChrome(audioBar);if(audioBar!=null){stylePlayer();updateAudio();}
         getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);
         boolean light=Color.luminance(paper)>.5;getWindow().getDecorView().setSystemUiVisibility((light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0)|(Color.luminance(paper)>.5?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));

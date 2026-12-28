@@ -30,7 +30,7 @@ final class AtmosphereLayer extends View {
         int level,palette;
         float focus;
         View panel;
-        boolean dirty=true;
+        boolean dirty=true,reading;
         Scene(Atmosphere model,int level,int palette,float focus){
             this.model=model;this.level=level;this.palette=palette;this.focus=focus;
             if(model instanceof Fireflies)for(int i=0;i<GLOW.length;i++){
@@ -167,7 +167,7 @@ final class AtmosphereLayer extends View {
         return false;
     }
     private boolean prepare(){
-        if(plate!=null&&scene.level==0)plate.setAlpha(0);
+        if(plate!=null)plate.setAlpha(scene.level==0?0:255);
         if(!top()||scene.level==0||getWidth()==0)return true;
         if(scene.panel==null&&scene.layers.get(0)==this)lastPanel=0;
         if(!scene.dirty&&!adjusting&&SystemClock.uptimeMillis()>follow){
@@ -205,8 +205,8 @@ final class AtmosphereLayer extends View {
             adjusting|=layer.adjusting;
         }
         boolean editing=content.findFocus() instanceof EditText;
+        if(model instanceof Galaxy sky)sky.sheltered=scene.reading||scene.layers.size()>1||scene.panel!=null;
         model.settle(scene.level,editing?.04f:scene.focus);
-        if(model instanceof Galaxy sky&&scene.layers.size()>1)sky.meteorAge=-1;
         // A persistent transform may require remapping, but must not itself start
         // a frame loop when Android has disabled motion.
         if(dirty||wasAdjusting&&!adjusting)invalidate();
@@ -306,7 +306,7 @@ final class AtmosphereLayer extends View {
                 }
                 // Keep complex neighbours inside the full shaped line and
                 // exclude bidirectional runs, combining marks and active reading.
-                if(capital&&model instanceof Fireflies&&scene.focus>=.35f&&top>=t&&end<=b&&
+                if(capital&&!scene.reading&&model instanceof Fireflies&&scene.focus>=.35f&&top>=t&&end<=b&&
                     layout.getParagraphDirection(i)==1&&!rtl&&
                     letters(label,plain,layout,from,to,ox,baseline,l,r,top,end,id+i))continue;
             }
@@ -419,14 +419,17 @@ final class AtmosphereLayer extends View {
             float energy=s.shine*dim;
             // Inscribe the entire glow in empty space, including over a moving sheet.
             float sharp=s.radius*s.radius;
-            if(s.radius>.86f)halo(c,s.x,s.y,min(s.gap,(4+sharp*5)*s.breath),round(energy*71));
+            float glint=min(1.35f,s.glint)*dim;
+            float halo=clip((s.radius-.76f)*4,0,1);
+            if(halo>0||glint>.01f)halo(c,s.x,s.y,min(s.gap,(4+sharp*5+glint*6)*s.breath),
+                round(energy*(halo*65+glint*96)));
             light.setColor(STAR[s.tint]);
-            light.setAlpha(round(energy*230));
-            c.drawCircle(s.x,s.y,.18f+.69f*sharp,light);
+            light.setAlpha(round(energy*246));
+            c.drawCircle(s.x,s.y,min(1.55f,.24f+.71f*sharp+glint*.85f),light);
             // Only the very brightest points show a trace of diffraction.
-            if(s.radius>1&&energy>.40f){
-                float reach=min(s.gap,1+energy*5);
-                light.setAlpha(round((energy-.4f)*123));
+            if((s.radius>1||glint>.28f)&&energy>.40f){
+                float reach=min(s.gap,1+energy*4+glint*3);
+                light.setAlpha(round((energy-.4f)*(108+glint*84)));
                 c.drawOval(s.x-.22f,s.y-reach,s.x+.22f,s.y+reach,light);
                 c.drawOval(s.x-reach*.65f,s.y-.22f,s.x+reach*.65f,s.y+.22f,light);
             }

@@ -27,6 +27,7 @@ final class BookJacket extends FrameLayout {
     }
     @Override protected void dispatchDraw(Canvas c){
         super.dispatchDraw(c);
+        paint.setAlpha(255);
         paint.setShader(binding);
         c.drawRect(0,0,getWidth(),getHeight(),paint);
         paint.setShader(null);

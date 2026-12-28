@@ -5,13 +5,13 @@ import static java.lang.Math.*;
 
 /** A fixed distant sky and a shallow foreground. No book or vocabulary input. */
 final class Galaxy extends Atmosphere {
-    static final int DEFAULT_LEVEL=45;
+    static final int DEFAULT_LEVEL=45,DEFAULT_TWINKLE=60;
     private static final int LIMIT=480;
     static final class Star {
-        final float u,v,depth,phase,radius,light;
+        final float u,v,depth,phase,radius,light,tempo;
         final int tint;
         final boolean cloud;
-        float x,y,gap,shine,wait,age,span,breath=1;
+        float x,y,gap,shine,age,span,peak,rest,glint,breath=1;
         Star(Random r,int i){
             u=r.nextFloat();
             // Loose knots of dust along a broken, oblique band.
@@ -26,33 +26,46 @@ final class Galaxy extends Atmosphere {
             radius=.35f+.28f*size+depth*.48f;
             light=(.29f+.62f*size)*(.63f+.48f*depth);
             tint=r.nextInt(8);
-            wait=r.nextFloat()*43;
+            tempo=.72f+1.95f*r.nextFloat();
         }
     }
     final long seed;
     private final Star[] stars=new Star[LIMIT];
     private final Random random;
     private int count;
-    private float time,focus,level,shift,still;
+    private float time,focus,level,shift,still,twinkle=DEFAULT_TWINKLE*.01f;
+    private float nextGlint=.25f,nextFlare;
+    boolean sheltered;
     float meteorIn,meteorAge=-1,mx,my,dx,dy;
     static final float PASS=1.35f;
 
-    Galaxy(long seed){
-        this.seed=seed;random=new Random(seed);
-        for(int i=0;i<LIMIT;i++)stars[i]=new Star(random,i);
+    Galaxy(long seed){this(seed,System.nanoTime());}
+    Galaxy(long seed,long motionSeed){
+        this.seed=seed;
+        // The sky belongs to this installation. The timing belongs to this visit.
+        Random sky=new Random(seed);
+        for(int i=0;i<LIMIT;i++)stars[i]=new Star(sky,i);
+        random=new Random(motionSeed);
         meteorIn=45+random.nextFloat()*140;
+        nextFlare=28+random.nextFloat()*65;
     }
     int size(){return count;}
     Star star(int i){return stars[i];}
+    void twinkle(int percent){twinkle=clip(percent,0,100)*.01f;}
 
     void settle(int intensity,float attention){
         if(attention!=focus)still=0;
         focus=attention;
         level=clip(intensity*.01f,0,1);
-        if(level==0||saturated()||width<24||bottom-top<24){count=0;meteorAge=-1;return;}
+        int previous=count;
+        if(level==0||saturated()||width<24||bottom-top<24){
+            for(int i=0;i<count;i++)stars[i].span=0;
+            count=0;meteorAge=-1;return;
+        }
         int capacity=round(width*height*(.00039f+.00118f*level));
         count=min(LIMIT,round(max(32,capacity)*(.33f+.67f*focus)));
-        if(meteorAge>=0&&(!openPath()||focus<.7f))meteorAge=-1;
+        if(meteorAge>=0&&(sheltered||focus<.7f||!openPath()))meteorAge=-1;
+        for(int i=count;i<previous;i++)stars[i].span=0;
         position(0,true);
     }
     void disturb(float left,float low,float right,float high,float delta,boolean panel){
@@ -62,37 +75,64 @@ final class Galaxy extends Atmosphere {
         // Keep the sky anchored. Only the nearest layer responds to a gesture.
         shift=clip(shift+clip(delta,-70,70)*(panel?.022f:.042f),-7,7);
     }
+    // Choose from visible stars only. A full shelf shouldn't hide every glint.
+    // Each rise and fall has its own length, followed by a refractory period.
+    private void glimmer(float dt){
+        if(twinkle==0||focus<=.26f||meteorAge>=0||abs(shift)>.7f)return;
+        if(!sheltered&&focus>=.7f&&height>=300)nextFlare-=dt;
+        if((nextGlint-=dt)>0)return;
+        boolean rare=nextFlare<=0&&!sheltered&&focus>=.7f&&height>=300;
+        Star chosen=null;
+        int available=0;
+        for(int i=0;i<count;i++){
+            Star s=stars[i];
+            if(s.span>0||time<s.rest||s.gap<(rare?14:7))continue;
+            if(random.nextInt(++available)==0)chosen=s;
+        }
+        if(chosen==null){nextGlint=.45f;return;}
+        chosen.age=0;
+        chosen.span=rare?3.6f:1.6f+random.nextFloat()*2;
+        chosen.peak=rare?1.67f:.60f+.51f*random.nextFloat();
+        chosen.rest=time+chosen.span+5+random.nextFloat()*16;
+        if(rare)nextFlare=55+random.nextFloat()*116;
+        float gap=.45f+random.nextFloat()*.98f;
+        if(height>=300&&random.nextFloat()<.16f)gap+=1.2f+random.nextFloat()*1.8f;
+        nextGlint=gap/(.6f+.55f*level)/max(.5f,focus);
+    }
     private void position(float dt,boolean remap){
         float calm=focus<=.26f?min(1,still/25):0;
         float exposure=(.48f+.58f*level)*(.34f+.66f*focus)*(1-.63f*calm);
+        float strength=twinkle*focus*(1-calm);
         for(int i=0;i<count;i++){
             Star s=stars[i];
             if(remap||s.depth>0){
                 float d=s.depth*focus;
-                s.x=s.u*width+d*(float)(2.7*sin(time*.056+s.phase)+sin(time*.17-s.phase));
-                s.y=s.v*height+d*(shift+2.2f*(float)cos(time*.083+s.phase));
+                float drift=time*(.059f+.021f*s.tempo);
+                s.x=s.u*width+d*(float)(5.5*sin(drift+s.phase)+1.6*sin(time*.18-s.phase));
+                s.y=s.v*height+d*(shift+4.1f*(float)cos(.83f*drift+s.phase));
                 s.gap=clearance(s.x,s.y);
             }
-            // A few brighten, spend a moment at their peak, then rest independently.
-            float glint=0;
-            if((s.wait-=dt)<=0){
-                if(s.span==0)s.span=3+random.nextFloat()*6;
+            s.glint=0;
+            if(s.span>0){
                 s.age+=dt;
-                if(s.age>=s.span){
-                    s.age=s.span=0;s.wait=17+random.nextFloat()*66;
-                }else{
-                    float wave=(float)sin(PI*s.age/s.span);
-                    glint=wave*wave*.52f;
+                if(s.age>=s.span||s.gap<3||focus<=.26f||sheltered&&s.peak>1.2f)s.span=0;
+                else{
+                    float t=s.age/s.span;
+                    float wave=t<.39f?t/.39f:(1-t)/.61f;
+                    s.glint=wave*wave*(3-2*wave)*s.peak*strength;
                 }
             }
             // Small overlapping swells in the dust. Neighbours share some
             // light, but the whole sky never pulses in lockstep.
-            if(s.cloud||s.depth>0){
+            float flicker=0;
+            if(s.cloud||s.depth>0||s.light>.4f){
                 double phase=.39*time+s.u*8+s.v*4;
-                s.breath=1+(float)(.036*sin(phase+.63*sin(.16*time+s.phase))+.024*sin(.57*time+s.phase));
+                s.breath=1+strength*(float)(.036*sin(phase+.63*sin(.16*time+s.phase))+.024*sin(.57*time+s.phase));
+                double beat=time*s.tempo+s.phase;
+                flicker=strength*(float)(.44*sin(beat)+.26*sin(beat*1.63+phase));
             }
             float edge=clip((s.gap-2)/4,0,1);
-            s.shine=clip(exposure*(s.light*s.breath+glint)*edge*edge*(3-2*edge),0,1);
+            s.shine=clip(exposure*(s.light*(s.breath+flicker)+1.13f*s.glint)*edge*edge*(3-2*edge),0,1);
         }
     }
     private boolean openPath(){
@@ -117,7 +157,8 @@ final class Galaxy extends Atmosphere {
         if(meteorAge>=0){
             meteorAge+=dt;
             if(meteorAge>=PASS)meteorAge=-1;
-        }else if(focus>=.7f&&height>=300&&abs(shift)<.25f&&(meteorIn-=dt*level/.6f)<=0)meteor();
+        }else if(!sheltered&&focus>=.7f&&height>=300&&abs(shift)<.25f&&(meteorIn-=dt*level/.6f)<=0)meteor();
+        glimmer(dt);
         position(dt,false);
     }
     float lightTime(){return time;}

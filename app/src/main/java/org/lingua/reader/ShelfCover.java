@@ -40,6 +40,8 @@ final class ShelfCover extends View {
         c.scale(getWidth()/100f, getHeight()/148f);
         c.save();
         if (mirror) { c.translate(100, 0); c.scale(-1, 1); }
+        // The spine finishes the previous draw with a translucent paint.
+        paint.setAlpha(255);
         paint.setShader(sky);
         c.drawRect(0, 0, 100, 148, paint);
         paint.setShader(null);

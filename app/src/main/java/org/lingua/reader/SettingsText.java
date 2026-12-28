@@ -20,7 +20,10 @@ final class SettingsText {
             case "Fireflies":return "หิ่งห้อย";
             case "Galaxy":return "กาแล็กซี";
             case "No ambient lights.":return "ไม่มีแสงตกแต่ง";
-            case "A familiar night sky shifts gently as you scroll.":return "ท้องฟ้ายามค่ำคืนที่คุ้นเคยขยับเบา ๆ เมื่อเลื่อนหน้าจอ";
+            case "Stars glimmer as light drifts through the dust.":return "ดวงดาวระยิบระยับท่ามกลางแสงที่เคลื่อนผ่านฝุ่นดาว";
+            case "Twinkle intensity":return "ความระยิบระยับ";
+            case "Keep Library intensity":return "ใช้ความเข้มเท่ากับคลังหนังสือ";
+            case "Use the same strength in Read and in plain books. Book styles take priority.":return "ใช้ความเข้มเท่ากันในแท็บอ่านและในหนังสือที่ใช้พื้นหลังปกติ หากตั้งค่ารูปแบบหนังสือไว้ จะใช้รูปแบบนั้นก่อน";
             case "Stillness":return "นิ่งสงบ";
             case "Intensity":return "ความเข้ม";
             case "Soft lights explore Lingua and settle as you read.":return "แสงนวลลอยไปทั่ว Lingua และค่อย ๆ สงบลงขณะอ่าน";

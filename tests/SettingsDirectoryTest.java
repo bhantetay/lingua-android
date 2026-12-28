@@ -33,6 +33,9 @@ public class SettingsDirectoryTest {
         SettingsDirectory si=new SettingsDirectory(SettingsText::thai,"si",true,true,true);
         assert has(si,"หิ่งห้อย",1,"Atmosphere")&&has(si,"บรรยากาศ",1,"Atmosphere");
         assert has(si,"กาแล็กซี",1,"Atmosphere");
+        assert has(d,"twinkle",1,"Atmosphere")&&has(d,"keep library intensity",1,"Atmosphere");
+        assert has(si,"ระยิบระยับ",1,"Atmosphere");
+        assert SettingsText.thai("Twinkle intensity").equals("ความระยิบระยับ");
         assert has(si,"เลือกเสียง",3,"Choose voice")&&has(si,"voice",3,"Choose voice");
         assert has(si,"token",7,"Remove old update token");
         assert has(si,"gemini",4,"Set up Gemini")&&!has(si,"word action",4,"Word action");

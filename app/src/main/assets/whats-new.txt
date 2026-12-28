@@ -1,4 +1,4 @@
-More depth in Galaxy
-Fine stardust, dark lanes and clusters of blue and ivory stars form a familiar sky. Light shifts slowly through the haze. Try Galaxy in Settings → Appearance → Atmosphere.
-A firefly follows the letter
-On rare occasions, a firefly circles a capital O, even in a wrapped book title. Scroll while it plays and it follows the letter until it finishes or the O disappears.
+A livelier Galaxy
+Stars brighten at different times as light travels through the dust. Adjust Twinkle intensity in Settings → Appearance → Atmosphere → Galaxy → Advanced.
+Keep Library intensity
+Galaxy and Fireflies can keep their usual strength in Read and in plain books. Turn this on under Advanced for each atmosphere. Book styles still take priority.
