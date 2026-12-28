@@ -10,7 +10,7 @@ final class GlossContrast {
         If different words share a translation but differ in use, put the shortest evidence-backed contrast directly in EACH meaning's qualifier field (plain text without brackets, ideally 2–4 words). A distinction buried in notes, the same generic qualifier twice or a part-of-speech label alone is insufficient. Read each pair of visible glosses side by side. Could a learner tell which one to use? Reject circular labels such as long-distance [distance or range]. Hold the surrounding meaning constant: find a comparable situation for both words and ask what changes when you swap them. Different example nouns alone prove no difference. Prefer precise distinct target headwords if they fit the full sense and all examples. Otherwise explain the real contrast in plain language beside the headword, such as what travels versus how far apart things are, ONLY when independently supported. Never use lists of topics or example nouns as the distinction. Distinguish a change in meaning from a customary pairing, and label tendencies as such. Name a shared use explicitly in usageDistinction when both are natural there. If genuine equivalents have no defensible contrast, say so in usageDistinction and leave the qualifier empty. Never invent a difference. Recheck the visible headwords and qualifiers together before delivery.
         """.trim();
     private final Map<String,Map<String,Set<String>>> groups=new HashMap<>();
-    private static String key(String pair,String gloss){
+    static String key(String pair,String gloss){
         return pair+"\n"+PersonalLexicon.spelling(gloss).toLowerCase(Locale.ROOT).replaceAll("[\\s‐‑–-]+"," ").trim();
     }
     void add(String pair,String word,String gloss,String qualifier){

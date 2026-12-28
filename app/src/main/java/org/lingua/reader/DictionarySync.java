@@ -103,7 +103,7 @@ final class DictionarySync {
         if(!pair.thai())header[20]="Standard equivalent";
         JSONArray out=new JSONArray().put(new JSONArray(Arrays.asList(header)));
         List<JSONObject> entries=new ArrayList<>(selected.values());
-        for(int i=0;i<ids.length();i++)if(ids.getString(i).equals("retired:"+i))entries.set(i,new JSONObject());
+        for(int i=0;i<ids.length();i++)if(vacant(ids,i))entries.set(i,new JSONObject());
         if(entries.contains(null))throw new Conflict("A linked word is missing on this phone. The spreadsheet has been preserved.");
         int[] group=new int[ids.length()];for(int i=0;i<group.length;i++)group[i]=i;
         List<Set<String>> names=new ArrayList<>();
@@ -117,7 +117,7 @@ final class DictionarySync {
         }
         Set<String> words=new HashSet<>();
         for(int g=0;g<ids.length();g++)for(int n=0;n<ids.length();n++){
-            if(group[n]!=g||ids.getString(n).equals("retired:"+n))continue;
+            if(group[n]!=g||vacant(ids,n))continue;
             JSONObject e=entries.get(n);
             if(e==null||ResearchFile.senses(e).isEmpty())throw new Conflict();
             String w=PersonalLexicon.spelling(e.getString("word"));
@@ -166,7 +166,7 @@ final class DictionarySync {
             if(known.add(id))ids.put(id);
         }
         // Never reuse a deleted word's key for a different entry, even with the same spelling.
-        for(int i=0;i<saved.length();i++)if(!active.contains(ids.getString(i)))ids.put(i,"retired:"+i);
+        for(int i=0;i<saved.length();i++)if(!active.contains(ids.getString(i))&&!vacant(ids,i))ids.put(i,"retired:"+i);
         return ids;
     }
     static JSONArray aligned(JSONArray base,JSONArray local,int oldCount)throws Exception{
@@ -213,9 +213,10 @@ final class DictionarySync {
         }
         return archive;
     }
+    private static boolean vacant(JSONArray ids,int i){return ids.optString(i).equals("retired:"+i)||ids.optString(i).equals("reserved:"+i);}
     static int wordCount(JSONArray ids)throws JSONException{
         int count=0;
-        for(int i=0;i<ids.length();i++)if(!ids.getString(i).equals("retired:"+i))count++;
+        for(int i=0;i<ids.length();i++)if(!vacant(ids,i))count++;
         return count;
     }
     static int meaningCount(JSONArray rows)throws JSONException{

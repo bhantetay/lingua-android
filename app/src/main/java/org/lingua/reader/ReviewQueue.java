@@ -1,0 +1,115 @@
+package org.lingua.reader;
+
+import org.json.*;
+import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+/** Private review cache. A decision is valid for one exact pair of versions in one workbook. */
+final class ReviewQueue {
+    static final int LAST=DictionarySync.HEADER.length-1;
+    static final String USE="use",KEEP="keep",EDIT="edit",SKIP="skip",LATER="later";
+    static final class Change {
+        final String version;
+        final JSONArray phone,sheet,fields;
+        final boolean conflict;
+        String error="";
+        Change(String workbook,String scope,JSONArray phone,JSONArray sheet,JSONArray fields,boolean conflict)throws Exception{
+            this.phone=phone;this.sheet=sheet;this.fields=fields;this.conflict=conflict;
+            MessageDigest hash=MessageDigest.getInstance("SHA-256");
+            for(String str:new String[]{workbook,scope,phone.toString(),sheet.toString(),fields.toString()}){
+                hash.update(str.getBytes(StandardCharsets.UTF_8));hash.update((byte)0);
+            }
+            version=Base64.getUrlEncoder().withoutPadding().encodeToString(hash.digest());
+        }
+        private Change(JSONObject data)throws JSONException{
+            phone=data.getJSONArray("p");sheet=data.getJSONArray("s");fields=data.getJSONArray("f");
+            version=data.getString("v");conflict=data.optBoolean("conflict");error=data.optString("error");
+        }
+        JSONObject json()throws JSONException{
+            return new JSONObject().put("p",phone).put("s",sheet).put("f",fields).put("v",version)
+                .put("conflict",conflict).put("error",error);
+        }
+        boolean added(){return phone.length()==0;}
+        String key(){return sheet.optString(LAST);}
+        String group(){return key().split("-")[0];}
+        String word(){return sheet.optString(0);}
+        boolean sensitive(){
+            if(added()||conflict)return true;
+            for(int i=0;i<fields.length();i++){
+                int c=fields.optInt(i);
+                if(c==0||c==2||c==17||c==18||sheet.optString(c).trim().isEmpty())return true;
+            }
+            return false;
+        }
+        String choice(JSONObject draft){return draft.optJSONObject(version)==null?"":draft.optJSONObject(version).optString("choice");}
+        void decide(JSONObject draft,String value,JSONObject edits){
+            try{
+                if(value.isEmpty())draft.remove(version);
+                else draft.put(version,new JSONObject().put("choice",value).put("edits",edits));
+            }catch(JSONException e){throw new IllegalArgumentException(e);}
+        }
+        // Only cells visible in the comparison may be edited.
+        JSONArray target(JSONObject draft)throws JSONException{
+            JSONArray result=new JSONArray((added()?sheet:phone).toString());
+            JSONObject values=EDIT.equals(choice(draft))?draft.getJSONObject(version).getJSONObject("edits"):new JSONObject();
+            for(int i=0;i<fields.length();i++){
+                int c=fields.getInt(i);
+                result.put(c,values.has(""+c)?values.getString(""+c):sheet.get(c));
+            }
+            return result;
+        }
+    }
+    final List<Change> changes=new ArrayList<>();
+    final Set<String> words=new LinkedHashSet<>();
+    int additions;
+    void add(Change c){changes.add(c);words.add(c.word());if(c.added())additions++;}
+    String encode(String book,String scope)throws JSONException{
+        JSONArray rows=new JSONArray();
+        for(Change item:changes)rows.put(item.json());
+        return new JSONObject().put("book",book).put("scope",scope).put("rows",rows).toString();
+    }
+    static ReviewQueue read(String source,String book,String scope)throws JSONException{
+        ReviewQueue result=new ReviewQueue();
+        if(source.isEmpty())return result;
+        JSONObject data=new JSONObject(source);
+        if(!book.equals(data.optString("book"))||!scope.equals(data.optString("scope")))return result;
+        JSONArray rows=data.getJSONArray("rows");
+        for(int i=0;i<rows.length();i++)result.add(new Change(rows.getJSONObject(i)));
+        return result;
+    }
+    JSONObject retain(JSONObject draft)throws JSONException{
+        JSONObject valid=new JSONObject();
+        for(Change item:changes)if(draft.has(item.version))valid.put(item.version,draft.getJSONObject(item.version));
+        return valid;
+    }
+    boolean linked(Change item){
+        int size=0;boolean shared=false;
+        for(Change c:changes)if(c.group().equals(item.group())){
+            size++;
+            if(!c.added())for(int i=0;i<c.fields.length();i++){
+                int col=c.fields.optInt(i);
+                if(DictionarySync.shared(col)&&(col!=1||c.key().endsWith("-1")))shared=true;
+            }
+        }
+        return size>1&&shared;
+    }
+    boolean onlyExisting(Change item){
+        for(Change c:changes)if(c.group().equals(item.group())&&c.added())return false;
+        return true;
+    }
+    // A shared field and dependent senses must never be resolved differently.
+    void choose(Change item,JSONObject draft,String value,JSONObject edits){
+        item.decide(draft,value,edits);
+        boolean linked=linked(item);
+        for(Change other:changes){
+            if(other==item||!other.group().equals(item.group()))continue;
+            if(linked)other.decide(draft,value,null);
+            else if(item.added()&&other.added()){
+                int here=Integer.parseInt(item.key().split("-")[1]),there=Integer.parseInt(other.key().split("-")[1]);
+                if((there<here&&(USE.equals(value)||EDIT.equals(value)))&&!EDIT.equals(other.choice(draft)))other.decide(draft,USE,null);
+                if(there>here&&!USE.equals(value)&&!EDIT.equals(value))other.decide(draft,value,null);
+            }
+        }
+    }
+}

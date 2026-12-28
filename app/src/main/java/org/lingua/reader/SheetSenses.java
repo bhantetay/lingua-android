@@ -53,7 +53,7 @@ final class SheetSenses {
             JSONObject e=entries.get(ids.optString(index));
             if(index>=500)throw new DictionarySync.Conflict(where+"word ID exceeds the 500-slot limit.");
             if(!prefix.equals("W"+index))throw new DictionarySync.Conflict(where+"check the Sense ID "+key+".");
-            if(slot==1&&index>=ids.length()&&parent==null){
+            if(slot==1&&(index>=ids.length()||ids.optString(index).equals("reserved:"+index))&&parent==null){
                 String word=r.optString(0);
                 if(!r.optString(LAST-1).matches("F[0-9]{1,3}")||
                         word.isEmpty()||word.length()>180||!word.equals(PersonalLexicon.spelling(word))||
@@ -67,7 +67,7 @@ final class SheetSenses {
                 // External batches can skip numbers. Reserve the unused slots only
                 // on the candidate copy so future phone additions never reuse them.
                 while(ids.length()<index)ids.put("retired:"+ids.length());
-                ids.put(id);copy.put(e);entries.put(id,e);parents.put(key,r);parent=r;
+                ids.put(index,id);copy.put(e);entries.put(id,e);parents.put(key,r);parent=r;
             }
             if(parent==null||e==null)
                 throw new DictionarySync.Conflict(where+"missing or retired word. Check "+prefix+"-1.");

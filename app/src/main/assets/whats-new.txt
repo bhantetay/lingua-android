@@ -1,8 +1,8 @@
-A clearer start to Study
-See today’s review progress and a suggested next step based on your practice filters and alphabet lessons.
-Practise at your own pace
-Swipe through flashcards, enlarge photos and retry missed cards. Missing word and Match now open full screen.
-Learn letter shapes
-Trace forms, replay selected Thai and Sinhala handwriting guides, compare similar letters and track each lesson.
-Smoother dictionary search
-The search bar moves independently as you scroll, keeping your place in the word list.
+Research at a glance
+Check sync, start a batch or bring in a ChatGPT reply from one place. Words awaiting a Sheets decision are set aside in new batches.
+Choose what to keep
+Compare each meaning, use Sheets, keep your wording, edit or decide later. Your choices stay on this phone until you confirm.
+Automatic dictionary sync
+With automatic sync on, Lingua checks when you return, after edits, on reconnect and every minute while open. Routine updates can continue during review.
+Compare shared translations
+See readings and usage side by side, compare examples and open the original entries directly.

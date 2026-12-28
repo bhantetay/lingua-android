@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
             flushDraft();
         }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){releasePlayback();flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
+    @Override public void onDestroy(){releasePlayback();flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();syncIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
     private void palette(boolean night){
         dark=night;bg=night?Design.DARK_BG:Design.LIGHT_BG;paper=night?Design.DARK_SURFACE:Design.LIGHT_SURFACE;
         ink=night?Design.DARK_INK:Design.LIGHT_INK;muted=night?Design.DARK_MUTED:Design.LIGHT_MUTED;
@@ -1576,7 +1576,7 @@ public class MainActivity extends Activity {
     private final LinkedHashMap<String,TranslationJob> manualQueue=new LinkedHashMap<>();
     private TranslationJob activeTranslation;
     private int autoAttempts=0,autoCompleted=0;private String autoNotice="";private TextView autoControl,autoStatus;
-    private boolean foreground=true;
+    private volatile boolean foreground=true;
     private final Runnable prefetchTick=this::pumpTranslations;
     private static final class TranslationJob {
         final Book book;final int index;final Ai.Config cfg;final String key,source,target,selected,nearby;final boolean manual;boolean userRequested;
@@ -2394,7 +2394,9 @@ public class MainActivity extends Activity {
         });
         menu.item("sliders-horizontal","Playback settings",true,this::audioSettings);menu.show();
     }
-    @Override protected void onStop(){flushDraft();mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();super.onStop();}
+    @Override protected void onStop(){flushDraft();mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();
+        try{getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(syncNetwork);}catch(RuntimeException ignored){}
+        super.onStop();}
     @Override protected void onStart(){super.onStart();foreground=true;visit();optionalEngine();
         UpdateJob.schedule(this,prefs.getBoolean("settings:autoUpdates",true));
         UpdateJob.announce(this,prefs,prefs.getLong("release:latest",0));
@@ -2404,7 +2406,8 @@ public class MainActivity extends Activity {
         if(!updateOpened)showReleaseNotes(true);
         automaticUpdate();schedulePrefetch();
         prefs.registerOnSharedPreferenceChangeListener(pilotListener);
-        if(pilotPrefs().getBoolean("auto",false)){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,2500);}
+        requestSync(false);
+        try{getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(syncNetwork);}catch(RuntimeException ignored){}
     }
     private boolean previewPlaying;
     private void speak(String value,String lang){speak(value,lang,prefs.getFloat(study.key("audio:pronunciation"),1f));}
@@ -2442,7 +2445,7 @@ public class MainActivity extends Activity {
         clearWordFilters();batchScope=-1;lookupQuery="";currentResearchKeys=null;
         waitingMeanings=Collections.emptyMap();
         mainHandler.removeCallbacks(autoPilot);
-        if(pilotPrefs().getBoolean("auto",false))mainHandler.postDelayed(autoPilot,2500);
+        requestSync(false);
     }
 
     private void switchDictionary(String source,String target){
@@ -2493,6 +2496,9 @@ public class MainActivity extends Activity {
     private View searchShortcut;
     private void showWords(){showWords(0);}
     private void showWords(int slide){
+        if(screen!=2)requestSync(false);
+        if(screen!=2||dictionaryTab!=3||batchScope<0)currentBatch=null;
+        overviewPanel=null;
         if(dictionaryTab!=2)cardsOpen=false;
         if(slide!=0&&screen==2&&!showingReport){
             // Retain the window, insets and navigation bar. Retire callbacks from the old body.
@@ -2511,9 +2517,7 @@ public class MainActivity extends Activity {
             searchShortcut.setVisibility(View.GONE);
             title.addView(iconButton("download","Export dictionary",this::exportMenu));
         }
-        if(dictionaryTab==3)title.addView(iconButton("history","Research history",()->{
-            if(currentResearchKeys!=null)researchHistory(currentResearchKeys);
-        }));
+        if(dictionaryTab==3)title.addView(link("History",()->{if(currentResearchKeys!=null)researchHistory(currentResearchKeys);}));
         if(dictionaryTab!=3)title.addView(iconButton("more","Dictionary tools",this::personalTools));
         add(top,title);
         TextView languages=link(study.label()+"  ▾",this::chooseDictionary);
@@ -2748,7 +2752,10 @@ public class MainActivity extends Activity {
             heading.addView(new Glyph(icon,state.equals("Closed")?muted:accent),d(18),d(18));space(heading,10);
             weight(heading,text(state,Design.BODY,ink,true));
             heading.addView(text(String.valueOf(event.optInt("count")),Design.BODY,muted,false));add(form,heading);
-            gap(form,4);add(form,text(event.optString("action")+(event.has("delivery")?" · via Sheets":""),Design.LABEL,muted,false));
+            String action=event.optString("action");
+            if(!state.equals(action)&&!state.equals("Closed")){
+                gap(form,4);add(form,text("Earlier · "+action+(event.has("delivery")?" · via Sheets":""),Design.LABEL,muted,false));
+            }
             add(form,text(java.text.DateFormat.getDateTimeInstance().format(new Date(event.optLong("when"))),Design.LABEL,muted,false));
             int open=ResearchInbox.active(event,pending).size();
             if(event.optBoolean("received")&&!event.optBoolean("closed")&&event.optString("workbook").equals(pilotPrefs().getString("id",""))){
@@ -2756,6 +2763,11 @@ public class MainActivity extends Activity {
                 if(pilotPrefs().contains("reply."+batch))add(form,link("View results",()->{
                     dialog[0].dismiss();reviewBatch(pilotPrefs().getString("reply."+batch,""),false,batch);
                 }));
+            }
+            if(open>0){
+                String exact=promptArchive().getString(event.optString("promptKey"),"");
+                if(!exact.isEmpty())add(form,link("Copy original prompt",()->copyBatch(exact,"Original prompt copied")));
+                if(!event.optBoolean("received"))add(form,link("Paste reply",()->{dialog[0].dismiss();pasteResearch();}));
             }
             if(open>0)add(form,link("Stop waiting for results ("+open+")",()->{
                 try{event.put("closed",true);}catch(JSONException e){return;}
@@ -2846,19 +2858,34 @@ public class MainActivity extends Activity {
             }).show();
     }
     private void researchOverview(Map<Integer,List<ResearchProgress.Word>> groups,int total,String events){
-        LinearLayout col=scroll();rememberScroll(col,"research:"+study.id);gap(col,10);
+        LinearLayout col=scroll();rememberScroll(col,"research:"+study.id);gap(col,8);
+        overviewPanel=new SyncPanel(true);add(col,overviewPanel.box);
         deliveryRows(col);
+        gap(col,12);divider(col);gap(col,16);
         int complete=groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
+        int waiting=groups.getOrDefault(ResearchProgress.WAITING,Collections.emptyList()).size();
         LinearLayout progress=horizontal();
-        weight(progress,text(complete+" of "+total,Design.TITLE,ink,false));
-        progress.addView(text("Fully researched",Design.LABEL,muted,false));add(col,progress);
-        gap(col,14);
+        weight(progress,sectionTitle("Vocabulary"));
+        progress.addView(text(complete+" of "+total+" researched",13,muted,false));add(col,progress);
+        gap(col,10);
         ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(Math.max(total,1));bar.setProgress(complete,motion());
+        bar.setMax(Math.max(total,1));bar.setProgress(complete);
         bar.setProgressTintList(ColorStateList.valueOf(accent));bar.setProgressBackgroundTintList(ColorStateList.valueOf(line));
         bar.setContentDescription(complete+" of "+total+" words fully researched");
-        col.addView(bar,-1,d(5));gap(col,8);
+        col.addView(bar,-1,d(5));gap(col,16);
         if(total==0)add(col,text("Save a word to start your first batch.",14,muted,false));
+        else add(col,action("Create research batch",true,()->{batchScope=0;showWords();}));
+        if(waiting>0){
+            LinearLayout resume=horizontal();weight(resume,text(waiting+" awaiting results",13,muted,false));
+            resume.addView(link("Copy prompt again",this::recopyPrompt));add(col,resume);
+        }
+        gap(col,18);add(col,sectionTitle("ChatGPT replies"));gap(col,4);
+        toolRow(col,"clipboard-paste","Paste reply",true,this::pasteResearch);
+        toolRow(col,"file-up","Import a file",true,()->dataPicker(196,false,"*/*",""));
+        String researchId=ResearchSheets.id(prefs.getString(study.key("researchWorkbook"),""));
+        toolRow(col,"table-2","Research inbox · "+bookLabel(researchId),true,()->sheetConnection(null));
+        gap(col,10);divider(col);gap(col,18);add(col,sectionTitle("Your words"));gap(col,6);
+
         for(int status:new int[]{ResearchProgress.NEW,ResearchProgress.PARTIAL,ResearchProgress.WAITING,ResearchProgress.DONE}){
             List<ResearchProgress.Word> list=groups.getOrDefault(status,Collections.emptyList());
             String label=status==ResearchProgress.DONE?"Fully researched":status==ResearchProgress.PARTIAL?"Partly researched":ResearchProgress.FILTERS[status];
@@ -2869,30 +2896,22 @@ public class MainActivity extends Activity {
                 return vocabularyRow(index,vocab.optJSONObject(index),records,null);
             },icon,status==ResearchProgress.WAITING?()->clearAwaiting(list.size(),events):null);
         }
-        gap(col,18);
-        TextView create=action("Create research batch",true,()->{batchScope=0;showWords();});
-        create.setEnabled(total>0);if(total==0)create.setAlpha(.5f);add(col,create);
-        gap(col,18);add(col,sectionTitle("Import results"));gap(col,4);
-        add(col,text("Review a reply before adding it to your dictionary.",Design.LABEL,muted,false));
-        gap(col,6);toolRow(col,"clipboard-paste","Paste ChatGPT reply",true,this::pasteResearch);
-        toolRow(col,"file-up","Import a file",true,()->dataPicker(196,false,"*/*",""));
-        toolRow(col,"table-2","Import from Google Sheets",true,()->sheetConnection(null));
-        gap(col,8);divider(col);gap(col,8);
-        toolRow(col,"table-2","Dictionary sync",true,this::dictionarySync);
-        if(fullSync()&&!pilotPrefs().getString("id","").isEmpty()){
-            LinearLayout status=syncStatus(pilotBusy?"Checking both copies…":pilotPrefs().getString("status","Waiting for verification"));
-            status.setPadding(d(32),0,0,d(10));add(col,status);
-            syncCaption=new java.lang.ref.WeakReference<>(status);
+        gap(col,16);divider(col);gap(col,12);
+        toolRow(col,"notebook-pen","Research prompts",true,this::researchStandardSettings);
+        toolRow(col,"search","Shared translations",true,this::checkGlosses);
+        if(total>0)toolRow(col,"file-up","Export research",true,this::researchTools);
+        if(prefs.contains(study.key("researchUndo"))){
+            gap(col,12);divider(col);
+            toolRow(col,"undo-2","Undo last research import",true,this::undoResearch);
         }
-        toolRow(col,"notebook-pen","Research prompt",true,this::researchStandardSettings);
-        toolRow(col,"sliders-horizontal","Exports and checks",true,this::researchTools);
     }
     private void researchSteps(LinearLayout parent,int step){
         LinearLayout strip=vertical(),labels=horizontal();
         strip.setPadding(d(Design.X3),d(4),d(Design.X3),d(8));
         String[] names={"Select","Prepare","Research","Import"};
         for(int i=0;i<names.length;i++){
-            TextView label=text(names[i],Design.CAPTION,i==step?accent:muted,i==step);
+            TextView label=text((i<step?"✓":String.valueOf(i+1))+"\n"+names[i],Design.CAPTION,i==step?ink:i<step?accent:muted,i==step);
+            label.setContentDescription(names[i]+(i<step?", completed":i==step?", current step":", upcoming"));
             label.setGravity(Gravity.CENTER);label.setSelected(i==step);weight(labels,label);
         }
         add(strip,labels);gap(strip,6);
@@ -2905,8 +2924,30 @@ public class MainActivity extends Activity {
         track.post(()->track.setProgress((step+1)*25,motion()));
     }
     private final class BatchSheet {
-        final List<Map<Integer,List<String>>> byScope;
-        final Set<String> pending;
+        List<Map<Integer,List<String>>> byScope;
+        Set<String> pending;
+        final LinearLayout held=vertical();
+        String snapshot=prefs.getString("vocab","[]");
+        boolean manual;
+        void refreshHeld(){
+            if(currentBatch!=this||screen!=2||!form.isAttachedToWindow())return;
+            String now=prefs.getString("vocab","[]");
+            if(snapshot.equals(now)&&shownHeld.equals(pausedWords()))return;
+            if(snapshot.equals(now)){reset(true);return;}
+            String events=prefs.getString(study.key("batchHistory"),"[]");
+            StudyProfile pair=study;
+            statusIo.execute(()->{
+                try{
+                    ResearchIndex fresh=new ResearchIndex(now,events,MainActivity.this::identity,pair);
+                    runOnUiThread(()->{
+                        if(currentBatch!=this||study!=pair||!researchCurrent(now)||!form.isAttachedToWindow())return;
+                        snapshot=now;byScope=fresh.byScope;pending=fresh.pending;
+                        currentResearchKeys=fresh.active;currentReceipts=fresh.receipts;
+                        matches.clear();matches.addAll(matchingWords());reset(true);
+                    });
+                }catch(Exception ignored){}
+            });
+        }
         BatchSheet(List<Map<Integer,List<String>>> byScope,Set<String> pending){this.byScope=byScope;this.pending=pending;}
         final ArrayList<Integer> matches=matchingWords(),pool=new ArrayList<>();
         final Set<Integer> chosen=new LinkedHashSet<>();
@@ -2915,10 +2956,19 @@ public class MainActivity extends Activity {
         final TextView scope=link("",()->{}),order=link("",()->{}),summary=text("",Design.LABEL,muted,true);
         final CheckBox context=studyCheck("Include a short book excerpt",false);
         final String[] orders={"Oldest first","Newest first","Most tapped before saving","Alphabetical"};
+        final int activeScope=batchScope;
         int limit=10,sorting=0,page=0;
         boolean marked=false;
         TextView prepare;
         void open(){
+            BatchSheet prior=currentBatch;
+            boolean resume=prior!=null&&prior.activeScope==batchScope&&prior.snapshot.equals(snapshot);
+            if(resume){
+                limit=prior.limit;sorting=prior.sorting;marked=prior.marked;manual=prior.manual;
+                context.setChecked(prior.context.isChecked());
+                if(manual)chosen.addAll(prior.chosen);
+            }
+            currentBatch=this;
             JSONArray history=taps();
             for(int i=0;i<history.length();i++){
                 JSONObject tap=history.optJSONObject(i);
@@ -2936,17 +2986,16 @@ public class MainActivity extends Activity {
             status.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);status.setPadding(0,0,0,0);
             weight(stages,status);
             stages.addView(link("Filters",MainActivity.this::savedFilters));
-            stages.addView(iconButton("arrow-up-down","Order and selection",()->{
-                LinearLayout options=studioForm();
-                add(options,scope);add(options,order);
-                Dialog choices=formSheet("Order and selection",options,"Done",Dialog::dismiss);
-                choices.setOnDismissListener(ignored->options.removeAllViews());
-            }));
             add(form,stages);
+            LinearLayout choices=horizontal();
+            scope.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);scope.setPadding(0,0,0,0);
+            order.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);order.setPadding(0,0,0,0);
+            scope.setTextSize(13);order.setTextSize(13);
+            weight(choices,scope);weight(choices,order);add(form,choices);
             String filters=activeFilters();
             if(!filters.isEmpty()){add(form,text(filters,Design.LABEL,muted,false));gap(form,8);}
             scope.setOnClickListener(v->sheetMenu("Choose words",new String[]{"Marked for research","All matching words"},marked?0:1,i->{marked=i==0;reset();}));
-            order.setOnClickListener(v->sheetMenu("Choose order",orders,sorting,n->{sorting=n;reset();}));
+            order.setOnClickListener(v->sheetMenu("Choose order",orders,sorting,n->{sorting=n;reset(true);}));
             divider(form);
             for(int size:new int[]{5,10,20,0}){
                 TextView tab=link(size==0?"Custom":String.valueOf(size),()->{
@@ -2977,29 +3026,46 @@ public class MainActivity extends Activity {
                 tab.setPadding(0,0,0,0);weight(sizes,tab);
             }
             add(form,sizes);
-            gap(form,6);add(form,context);gap(form,6);
+            gap(form,6);add(form,context);add(form,held);gap(form,6);
             add(form,list);
             divider(body);
             LinearLayout footer=horizontal();footer.setPadding(d(20),d(8),d(20),d(8));
             weight(footer,summary);
             prepare=action("Continue  →",true,()->{
+                if(!snapshot.equals(prefs.getString("vocab","[]"))){refreshHeld();toast("Check the refreshed selection");return;}
                 if(!chosen.isEmpty())prepareBatch(new ArrayList<>(chosen),context.isChecked(),batchScope,pending);
             });
             footer.addView(prepare);add(body,footer);
-            reset();
+            reset(resume&&manual);
         }
         boolean needs(int i){return "Needs research".equals(vocab.optJSONObject(i).optString("researchStatus"));}
-        void reset(){
-            pool.clear();page=0;
-            for(int i:matches)if(byScope.get(batchScope).containsKey(i)&&(!marked||needs(i)))pool.add(i);
+        Set<String> shownHeld=Collections.emptySet();
+        Set<String> pausedWords(){
+            return currentQueue(pilotPrefs())?pilotPrefs().getStringSet("heldWords",Collections.emptySet()):Collections.emptySet();
+        }
+        void reset(){manual=false;reset(false);}
+        void reset(boolean preserve){
+            pool.clear();held.removeAllViews();
+            shownHeld=pausedWords();
+            int count=0;
+            for(int i:matches)if(byScope.get(batchScope).containsKey(i)&&(!marked||needs(i))){
+                if(batchScope==ResearchProgress.NEW&&shownHeld.contains(vocab.optJSONObject(i).optString("word"))){count++;continue;}
+                pool.add(i);
+            }
+            if(count>0)add(held,link(unit(count,"word","words")+" set aside · Review Sheets",MainActivity.this::openSheetReview));
+            if(!preserve||page>=pool.size())page=0;
             Comparator<Integer> age=Comparator.comparingLong(i->vocab.optJSONObject(i).optLong("addedAt"));
             age=age.thenComparingInt(i->i);
             if(sorting==3)pool.sort(Comparator.comparing(i->vocab.optJSONObject(i).optString("word"),java.text.Collator.getInstance()));
             else if(sorting==2)pool.sort(Comparator.<Integer>comparingInt(i->counts.getOrDefault(identity(vocab.optJSONObject(i)),0)).reversed().thenComparing(age));
             else pool.sort(sorting==0?age:age.reversed());
             if(batchScope==0)pool.sort(Comparator.comparing(i->!needs(i)));
-            chosen.clear();
-            for(int i:pool){
+            if(preserve){
+                chosen.retainAll(new HashSet<>(pool));
+                if(batchScope==ResearchProgress.ALL)chosen.removeAll(byScope.get(ResearchProgress.WAITING).keySet());
+            }
+            else chosen.clear();
+            if(!preserve||!manual&&chosen.size()<limit)for(int i:pool){
                 if(chosen.size()>=limit)break;
                 if(batchScope==ResearchProgress.ALL&&byScope.get(ResearchProgress.WAITING).containsKey(i))continue;
                 chosen.add(i);
@@ -3022,16 +3088,23 @@ public class MainActivity extends Activity {
             for(int k=page;k<end;k++){
                 int index=pool.get(k);JSONObject entry=vocab.optJSONObject(index);divider(list);
                 String sound=learnerSound(entry);
-                String label=entry.optString("word")+(sound.isEmpty()?"":"   ["+sound+"]");
+                String label=entry.optString("word");
                 String meaning=String.join(" · ",glossChoices(entry,byScope.get(batchScope).get(index)));
                 boolean waiting=byScope.get(ResearchProgress.WAITING).containsKey(index)&&batchScope==ResearchProgress.ALL;
-                if(waiting)label+=" · Awaiting results";
-                SpannableString lines=new SpannableString(label+"\n"+meaning);
-                lines.setSpan(new android.text.style.ForegroundColorSpan(muted),label.length(),lines.length(),0);
-                CheckBox check=studyCheck("",chosen.contains(index));check.setText(lines);check.setPadding(d(8),d(7),0,d(7));
-                check.setEnabled(!waiting);check.setMinHeight(d(48));
-                check.setOnCheckedChangeListener((b,on)->{if(on)chosen.add(index);else chosen.remove(index);count();});
-                add(list,check);
+                LinearLayout row=horizontal(),copy=vertical(),heading=horizontal();
+                row.setPadding(0,d(9),0,d(9));row.setMinimumHeight(d(62));
+                if(label.length()>15||sound.length()>18)heading.setOrientation(LinearLayout.VERTICAL);
+                heading.addView(text(label,18,ink,false));
+                if(!sound.isEmpty()){
+                    if(heading.getOrientation()==LinearLayout.VERTICAL)add(heading,text(sound,13,muted,false));
+                    else{space(heading,12);weight(heading,text(sound,13,muted,false));}
+                }
+                add(copy,heading);add(copy,text(waiting?"Awaiting results":meaning,13,muted,false));weight(row,copy);
+                CheckBox check=studyCheck("",chosen.contains(index));check.setEnabled(!waiting);row.addView(check,d(48),d(48));
+                check.setContentDescription(label+" · "+meaning);
+                check.setOnCheckedChangeListener((b,on)->{manual=true;if(on)chosen.add(index);else chosen.remove(index);count();});
+                if(!waiting)touch(row,Color.TRANSPARENT,6,check::toggle);else row.setAlpha(.6f);
+                add(list,row);
             }
             if(pool.size()>5){
                 LinearLayout nav=horizontal();
@@ -3122,7 +3195,7 @@ public class MainActivity extends Activity {
                     promptOption(form,direct,"Allow ChatGPT to write this batch to Research results using your Google Drive access. Lingua brings it into Research on the next sync. Review and import to update your dictionary. If writing fails, paste the JSON reply instead.");
                     if(!linked)add(form,text("Link your dictionary in Dictionary sync first.",Design.LABEL,muted,false));
                     else if(!pilotPrefs().getBoolean("auto",false)||!pilotPrefs().getBoolean("notes",false))
-                        add(form,text("Turn on automatic sync and Receive edits from Sheets to receive results automatically.",Design.LABEL,muted,false));
+                        add(form,text("Turn on Automatic sync and Receive changes to receive results automatically.",Design.LABEL,muted,false));
                     divider(form);
                     java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim(),study)
                         +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. Use distinct attested senses, matching grammar and context. Never infer a duplicate from hidden translations.")
@@ -3171,7 +3244,7 @@ public class MainActivity extends Activity {
                     divider(extras);gap(extras,14);add(extras,text("Google Sheets",Design.SECTION,ink,true));
                     add(extras,text("Sending or copying rows includes saved translations and any selected excerpts.",Design.LABEL,muted,false));
                     LinearLayout sheets=horizontal();
-                    weight(sheets,link("Send to Sheets",()->sheetConnection(table)));
+                    weight(sheets,link("Send to inbox",()->sheetConnection(table)));
                     weight(sheets,link("Copy rows",()->{if(copyBatch(table,"Copied"))recordBatch(table,"Rows copied",0);}));add(extras,sheets);
                     gap(form,8);disclosureRow(form,extras,"More options",false,ignored->{});
                     formSheet("Ready to research",form,"Copy prompt",dialog->{
@@ -3502,6 +3575,7 @@ public class MainActivity extends Activity {
         boolean custom=!researchStandard().equals(ResearchStandard.withQualifiers(study.standard()));
         menu.group(custom?"Custom instructions":"Built-in instructions");
         menu.item("file-text","Read current prompt",true,()->previewStandard(researchStandard(),false));
+        menu.item("copy","Specialist prompts",true,()->researchFocus("Research prompts",this::researchPrompt));
         menu.group("Update instructions");
         menu.item("table-2","Load from Google Sheets",true,()->sheetConnection(null,true));
         menu.item("clipboard-paste","Paste instructions",true,()->{
@@ -3520,33 +3594,33 @@ public class MainActivity extends Activity {
         add(menu.rows,text("Changes apply to future batches. Lingua adds the return format automatically.",13,muted,false));
         menu.show();
     }
-    private java.lang.ref.WeakReference<LinearLayout> syncCaption=new java.lang.ref.WeakReference<>(null);
-    private LinearLayout syncStatus(String message){
-        LinearLayout row=horizontal();
-        row.addView(new Glyph("clock",accent),d(17),d(17));space(row,8);
-        weight(row,text("",Design.LABEL,muted,false));updateSyncStatus(row,message);return row;
-    }
-    private void updateSyncStatus(LinearLayout row,String message){
-        boolean verified=message.startsWith("Verified");
-        boolean review=message.startsWith("Review")||message.startsWith("Changes left");
-        boolean waiting=message.startsWith("Waiting")||message.startsWith("Checking")||message.startsWith("Spreadsheet edits");
-        boolean offline=message.startsWith("Offline");
-        Glyph icon=(Glyph)row.getChildAt(0);
-        icon.color=verified?Color.parseColor(dark?"#49C984":"#087743"):waiting||review?accent:muted;
-        icon.setKind(verified?"circle-check":review?"list-checks":waiting?"clock":offline?"rotate-ccw":"info");
-        TextView detail=(TextView)row.getChildAt(2);
-        detail.setText(message);detail.setTextColor(verified||waiting?muted:ink);
-    }
-    private void refreshSyncStatus(String message){
-        LinearLayout caption=syncCaption.get();
-        if(caption!=null&&caption.isAttachedToWindow())updateSyncStatus(caption,message);
-    }
-    private boolean pilotBusy,pilotManual,pilotDirty;
+    private boolean pilotBusy,pilotManual,pilotDirty,installingSync;
     private StudyProfile syncStudy;
     private SharedPreferences syncState;
     private static final int SYNC_AUTH=6104;
     private boolean fullSync(){return !study.original()||prefs.getBoolean("fullSync",false);}
     private SharedPreferences pilotPrefs(){return getSharedPreferences(android.net.Uri.encode(study.key(fullSync()?"fullDictionary":"expandedPilot")),MODE_PRIVATE);}
+    private final ExecutorService syncIo=Executors.newSingleThreadExecutor();
+    private String validating="",syncPhase="";
+    private long startedCheck;
+    private SharedPreferences lastChecked;
+    private final android.net.ConnectivityManager.NetworkCallback syncNetwork=new android.net.ConnectivityManager.NetworkCallback(){
+        @Override public void onAvailable(android.net.Network n){mainHandler.post(()->{if(foreground&&!isDestroyed())requestSync(false);});}
+    };
+    private void requestSync(boolean changed){
+        if(!foreground||isDestroyed())return;
+        SharedPreferences state=pilotPrefs();
+        if(!state.contains("id"))return;
+        if(changed&&!pilotBusy){
+            state.edit().putString("status","Changes on this phone").apply();
+            refreshSyncStatus("");
+        }
+        if(!state.getBoolean("auto",false))return;
+        if(pilotBusy){if(changed||state!=syncState)pilotDirty=true;return;}
+        long wait=changed?1450:Math.max(300,lastChecked==state?4000-(SystemClock.elapsedRealtime()-startedCheck):0);
+        mainHandler.removeCallbacks(autoPilot);
+        mainHandler.postDelayed(autoPilot,wait);
+    }
     private final Runnable autoPilot=new Runnable(){
         public void run(){
             mainHandler.removeCallbacks(this);
@@ -3557,84 +3631,193 @@ public class MainActivity extends Activity {
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener pilotListener=(store,key)->{
         if("vocab".equals(key)||study.key("batchHistory").equals(key))requestIndex(null,0);
-        if("vocab".equals(key)){
-            if(pilotBusy)pilotDirty=true;
-            if(!pilotPrefs().getBoolean("auto",false))return;
-            mainHandler.removeCallbacks(autoPilot);
-            mainHandler.postDelayed(autoPilot,3500);
-        }
+        if("vocab".equals(key)&&!installingSync)requestSync(true);
     };
     private LinearLayout pilotOrigin;
     private JSONArray pilotSelection,pilotRows;
+    private SyncPanel syncPanel,overviewPanel;
+    private BatchSheet currentBatch;
+    private void refreshSyncStatus(String message){
+        syncPhase=message;
+        if(syncPanel!=null)syncPanel.render();
+        if(overviewPanel!=null&&overviewPanel.box.isAttachedToWindow())overviewPanel.render();
+    }
+    private void syncing(String stage){
+        runOnUiThread(()->{if(pilotBusy&&pilotPrefs()==syncState&&!isDestroyed())refreshSyncStatus(stage);});
+    }
+    private boolean currentQueue(SharedPreferences state){
+        return study.id.equals(state.getString("queuePair",""))&&state.getString("id","").equals(state.getString("queueBook",""));
+    }
+    private int reviewCount(SharedPreferences state){return currentQueue(state)?state.getInt("changes",0):0;}
+    private String stamp(long time){
+        if(time==0)return "Not yet";
+        return android.text.format.DateUtils.getRelativeTimeSpanString(time,System.currentTimeMillis(),60000).toString();
+    }
+    private String bookLabel(String id){return id.isEmpty()?"Not linked":"…"+id.substring(Math.max(0,id.length()-7));}
+    private final class SyncPanel {
+        final SharedPreferences state=pilotPrefs();
+        final String id=state.getString("id","");
+        final LinearLayout box=vertical(),review=horizontal();
+        final TextView status=text("",Design.LABEL,muted,false),time=text("",Design.LABEL,muted,false);
+        final TextView count=text("",Design.BODY,accent,true),check,undo;
+        final SyncSignal signal;
+        final boolean compact;
+        SyncPanel(boolean compact){
+            this.compact=compact;
+            signal=compact?null:new SyncSignal(MainActivity.this,ink,accent,line);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            if(compact){
+                LinearLayout open=horizontal(),copy=vertical();
+                open.addView(new Glyph("table-2",accent),d(20),d(20));space(open,12);
+                add(copy,text("Dictionary sync",15,ink,true));gap(copy,2);add(copy,status);
+                weight(open,copy);space(open,8);open.addView(new Glyph("next",muted),d(17),d(17));
+                open.setMinimumHeight(d(64));open.setPadding(0,d(8),0,d(8));
+                touch(open,Color.TRANSPARENT,6,MainActivity.this::dictionarySync);add(box,open);
+                check=undo=null;
+            }else{
+                box.addView(signal,-1,d(62));gap(box,6);
+                status.setTextSize(16);status.setGravity(Gravity.CENTER);add(box,status);
+                gap(box,6);time.setGravity(Gravity.CENTER);add(box,time);gap(box,16);
+                check=action("Sync now",true,()->{if(!pilotBusy)preparePilot(false);});
+                undo=link("Undo last spreadsheet edit",()->undoSync(state));
+            }
+            review.setMinimumHeight(d(50));review.setPadding(d(12),d(6),d(12),d(6));
+            review.addView(new Glyph("list-checks",accent),d(18),d(18));space(review,10);
+            weight(review,count);review.addView(new Glyph("next",accent),d(18),d(18));
+            touch(review,tint,6,MainActivity.this::openSheetReview);add(box,review);
+            if(!compact){
+                gap(box,8);add(box,check);gap(box,18);
+                groupRow(box,"Dictionary · "+bookLabel(id),"Open sheet",()->openUrl("https://docs.google.com/spreadsheets/d/"+id+"/edit"));
+                divider(box);
+                syncSwitch(box,"Automatic sync","Check when you open Lingua or Dictionary, after edits, on reconnect and every minute while open.","auto",state);
+                syncSwitch(box,"Receive changes","Bring in routine details automatically. Review new meanings, replacements and removals first.","notes",state);
+                gap(box,14);
+                add(box,text("Only the active dictionary syncs. ChatGPT replies are reviewed separately.",13,muted,false));
+                add(box,undo);
+            }
+            render();
+        }
+        void render(){
+            if(state!=pilotPrefs())return;
+            boolean busy=pilotBusy&&state==syncState;
+            int pending=reviewCount(state),words=state.getInt("reviewWords",0);
+            String label=id.isEmpty()?"Connect Google Sheets":busy?syncPhase:state.getString("status","Check both copies");
+            if(!busy&&label.startsWith("Review changes with"))label="Check for changes";
+            if(!busy&&!state.getBoolean("auto",false)&&!id.isEmpty())label+=" · Manual";
+            status.setText(label);status.setTextColor(compact?muted:ink);
+            review.setVisibility(pending>0?View.VISIBLE:View.GONE);
+            count.setText("Review "+unit(pending,"change","changes")+" · "+unit(words,"word","words"));
+            if(compact)return;
+            time.setText("Checked · "+stamp(state.getLong("checked",0))+"\nLast matched · "+stamp(state.getLong("agreement",0)));
+            if(state.contains("activity"))time.append("\n"+state.getString("activity","")+" · "+stamp(state.getLong("activityTime",0)));
+            signal.show(busy,label.startsWith("Up to date"));
+            check.setText(busy?"Syncing…":label.contains("reconnect")?"Reconnect":label.contains("Offline")?"Try again":"Sync now");
+            check.setEnabled(!busy);check.setAlpha(busy?.62f:1);
+            undo.setVisibility(state.contains("undoNotes")?View.VISIBLE:View.GONE);
+        }
+    }
+    private void syncSwitch(LinearLayout parent,String label,String detail,String key,SharedPreferences state){
+        LinearLayout row=horizontal(),copy=vertical();
+        row.setPadding(0,d(14),0,d(14));row.setMinimumHeight(d(54));
+        Switch toggle=new Switch(this);toggle.setChecked(state.getBoolean(key,false));
+        toggle.setClickable(false);toggle.setFocusable(false);toggle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int[][] states={{android.R.attr.state_checked},{}};
+        toggle.setThumbTintList(new ColorStateList(states,new int[]{accent,muted}));
+        toggle.setTrackTintList(new ColorStateList(states,new int[]{tint,line}));
+        add(copy,text(label,15,ink,true));gap(copy,3);add(copy,text(detail,13,muted,false));
+        weight(row,copy);space(row,16);row.addView(toggle);
+        row.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+            @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo info){
+                super.onInitializeAccessibilityNodeInfo(v,info);info.setClassName(Switch.class.getName());info.setCheckable(true);info.setChecked(toggle.isChecked());
+            }
+        });
+        touch(row,Color.TRANSPARENT,6,()->{
+            if(pilotBusy){toast("Wait for this check to finish");return;}
+            toggle.toggle();state.edit().putBoolean(key,toggle.isChecked()).apply();
+            mainHandler.removeCallbacks(autoPilot);requestSync(false);refreshSyncStatus("");
+        });
+        add(parent,row);divider(parent);
+    }
     private void dictionarySync(){
-        if(pilotBusy){toast("Checking dictionary sync…");return;}
         SharedPreferences state=pilotPrefs();
-        String id=state.getString("id","");
-        if(id.isEmpty()){
+        if(state.getString("id","").isEmpty()){
+            if(pilotBusy){toast("Connecting…");return;}
             if(dictionarySize()==0){toast("Save a word in "+study.label()+" before linking a spreadsheet.");return;}
             if(ensureResearchIds())preparePilot(false);
             return;
         }
         LinearLayout form=studioForm();
-        add(form,sectionTitle(fullSync()?study.label():"Five-word test"));
-        gap(form,6);
-        add(form,syncStatus(state.getString("status","Waiting for verification")));
-        gap(form,8);add(form,text("Sync keeps saved entries in step with the Dictionary sheet. Research replies arrive separately for review.",Design.LABEL,muted,false));
-        long time=state.getLong("verified",0);
-        if(time>0)add(form,text("Last verified · "+java.text.DateFormat.getDateTimeInstance(3,3).format(new java.util.Date(time)),Design.LABEL,muted,false));
-        gap(form,12);
-        groupRow(form,"Open spreadsheet","",()->openUrl("https://docs.google.com/spreadsheets/d/"+id+"/edit"));
-        CheckBox automatic=studyCheck("Sync changes automatically",state.getBoolean("auto",false));
-        add(form,automatic);
-        automatic.setOnCheckedChangeListener((b,on)->{
-            state.edit().putBoolean("auto",on).apply();
-            mainHandler.removeCallbacks(autoPilot);
-            if(on)mainHandler.postDelayed(autoPilot,1500);
-        });
-        add(form,text("Checks after edits, on reopening and every minute while this dictionary is active. Review changes to words and meanings before applying them.",Design.LABEL,muted,false));
-        if(fullSync())add(form,text("New words in "+study.label()+" are added to this spreadsheet automatically when sync is on.",Design.LABEL,muted,false));
-        CheckBox incoming=studyCheck("Receive edits from Sheets",state.getBoolean("notes",false));
-        add(form,incoming);
-        incoming.setOnCheckedChangeListener((b,on)->state.edit().putBoolean("notes",on).apply());
-        Dialog sheet=formSheet("Dictionary sync",form,"Sync now",d->{d.dismiss();preparePilot(false);});
-        if(state.contains("undoNotes"))add(form,link("Undo last spreadsheet edit",()->{
-            if(pilotBusy){toast("Wait for sync to finish");return;}
-            try{
-                JSONArray ids=new JSONArray(state.getString("ids","[]"));
-                if(!DictionarySync.aligned(DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),DictionarySync.rows(vocab,ids,study),ids.length()).toString().equals(state.getString("undoBase","")))throw new Exception();
-                JSONArray copy=new JSONArray(vocab.toString());
-                DictionarySync.applyNotes(copy,ids,new JSONArray(state.getString("undoNotes","[]")),true);
-                DictionarySync.rows(copy,ids,study);
-                installSyncCopy(copy,"Undo spreadsheet edit");
-                state.edit().remove("undoNotes").remove("undoBase").apply();
-                saveReviews();sheet.dismiss();refreshSyncedWords();toast("Previous fields restored");
-            }catch(Exception ex){toast("Entries changed since the import");}
-        }));
-        if(!fullSync()&&time>0)add(form,link("Sync whole Thai dictionary",()->{
+        SyncPanel panel=new SyncPanel(false);syncPanel=panel;
+        add(form,text(fullSync()?study.label():"Five-word test",13,muted,true));add(form,panel.box);
+        Dialog sheet=formSheet("Dictionary sync",form,"Done",Dialog::dismiss);
+        sheet.setOnDismissListener(d->{if(syncPanel==panel)syncPanel=null;});
+        if(!fullSync()&&state.getLong("verified",0)>0)add(form,link("Sync whole Thai dictionary",()->{
             if(pilotBusy)return;
-            sheet.dismiss();
-            if(ensureResearchIds())preparePilot(false,true);
+            sheet.dismiss();if(ensureResearchIds())preparePilot(false,true);
         }));
-        add(form,link("Disconnect spreadsheet",()->{
-            if(pilotBusy){toast("Wait for this check to finish");return;}
-            state.edit().clear().apply();if(study.original())prefs.edit().remove("fullSync").apply();sheet.dismiss();toast("Disconnected · Spreadsheet kept in Drive");
-        }));
+        gap(form,12);divider(form);
+        add(form,link("Disconnect spreadsheet",()->confirmSheet("Disconnect spreadsheet?",
+            "This stops sync and clears local review choices and spreadsheet undo. Your entries and Google file stay intact.","Disconnect",()->{
+                if(pilotBusy){toast("Wait for this check to finish");return;}
+                state.edit().clear().apply();if(study.original())prefs.edit().remove("fullSync").apply();
+                sheet.dismiss();refreshSyncedWords();toast("Disconnected · Spreadsheet kept in Drive");
+            })));
+    }
+    private void undoSync(SharedPreferences state){
+        confirmSheet("Undo last spreadsheet edit?","Restore the previous values on this phone. The next sync will send them to Sheets.","Restore",()->{
+            if(pilotBusy||state!=pilotPrefs()){toast("Wait for this check to finish");return;}
+            String original=prefs.getString("vocab","[]"),undo=state.getString("undoNotes","[]");
+            StudyProfile pair=study;
+            syncIo.execute(()->{
+                try{
+                    JSONArray ids=new JSONArray(state.getString("ids","[]")),copy=new JSONArray(original);
+                    if(!DictionarySync.aligned(DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),DictionarySync.rows(copy,ids,pair),ids.length()).toString().equals(state.getString("undoBase","")))throw new Exception();
+                    DictionarySync.applyNotes(copy,ids,new JSONArray(undo),true);DictionarySync.rows(copy,ids,pair);
+                    SyncCopy restored=new SyncCopy(original,copy,"Undo spreadsheet edit");
+                    runOnUiThread(()->{
+                        if(isDestroyed()||!foreground||pair!=study||pilotBusy||!original.equals(prefs.getString("vocab","[]"))||!undo.equals(state.getString("undoNotes","")))return;
+                        try{
+                            restored.install();state.edit().remove("undoNotes").remove("undoBase").apply();
+                            refreshSyncStatus("");refreshSyncedWords();toast("Previous fields restored");
+                        }catch(Exception ex){toast("Entries changed since the import");}
+                    });
+                }catch(Exception ex){runOnUiThread(()->toast("Entries changed since the import"));}
+            });
+        });
     }
     private void refreshSyncedWords(){
-        if(screen==2&&!showingReport&&batchScope<0&&(dictionaryTab==3||dictionaryTab==1))showWords();
-        else requestIndex(null,0);
-    }
-    private void installSyncCopy(JSONArray copy,String reason)throws Exception{
-        for(int i=0;i<Math.min(copy.length(),vocab.length());i++){
-            JSONObject next=copy.getJSONObject(i),old=vocab.getJSONObject(i);
-            if(!next.optString("meaning").equals(old.optString("meaning"))){
-                String updated=next.getString("meaning");
-                next.put("meaning",old.getString("meaning"));
-                recordRevision(next,updated,reason);
-                next.put("meaning",updated);
-            }
+        if(screen==2&&!showingReport&&batchScope<0&&dictionaryTab==3)showWords();
+        else{
+            requestIndex(null,0);
+            if(screen==2&&dictionaryTab==1&&visibleWordRows!=null&&visibleWordCount!=null)
+                wordRows(visibleWordRows,visibleWordCount);
         }
-        vocab=copy;
+    }
+    // Prepare revisions and encode the dictionary on the worker. Applying an
+    // unchanged snapshot must not recreate all the objects used by open editors.
+    private final class SyncCopy {
+        final JSONArray next;
+        final BitSet untouched=new BitSet();
+        final String encoded;
+        SyncCopy(String before,JSONArray copy,String reason)throws Exception{
+            next=copy;
+            JSONArray previous=new JSONArray(before);
+            for(int i=0;i<Math.min(copy.length(),previous.length());i++){
+                JSONObject row=copy.getJSONObject(i),old=previous.getJSONObject(i);
+                if(!row.optString("meaning").equals(old.optString("meaning"))){
+                    String updated=row.getString("meaning");
+                    row.put("meaning",old.getString("meaning"));
+                    recordRevision(row,updated,reason);
+                    row.put("meaning",updated);
+                }else if(row.toString().equals(old.toString()))untouched.set(i);
+            }
+            encoded=next.toString();
+        }
+        void install()throws JSONException{
+            for(int i=untouched.nextSetBit(0);i>=0;i=untouched.nextSetBit(i+1))next.put(i,vocab.getJSONObject(i));
+            vocab=next;
+            prefs.edit().putString("vocab",encoded).apply();
+        }
     }
     private void preparePilot(boolean automatic){preparePilot(automatic,false);}
     private void preparePilot(boolean automatic,boolean expand){
@@ -3642,33 +3825,27 @@ public class MainActivity extends Activity {
         SharedPreferences state=pilotPrefs();
         boolean create=expand||state.getString("id","").isEmpty();
         if(automatic&&create)return;
-        boolean growing=!create&&fullSync();
-        if(growing&&!ensureResearchIds())return;
-        pilotDirty=false;pilotBusy=true;pilotManual=!automatic;pilotOrigin=body;
-        refreshSyncStatus("Checking both copies…");
-        StudyProfile pair=study;syncState=state;boolean full=fullSync();
+        if(!create&&fullSync()&&!ensureResearchIds()){validating="";return;}
+        pilotDirty=false;pilotManual=!automatic;pilotOrigin=body;
+        lastChecked=state;startedCheck=SystemClock.elapsedRealtime();syncStudy=study;syncState=state;
+        if(!create){authorizePilot(new JSONArray(),new JSONArray(),!automatic);return;}
+        pilotBusy=true;
+        refreshSyncStatus("Preparing dictionary…");
+        StudyProfile pair=study;boolean full=fullSync();
         String snapshot=prefs.getString("vocab","[]");
         LinearLayout origin=body;
-        io.execute(()->{
+        syncIo.execute(()->{
             try{
                 JSONArray entries=new JSONArray(snapshot);
                 String prior=getSharedPreferences("dictionarySync",MODE_PRIVATE).getString("ids","");
-                JSONArray ids=(expand||(create&&full))?DictionarySync.all(entries,pair):create?(prior.isEmpty()?DictionarySync.choose(entries):new JSONArray(prior)):new JSONArray(state.getString("ids","[]"));
-                if(create&&!expand&&!full&&ids.length()!=5)throw new Exception();
-                JSONArray selection=growing?DictionarySync.extend(ids,entries,pair):ids;
-                JSONArray rows=DictionarySync.aligned(create?new JSONArray():DictionarySync.upgrade(new JSONArray(state.getString("base","[]"))),
-                    DictionarySync.rows(entries,selection,pair),ids.length());
-                boolean unchanged=rows.toString().equals(state.getString("base",""));
+                JSONArray ids=expand||full?DictionarySync.all(entries,pair):prior.isEmpty()?DictionarySync.choose(entries):new JSONArray(prior);
+                if(!expand&&!full&&ids.length()!=5)throw new Exception();
+                JSONArray rows=DictionarySync.rows(entries,ids,pair);
                 runOnUiThread(()->{
                     pilotBusy=false;
-                    if(pair!=study||!foreground||isDestroyed()||isFinishing()||(!automatic&&origin!=body))return;
-                    refreshSyncStatus(state.getString("status","Waiting for verification"));
-                    if(automatic&&(!state.getBoolean("auto",false)||(unchanged&&!state.getBoolean("notes",false))))return;
-                    if(!snapshot.equals(prefs.getString("vocab","[]"))){
-                        if(!automatic)toast("Dictionary changed · Try again");
-                        mainHandler.postDelayed(autoPilot,3500);return;
-                    }
-                    if(!create){authorizePilot(selection,rows,!automatic);return;}
+                    if(pair!=study||!foreground||isDestroyed()||isFinishing()||origin!=body)return;
+                    refreshSyncStatus("");
+                    if(!snapshot.equals(prefs.getString("vocab","[]"))){toast("Dictionary changed · Try again");return;}
                     LinearLayout form=studioForm();
                     add(form,sectionTitle(ids.length()+" "+pair.source+" words · "+(rows.length()-1)+" meanings"));
                     gap(form,8);
@@ -3700,13 +3877,12 @@ public class MainActivity extends Activity {
     private void authorizePilot(JSONArray ids,JSONArray rows,boolean manual){
         if(pilotBusy)return;
         pilotBusy=true;pilotManual=manual;pilotSelection=ids;pilotRows=rows;
-        refreshSyncStatus("Checking both copies…");
         syncStudy=study;syncState=pilotPrefs();
-        if(manual)toast("Connecting to Google Sheets…");
+        refreshSyncStatus("Checking both copies…");
         AuthorizationRequest request=AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(
             new com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/drive.file"))).build();
         Identity.getAuthorizationClient(this).authorize(request).addOnSuccessListener(result->{
-            if(syncStudy!=study||isDestroyed()||isFinishing()||!foreground){pilotBusy=false;return;}
+            if(syncStudy!=study||isDestroyed()||isFinishing()||!foreground){pilotEnd("Check again",false);return;}
             try{
                 if(!result.hasResolution())pilotAccess(result.getAccessToken());
                 else if(manual)startIntentSenderForResult(result.getPendingIntent().getIntentSender(),SYNC_AUTH,null,0,0,0);
@@ -3735,228 +3911,375 @@ public class MainActivity extends Activity {
     }
     private void pilotAccess(String token){
         if(!pilotBusy||pilotRows==null||isDestroyed())return;
-        if(syncStudy!=study){pilotBusy=false;return;}
+        if(syncStudy!=study){pilotEnd("Check again",false);return;}
         SharedPreferences state=syncState;
         StudyProfile pair=syncStudy;
         JSONArray prepared=pilotRows,selection=pilotSelection;
-        boolean manual=pilotManual;
-        io.execute(()->{
-            String id=state.getString("id","");
+        boolean manual=pilotManual,full=fullSync();
+        String original=prefs.getString("vocab","[]"),decisions=validating;
+        boolean create=state.getString("id","").isEmpty();
+        syncIo.execute(()->{
             try{
-                if(id.isEmpty()){
-                    id=ResearchSheets.pilot(token,"",DictionarySync.create(prepared)).getString("spreadsheetId");
-                    if(!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
-                    state.edit().putString("id",id).putString("ids",selection.toString()).putString("base",prepared.toString())
-                        .putString("status","Waiting for verification").putBoolean("notes",true).putBoolean("auto",true).commit();
-                }
-                JSONArray previous,read;
-                boolean pullFirst=false;
-                // A configuration change may leave the previous activity verifying an append.
                 synchronized(DictionarySync.class){
-                    previous=DictionarySync.upgrade(new JSONArray(state.getString("base","[]")));
+                    if(!foreground||isDestroyed()||pair!=study)throw new SyncExchange.Changed();
+                    if(create){
+                        String created=ResearchSheets.pilot(token,"",DictionarySync.create(prepared)).getString("spreadsheetId");
+                        if(!created.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
+                        state.edit().putString("id",created).putString("ids",selection.toString()).putString("base",prepared.toString())
+                            .putString("status","Waiting for verification").putBoolean("notes",true).putBoolean("auto",true).commit();
+                    }
+                    String id=state.getString("id",""),source=state.getString("base","[]"),linked=state.getString("ids","[]");
+                    JSONArray previous=DictionarySync.upgrade(new JSONArray(source));
+                    boolean receive=state.getBoolean("notes",false);
                     if(!id.equals(state.getString("deliveryWorkbook",""))){
                         ResearchSheets.prepareWorkbook(token,id);
-                        state.edit().putString("deliveryWorkbook",id).putString("base",previous.toString()).apply();
+                        state.edit().putString("deliveryWorkbook",id).apply();
                     }
-                    read=ResearchSheets.pilot(token,id,null).optJSONArray("values");
-                    if(read!=null&&read.length()>previous.length()&&state.getBoolean("notes",false)){
-                        // Recover an acknowledged append first. If the sheet owns the new
-                        // slots, receive it before numbering unsent words on the phone.
-                        try{DictionarySync.expandedBase(previous,prepared,read);}
-                        catch(DictionarySync.Conflict different){pullFirst=true;}
-                    }
-                    if(!pullFirst&&prepared.length()>previous.length()){
-                        JSONArray extended=DictionarySync.expandedBase(previous,prepared,read);
-                        if(read.length()<prepared.length()){
-                            if(!manual&&!state.getBoolean("auto",false))throw new IOException();
-                            ResearchSheets.appendDictionary(token,id,prepared,read.length());
-                            read=ResearchSheets.pilot(token,id,null).optJSONArray("values");
-                            if(read==null||read.length()!=prepared.length())throw new IOException();
-                            DictionarySync.expandedBase(previous,prepared,read);
+                    SyncExchange.Transport wire=new SyncExchange.Transport(){
+                        public void check()throws Exception{
+                            if(Thread.currentThread().isInterrupted()||isDestroyed()||isFinishing()||!foreground||study!=pair||
+                                !id.equals(state.getString("id",""))||!source.equals(state.getString("base",""))||
+                                !linked.equals(state.getString("ids",""))||!prefs.getString("vocab","[]").equals(original)||
+                                receive!=state.getBoolean("notes",false)||(!manual&&!state.getBoolean("auto",false)))
+                                throw new SyncExchange.Changed();
                         }
-                        state.edit().putString("ids",selection.toString()).putString("base",extended.toString()).apply();
-                        previous=extended;
-                    }
+                        public JSONArray read()throws Exception{return ResearchSheets.pilot(token,id,null).getJSONArray("values");}
+                        public void archive(JSONArray rows)throws Exception{ResearchSheets.archive(token,id,rows);}
+                        public void send(JSONObject data)throws Exception{ResearchSheets.pilot(token,id,data);}
+                        public void append(JSONArray rows)throws Exception{ResearchSheets.appendDictionary(token,id,rows,1);}
+                    };
+                    wire.check();
+                    SyncExchange plan=new SyncExchange(id,pair,full,receive,original,new JSONArray(linked),previous,wire.read(),
+                        new JSONObject(state.getString("skips","{}")),new JSONObject(decisions.isEmpty()?"{}":decisions));
+                    if(plan.downloaded>0)syncing("Receiving "+plan.downloaded+(plan.downloaded==1?" change":" changes"));
+                    if(plan.hasWrites())syncing("Sending "+plan.sent+(plan.sent==1?" change":" changes"));
+                    plan.transfer(wire);
+                    wire.check();
+                    String queue=plan.review.encode(id,pair.id),baseline=plan.base.toString(),ids=plan.ids.toString();
+                    String undo=plan.undo.toString(),skips=plan.skipped.toString();
+                    String undoBase=plan.downloaded>0&&!plan.newWords?DictionarySync.aligned(plan.base,DictionarySync.rows(plan.entries,plan.ids,pair),plan.ids.length()).toString():"";
+                    SyncCopy incoming=plan.downloaded>0?new SyncCopy(original,plan.entries,"Google Sheets"):null;
+                    int total=DictionarySync.wordCount(plan.ids),count=plan.review.changes.size();
+                    java.util.HashSet<String> pending=new java.util.HashSet<>(plan.review.words);
+                    for(ReviewQueue.Change c:plan.review.changes)if(!c.added())pending.add(c.phone.optString(0));
+                    long now=System.currentTimeMillis();
+                    runOnUiThread(()->{
+                        try{
+                            wire.check();
+                            SharedPreferences.Editor save=state.edit().putLong("checked",now).putString("ids",ids).putString("base",baseline)
+                                .putString("queueBook",id).putString("queuePair",pair.id).putString("skips",skips)
+                                .putStringSet("heldWords",pending).putInt("reviewWords",plan.review.words.size())
+                                .putInt("changes",count).putString("queue",queue);
+                            if(incoming!=null){
+                                installingSync=true;
+                                try{incoming.install();}finally{installingSync=false;}
+                                if(!plan.newWords)save.putString("undoBase",undoBase).putString("undoNotes",undo);
+                                else save.remove("undoBase").remove("undoNotes");
+                            }
+                            if(plan.agreement())save.putLong("agreement",now).putLong("verified",now);
+                            if(plan.downloaded>0||plan.sent>0)save.putString("activity",plan.downloaded+" received · "+plan.sent+" sent").putLong("activityTime",now);
+                            if(count==0)save.remove("draft8");
+                            save.apply();
+                            String message=plan.stale>0?"Some changes need a fresh review":plan.held?"Receiving is off · Changes in Sheets":
+                                count>0?"Waiting for review":plan.ignored>0?"Checked · "+plan.ignored+" skipped":
+                                "Up to date · "+total+(total==1?" word":" words");
+                            pilotEnd(message,true);
+                            if(plan.downloaded>0||create)refreshSyncedWords();
+                            if(currentBatch!=null)currentBatch.refreshHeld();
+                            if(!decisions.isEmpty()&&pair==study&&foreground&&!isDestroyed()&&screen==2&&dictionaryTab==3){
+                                LinearLayout receipt=studioForm(),lineup=horizontal();
+                                lineup.addView(new CompletionMark(MainActivity.this,CompletionMark.Kind.COPY,accent,paper),d(34),d(34));
+                                space(lineup,12);weight(lineup,sectionTitle(unit(plan.decided,"decision","decisions")+" saved"));add(receipt,lineup);gap(receipt,16);
+                                add(receipt,text(plan.downloaded+" received · "+plan.sent+" sent · "+count+" left to review",14,ink,false));
+                                if(plan.stale>0){gap(receipt,12);add(receipt,text("Some values changed or could not be applied. Open the latest comparison to check them.",14,muted,false));}
+                                formSheet("Dictionary sync",receipt,count>0?"Review remaining":"Done",d->{d.dismiss();if(count>0)openSheetReview();});
+                            }
+                        }catch(Exception stale){retryPilot();}
+                    });
+                    if(foreground&&!isDestroyed()&&pair==study&&id.equals(state.getString("id","")))receiveDelivery(token,id,state);
                 }
-                JSONArray base=previous,remote=read;
-                JSONArray ids=pullFirst?new JSONArray(state.getString("ids","[]")):selection;
-                JSONArray rows=pullFirst?DictionarySync.aligned(base,DictionarySync.rows(new JSONArray(prefs.getString("vocab","[]")),ids,pair),ids.length()):prepared;
-                if(pullFirst&&rows.length()!=base.length())throw new DictionarySync.Conflict("Both copies added meanings to existing words. Compare the new meanings first.");
-                if(state.getBoolean("notes",false)){
-                    SheetSenses incoming=new SheetSenses(base,remote);
-                    JSONArray edits=DictionarySync.notes(base,rows,incoming.existing);
-                    if(edits.length()>0||incoming.added.length()>0){
-                        String original=prefs.getString("vocab","[]");
-                        JSONArray copy=new JSONArray(original);
-                        if(!DictionarySync.aligned(base,DictionarySync.rows(copy,ids,pair),ids.length()).toString().equals(rows.toString()))throw new DictionarySync.Conflict();
-                        DictionarySync.applyNotes(copy,ids,edits,false);
-                        JSONArray observed=new JSONArray(rows.toString());
-                        Map<String,JSONArray> keyed=new HashMap<>();
-                        for(int k=1;k<remote.length();k++){
-                            JSONArray r=remote.getJSONArray(k);
-                            keyed.put(r.getString(DictionarySync.HEADER.length-1),r);
-                        }
-                        for(int k=1;k<rows.length();k++)observed.put(k,keyed.get(rows.getJSONArray(k).getString(DictionarySync.HEADER.length-1)));
-                        JSONArray incomingIds=new JSONArray(ids.toString());
-                        incoming.append(copy,incomingIds,observed,edits);
-                        SheetReview review=new SheetReview(rows,observed,edits);
-                        String merged=DictionarySync.aligned(observed,DictionarySync.rows(copy,incomingIds,pair),incomingIds.length()).toString();
-                        DictionarySync.changes(observed,new JSONArray(merged),remote);
-                        Runnable accept=()->{
-                            try{
-                                if(study!=pair||isDestroyed()||isFinishing()||!foreground||!state.getBoolean("notes",false)
-                                    ||(!manual&&!state.getBoolean("auto",false))||!ids.toString().equals(state.getString("ids",""))
-                                    ||!original.equals(prefs.getString("vocab","[]"))||!state.getString("base","").equals(base.toString()))throw new Exception();
-                                installSyncCopy(copy,"Google Sheets");
-
-                                saveReviews();
-                                SharedPreferences.Editor update=state.edit().putString("ids",incomingIds.toString())
-                                    .putString("base",observed.toString()).putLong("verified",System.currentTimeMillis());
-                                if(incomingIds.length()==ids.length())update.putString("undoBase",merged).putString("undoNotes",edits.toString());
-                                else update.remove("undoBase").remove("undoNotes");
-                                update.apply();
-                                pilotEnd("Spreadsheet edits received · "+edits.length(),true);
-                                refreshSyncedWords();
-                            }catch(Exception e){pilotEnd("Entries changed · Check again",false);}
-                        };
-                        runOnUiThread(()->{
-                            if(study!=pair){pilotBusy=false;return;}
-                            if(!review.approval){accept.run();return;}
-                            if(!manual||!foreground||isDestroyed()||pilotOrigin!=body){pilotEnd("Review changes with Sync now",false);return;}
-                            LinearLayout form=sheetReview(review);
-                            Dialog confirm=formSheet("Review from Sheets",form,"Apply all changes",d->{d.setOnDismissListener(null);d.dismiss();accept.run();});
-                            confirm.setOnDismissListener(d->pilotEnd("Changes left in Sheets",false));
-                        });
-                        return;
-                    }
-                }
-                JSONObject changes=DictionarySync.changes(base,rows,remote);
-                if(changes.getJSONArray("data").length()>0){
-                    if(!manual&&!state.getBoolean("auto",false))throw new IOException();
-                    JSONArray retired=DictionarySync.retired(base,rows);
-                    if(retired.length()>1){
-                        ResearchSheets.archive(token,id,retired);
-                        JSONArray latest=ResearchSheets.pilot(token,id,null).optJSONArray("values");
-                        changes=DictionarySync.changes(base,rows,latest);
-                    }
-                    if(changes.getJSONArray("data").length()>0)ResearchSheets.pilot(token,id,changes);
-                    JSONArray check=ResearchSheets.pilot(token,id,null).optJSONArray("values");
-                    DictionarySync.changes(rows,rows,check);
-                }
-                state.edit().putString("ids",ids.toString()).putString("base",rows.toString()).putLong("verified",System.currentTimeMillis()).apply();
-                receiveDelivery(token,id,state);
-                int meanings=DictionarySync.meaningCount(rows),words=DictionarySync.wordCount(ids);
-                runOnUiThread(()->pilotEnd("Verified "+words+" words · "+meanings+" meanings",true));
-            }catch(DictionarySync.Conflict ex){
-                runOnUiThread(()->pilotEnd("Sync paused · "+ex.getMessage(),false));
-            }catch(Exception ex){
+            }catch(SyncExchange.Changed ex){runOnUiThread(this::retryPilot);}
+            catch(DictionarySync.Conflict ex){runOnUiThread(()->pilotEnd("Check Sheets · "+ex.getMessage(),false));}
+            catch(Exception ex){
+                String reason=String.valueOf(ex.getMessage());
                 String message=ex instanceof java.net.UnknownHostException||ex instanceof java.net.NoRouteToHostException?
-                    "Offline · Reconnect and tap Sync now.":id.isEmpty()?"Creation unconfirmed · Check Google Drive before retrying.":"Could not verify · Check your connection and tap Sync now.";
+                    "Offline · Will retry when connected":reason.startsWith("Sheets returned 401")||reason.startsWith("Sheets returned 403")?
+                    "Tap to reconnect Google Sheets":create?"Creation unconfirmed · Check Drive before retrying":
+                    "Couldn’t verify · Try again";
                 runOnUiThread(()->pilotEnd(message,false));
             }
         });
     }
-    private LinearLayout sheetReview(SheetReview review){
-        LinearLayout form=studioForm(),summary=horizontal();
-        int[] counts={review.words.size(),review.additions,review.changes};
-        String[] titles={"Words","New meanings","Updated"};
-        for(int i=0;i<counts.length;i++){
-            LinearLayout metric=vertical();metric.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView number=text(""+counts[i],Design.TITLE,i==1&&counts[i]>0?accent:ink,true);
-            TextView title=text(titles[i],Design.CAPTION,muted,false);
-            number.setGravity(Gravity.CENTER);title.setGravity(Gravity.CENTER);
-            add(metric,number);add(metric,title);
-            weight(summary,metric);
-        }
-        gap(form,8);add(form,summary);gap(form,16);
-        if(review.newWords>0){
-            add(form,text("You can remove new words individually. Applying clears the previous undo.",Design.LABEL,muted,false));
-            gap(form,12);
-        }
-        divider(form);
-        Iterator<List<SheetReview.Item>> groups=review.words.values().iterator();
-        class More implements Runnable {
-            public void run(){
-                for(int i=0;i<10&&groups.hasNext();i++)sheetWord(form,groups.next());
-                if(groups.hasNext()){
-                    TextView more=link("Show more words",()->{});
-                    more.setOnClickListener(v->{form.removeView(more);run();});add(form,more);
-                }
-            }
-        }
-        new More().run();
-        return form;
-    }
-    private void sheetWord(LinearLayout form,List<SheetReview.Item> items){
-        JSONArray first=items.get(0).next;
-        LinearLayout heading=horizontal(),caption=vertical();
-        add(caption,text(first.optString(0),Design.WORD,ink,false));
-        boolean different=items.stream().anyMatch(item->!item.next.optString(1).equals(first.optString(1)));
-        if(!different&&!first.optString(1).isEmpty())add(caption,text(first.optString(1),Design.LABEL,muted,false));
-        weight(heading,caption);
-        Glyph arrow=new Glyph("next",accent);arrow.setRotation(90);
-        heading.addView(arrow,d(18),d(18));
-        heading.setMinimumHeight(d(48));gap(form,12);add(form,heading);
-        for(SheetReview.Item item:items){
-            JSONArray r=item.next;
-            boolean fresh=item.prior==null;
-            gap(form,10);
-            LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView label=text(fresh?"New":"Updated",Design.CAPTION,fresh?accent:muted,true);
-            row.addView(label,d(62),-2);
-            LinearLayout content=vertical();
-            if(!fresh&&(item.fields.contains(2)||item.fields.contains(17)||item.fields.contains(18)||item.fields.contains(0))){
-                JSONArray old=item.prior;
-                String was=(item.fields.contains(0)?old.optString(0)+" · ":"")+old.optString(2)+" "+EntryText.marker(old.optString(17))+EntryText.suffix(old.optString(18));
-                add(content,text("Was  "+was.trim(),Design.LABEL,muted,false));gap(content,3);
-            }
-            add(content,equivalent(r.optString(2),r.optString(17),Design.EMPHASIS,r.optString(18)));
-            if(different&&!r.optString(1).isEmpty())add(content,text(r.optString(1),Design.LABEL,muted,false));
-            if(!item.shared.isEmpty())add(content,text("Also translated this way · "+item.shared,Design.LABEL,accent,false));
-            weight(row,content);add(form,row);
-        }
-        LinearLayout detail=vertical();detail.setVisibility(View.GONE);add(form,detail);
-        String name=first.optString(0);
-        heading.setContentDescription(name+", show details");
-        touch(heading,Color.TRANSPARENT,Design.RADIUS,()->{
-            boolean open=SharedMotion.closed(detail);
-            if(open&&detail.getChildCount()==0)for(SheetReview.Item item:items){
-                JSONArray r=item.next;
-                gap(detail,16);divider(detail);gap(detail,12);
-                add(detail,equivalent(r.optString(2),r.optString(17),Design.BODY,r.optString(18)));
-                for(int c=0;c<DictionarySync.FIELDS.length;c++){
-                    String value=r.optString(c);
-                    if(item.prior==null?(c<3||c==17||c==18||value.isEmpty()):!item.fields.contains(c))continue;
-                    gap(detail,12);add(detail,text(c==0?study.source:c==2?study.target:c==20&&!study.thai()?"Standard equivalent":DictionarySync.HEADER[c],Design.LABEL,accent,true));
-                    if(item.prior!=null&&!item.prior.optString(c).isEmpty()){
-                        gap(detail,4);add(detail,text("Was  "+item.prior.optString(c),Design.LABEL,muted,false));
-                    }
-                    gap(detail,4);TextView next=text(value.isEmpty()?"Clear field":value,Design.BODY,ink,false);
-                    next.setTextIsSelectable(true);add(detail,next);
-                }
-            }
-            SharedMotion.fold(detail,arrow,open);
-            heading.setContentDescription(name+(open?", hide details":", show details"));
-        });
-        gap(form,16);divider(form);
+    private void retryPilot(){
+        pilotDirty=true;pilotEnd("Changes detected · Check again",false);
     }
     private void pilotEnd(String message,boolean success){
-        syncState.edit().putString("status",message).apply();
-        pilotBusy=false;pilotRows=null;pilotSelection=null;
-        if(syncState!=pilotPrefs())return;
+        if(!isDestroyed()&&syncState!=null)syncState.edit().putString("status",message).apply();
+        boolean applying=!validating.isEmpty();
+        pilotBusy=false;pilotRows=null;pilotSelection=null;validating="";
         if(isDestroyed()||isFinishing()||!foreground)return;
-        refreshSyncStatus(message);
-        if(pilotDirty){mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,3500);}
-        if(pilotOrigin!=body)return;
-        if(pilotManual&&!success&&message.startsWith("Sync paused")){
-            LinearLayout form=studioForm();
-            add(form,text(message.substring("Sync paused · ".length()),Design.BODY,ink,false));
-            gap(form,12);
-            add(form,link("Open spreadsheet",()->openUrl("https://docs.google.com/spreadsheets/d/"+syncState.getString("id","")+"/edit")));
-            formSheet("Sync paused",form,"Done",Dialog::dismiss);
-        }else if(pilotManual)toast(message);
-        if(success&&pilotManual)dictionarySync();
+        refreshSyncStatus("");
+        if(pilotDirty||syncState!=pilotPrefs())requestSync(false);
+        else if(syncState.getBoolean("auto",false)){
+            mainHandler.removeCallbacks(autoPilot);mainHandler.postDelayed(autoPilot,60000);
+        }
+        if(syncState!=pilotPrefs())return;
+        if(applying&&!success)toast(message+" · Your choices are saved");
+        else if(pilotManual&&pilotOrigin==body&&syncPanel==null&&!success)toast(message);
     }
+
+    private void openSheetReview(){
+        SharedPreferences state=pilotPrefs();
+        String id=state.getString("id",""),scope=study.id,encoded=state.getString("queue","");
+        LinearLayout origin=body;
+        statusIo.execute(()->{
+            try{
+                ReviewQueue review=ReviewQueue.read(encoded,id,scope);
+                JSONObject draft=review.retain(new JSONObject(state.getString("draft8","{}")));
+                runOnUiThread(()->{
+                    if(!foreground||isDestroyed()||origin!=body||state!=pilotPrefs()||!id.equals(state.getString("id","")))return;
+                    if(!encoded.equals(state.getString("queue",""))){openSheetReview();return;}
+                    if(review.changes.isEmpty()){toast("No changes left to review");return;}
+                    new SheetDecisions(review,draft).open();
+                });
+            }catch(Exception error){runOnUiThread(()->toast("Check Sheets again to refresh this review"));}
+        });
+    }
+    private static String unit(int n,String one,String many){return n+" "+(n==1?one:many);}
+    private final class SheetDecisions {
+        final ReviewQueue queue;
+        final JSONObject draft;
+        final SharedPreferences state=pilotPrefs();
+        final String id=state.getString("id","");
+        final LinearLayout form=studioForm(),rows=vertical();
+        final TextView summary=text("",13,muted,false),all=link("",this::selectAll);
+        final Map<ReviewQueue.Change,TextView> badges=new HashMap<>();
+        final Map<ReviewQueue.Change,CheckBox> boxes=new HashMap<>();
+        int start,phone,sheet,skipped,later;
+        Dialog dialog;
+        SheetDecisions(ReviewQueue queue,JSONObject draft){this.queue=queue;this.draft=draft;}
+        void open(){
+            int size=queue.changes.size();
+            LinearLayout head=horizontal(),counts=vertical();
+            add(counts,sectionTitle(unit(queue.words.size(),"word","words")));
+            add(counts,text(unit(queue.additions,"new meaning","new meanings")+" · "+unit(size-queue.additions,"edit","edits"),13,muted,false));
+            weight(head,counts);head.addView(all);add(form,head);gap(form,8);
+            add(form,text("Tap a row to compare. A tick uses the Sheets version. Nothing changes until you confirm.",13,muted,false));
+            gap(form,10);add(form,summary);gap(form,10);add(form,rows);page();
+            dialog=formSheet("Review changes",form,"Review choices",d->confirm());
+        }
+        boolean valid(){return state==pilotPrefs()&&id.equals(state.getString("id",""));}
+        boolean selected(ReviewQueue.Change c){return ReviewQueue.USE.equals(c.choice(draft));}
+        boolean allSelected(){return queue.changes.stream().allMatch(this::selected);}
+        void selectAll(){
+            String choice=allSelected()?"":ReviewQueue.USE;
+            for(ReviewQueue.Change c:queue.changes)c.decide(draft,choice,null);
+            save();
+        }
+        void save(){
+            if(valid())state.edit().putString("draft8",draft.toString()).apply();
+            update();
+        }
+        String label(ReviewQueue.Change c){
+            switch(c.choice(draft)){
+                case ReviewQueue.USE:return c.added()?"Add":"Use Sheets";
+                case ReviewQueue.KEEP:return "Keep mine";
+                case ReviewQueue.SKIP:return "Skip";
+                case ReviewQueue.LATER:return "Later";
+                case ReviewQueue.EDIT:return "Edited";
+                default:return c.error.isEmpty()?c.conflict?"Both changed":"":"Check row";
+            }
+        }
+        void update(){
+            phone=sheet=skipped=later=0;
+            for(ReviewQueue.Change c:queue.changes){
+                switch(c.choice(draft)){
+                    case ReviewQueue.USE:phone++;break;
+                    case ReviewQueue.KEEP:sheet++;break;
+                    case ReviewQueue.EDIT:
+                        JSONObject edits=draft.optJSONObject(c.version).optJSONObject("edits");
+                        boolean toPhone=false,toSheet=false;
+                        for(int i=0;i<c.fields.length();i++){
+                            int col=c.fields.optInt(i);
+                            String value=edits.optString(""+col,c.sheet.optString(col));
+                            toPhone|=!value.equals(c.phone.optString(col));toSheet|=!value.equals(c.sheet.optString(col));
+                        }
+                        if(toPhone)phone++;
+                        if(toSheet)sheet++;
+                        break;
+                    case ReviewQueue.SKIP:skipped++;break;
+                    case ReviewQueue.LATER:later++;break;
+                }
+                if(!boxes.containsKey(c))continue;
+                boxes.get(c).setChecked(selected(c));
+                TextView badge=badges.get(c);String value=label(c);
+                badge.setText(value);badge.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
+            }
+            all.setText(allSelected()?"Clear all":"Select all");
+            summary.setText(phone+" to phone   ·   "+sheet+" to Sheets"+(skipped>0?"   ·   "+skipped+" skipped":"")+(later>0?"   ·   "+later+" later":""));
+        }
+        String field(int c){return c==0?"Headword":c==2?"Translation":DictionarySync.HEADER[c];}
+        void page(){
+            rows.removeAllViews();badges.clear();boxes.clear();
+            int end=Math.min(start+15,queue.changes.size());
+            String group="";
+            for(int i=start;i<end;i++){
+                ReviewQueue.Change c=queue.changes.get(i);
+                if(!group.equals(c.group())){
+                    group=c.group();divider(rows);gap(rows,11);
+                    LinearLayout title=horizontal();
+                    weight(title,text(c.word().isEmpty()?c.phone.optString(0):c.word(),20,ink,false));
+                    String reading=c.sheet.optString(1);if(!reading.isEmpty())weight(title,text(reading,13,muted,false));
+                    add(rows,title);
+                }
+                LinearLayout row=horizontal(),copy=vertical();
+                row.setPadding(0,d(6),0,d(10));row.setMinimumHeight(d(60));
+                CheckBox check=studyCheck("",selected(c));boxes.put(c,check);
+                check.setContentDescription("Use Sheets for "+c.word()+" · "+c.sheet.optString(2));
+                check.setOnClickListener(v->choose(c,check.isChecked()?ReviewQueue.USE:"",null));
+                row.addView(check,d(48),d(48));
+                String gloss=c.sheet.optString(2);
+                if(!c.added()&&!c.phone.optString(2).equals(gloss))gloss=c.phone.optString(2)+"  →  "+(gloss.isEmpty()?"Remove":gloss);
+                TextView main=text(gloss,15,ink,true);main.setMaxLines(2);main.setEllipsize(TextUtils.TruncateAt.END);add(copy,main);
+                String detail=c.key().endsWith("-1")?"New word":"New meaning";
+                if(!c.added()){
+                    StringBuilder fields=new StringBuilder();
+                    for(int j=0;j<c.fields.length();j++){
+                        int col=c.fields.optInt(j);
+                        if(j==2){fields.append(" · +").append(c.fields.length()-2);break;}
+                        if(j>0)fields.append(" · ");
+                        if(c.sheet.optString(col).isEmpty())fields.append("Remove ");
+                        else if(c.phone.optString(col).isEmpty())fields.append("Add ");
+                        fields.append(field(col));
+                    }
+                    detail=fields.toString();
+                }
+                gap(copy,2);add(copy,text(detail,13,muted,false));
+                TextView badge=text("",13,accent,true);badges.put(c,badge);add(copy,badge);
+                weight(row,copy);space(row,10);row.addView(new Glyph("next",muted),d(18),d(18));
+                touch(row,Color.TRANSPARENT,6,()->compare(c));add(rows,row);
+            }
+            if(start>0||end<queue.changes.size()){
+                divider(rows);LinearLayout nav=horizontal();
+                if(start>0)nav.addView(link("Previous",()->move(-15)));
+                TextView count=text((start+1)+"–"+end+" of "+queue.changes.size(),13,muted,false);count.setGravity(Gravity.CENTER);weight(nav,count);
+                if(end<queue.changes.size())nav.addView(link("Next",()->move(15)));
+                add(rows,nav);
+            }
+            update();
+        }
+        void move(int by){start+=by;page();form.post(()->{if(form.getParent() instanceof ScrollView)((ScrollView)form.getParent()).scrollTo(0,0);});}
+        void choose(ReviewQueue.Change c,String value,JSONObject edits){queue.choose(c,draft,value,edits);save();}
+        TextView difference(String a,String b){
+            TextView value=text(a.isEmpty()?"Empty":a,14,a.isEmpty()?muted:ink,false);
+            value.setTextIsSelectable(true);
+            if(a.isEmpty()||b.isEmpty()||a.equals(b))return value;
+            int from=0,to=a.length(),other=b.length();
+            while(from<to&&from<other&&a.codePointAt(from)==b.codePointAt(from))from+=Character.charCount(a.codePointAt(from));
+            while(to>from&&other>from&&a.codePointBefore(to)==b.codePointBefore(other)){
+                int n=Character.charCount(a.codePointBefore(to));to-=n;other-=n;
+            }
+            if(from<to){
+                SpannableString marked=new SpannableString(a);
+                marked.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                marked.setSpan(new android.text.style.ForegroundColorSpan(accent),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                value.setText(marked);
+            }
+            return value;
+        }
+        void pair(LinearLayout box,int col,ReviewQueue.Change c){
+            String a=c.phone.optString(col),b=c.sheet.optString(col);
+            boolean longText=a.length()+b.length()>250;
+            String heading=field(col);
+            LinearLayout values=vertical();
+            if(longText){
+                TextView expand=link(heading+"  ＋",()->{});expand.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                expand.setPadding(0,0,0,0);values.setVisibility(View.GONE);
+                expand.setOnClickListener(v->{boolean show=values.getVisibility()==View.GONE;values.setVisibility(show?View.VISIBLE:View.GONE);expand.setText(heading+(show?"  −":"  ＋"));});
+                add(box,expand);
+            }else{gap(box,14);add(box,text(heading,14,ink,true));gap(box,7);}
+            if(!c.added()){
+                add(values,text("On phone",12,muted,true));add(values,difference(a,b));gap(values,10);
+            }
+            add(values,text("In Sheets",12,muted,true));add(values,difference(b,a));
+            if(!a.equals(b)&&a.trim().equals(b.trim()))add(values,text("Spacing differs at the beginning or end.",13,muted,false));
+            JSONObject selection=draft.optJSONObject(c.version);
+            if(ReviewQueue.EDIT.equals(c.choice(draft))&&selection.optJSONObject("edits")!=null){
+                gap(values,10);add(values,text("Your edit",12,accent,true));
+                add(values,difference(selection.optJSONObject("edits").optString(""+col,b),b));
+            }
+            gap(values,14);add(box,values);divider(box);
+        }
+        void compare(ReviewQueue.Change c){
+            LinearLayout box=studioForm();
+            add(box,equivalent(c.sheet.optString(2),c.sheet.optString(17),16,c.sheet.optString(18)));
+            if(!c.sheet.optString(1).isEmpty())add(box,text(c.sheet.optString(1),13,muted,false));
+            if(!c.error.isEmpty()){gap(box,6);add(box,text(c.error,13,muted,false));}
+            if(queue.linked(c)){gap(box,6);add(box,text("Linked changes for this word are decided together.",13,muted,false));}
+            if(c.added()&&queue.changes.stream().anyMatch(other->other!=c&&other.added()&&other.group().equals(c.group()))){
+                gap(box,6);add(box,text("Adding a meaning includes earlier meanings for this word. Skipping one also skips the meanings that follow it.",13,muted,false));
+            }
+            if(c.conflict){gap(box,6);add(box,text("Both copies changed. Compare the fields below before choosing.",13,muted,false));}
+            gap(box,10);divider(box);
+            Set<Integer> fields=new LinkedHashSet<>();
+            for(int i=0;i<c.fields.length();i++)fields.add(c.fields.optInt(i));
+            for(int col:fields)if(!c.added()||col>2&&col!=17&&col!=18)pair(box,col,c);
+            LinearLayout context=vertical();
+            if(!c.added())add(box,link("See full entry",()->{
+                if(context.getChildCount()==0)for(int k=0;k<DictionarySync.FIELDS.length;k++){
+                    if(!fields.contains(k)&&!c.phone.optString(k).isEmpty()){
+                        gap(context,10);add(context,text(field(k),13,muted,true));add(context,difference(c.phone.optString(k),""));
+                    }
+                }
+                context.setVisibility(context.getVisibility()==View.GONE?View.VISIBLE:View.GONE);
+            }));
+            context.setVisibility(View.GONE);add(box,context);gap(box,10);
+            Dialog[] window=new Dialog[1];
+            LinearLayout other=horizontal();
+            boolean related=queue.linked(c);
+            if(!related||queue.onlyExisting(c)){
+                weight(other,link(c.added()?"Skip":"Keep mine",()->{choose(c,c.added()?ReviewQueue.SKIP:ReviewQueue.KEEP,null);window[0].dismiss();}));
+                if(!c.added()&&!related)weight(other,link("Edit",()->edit(c,window[0])));
+            }
+            weight(other,link("Later",()->{choose(c,ReviewQueue.LATER,null);window[0].dismiss();}));
+            add(box,text(related&&!queue.onlyExisting(c)?"Use Sheets adds the linked meanings together.":c.added()?"Skip leaves this version in Sheets. Later keeps it here for review.":"Keep mine sends your values to Sheets. Later leaves both copies untouched.",13,muted,false));
+            window[0]=formSheet(c.word().isEmpty()?c.phone.optString(0):c.word(),box,c.added()?"Add":"Use Sheets",d->{choose(c,ReviewQueue.USE,null);d.dismiss();},null,other);
+        }
+        void edit(ReviewQueue.Change c,Dialog comparison){
+            LinearLayout box=studioForm();Map<Integer,EditText> inputs=new LinkedHashMap<>();
+            JSONObject saved=draft.optJSONObject(c.version),values=saved==null?null:saved.optJSONObject("edits");
+            for(int j=0;j<c.fields.length();j++){
+                int k=c.fields.optInt(j);
+                inputs.put(k,studioField(box,field(k),values==null?c.sheet.optString(k):values.optString(""+k,c.sheet.optString(k)),true));
+            }
+            formSheet("Edit changes",box,"Save choice",d->{
+                JSONObject edits=new JSONObject();
+                try{
+                    for(Map.Entry<Integer,EditText> e:inputs.entrySet()){
+                        String value=e.getValue().getText().toString().trim();
+                        if((e.getKey()==0||e.getKey()==2)&&value.isEmpty()){e.getValue().setError("Enter a value");return;}
+                        edits.put(""+e.getKey(),value);
+                    }
+                    choose(c,ReviewQueue.EDIT,edits);d.dismiss();comparison.dismiss();
+                }catch(JSONException error){toast("Could not save this choice");}
+            });
+        }
+        void confirm(){
+            if(!valid()||pilotBusy){toast("Wait for the current check to finish");return;}
+            if(!state.getBoolean("notes",false)){toast("Turn on Receive changes in Dictionary sync first");return;}
+            if(draft.length()==0){toast("Choose a change to review first");return;}
+            String message="Update "+unit(phone,"meaning","meanings")+" on this phone. Send "+unit(sheet,"change","changes")+" to Sheets."+
+                (skipped==0?"":"\n"+skipped+" skipped until they change.")+
+                (later==0?"":"\n"+later+" saved for later.")+
+                "\n\nOnly matching versions will be applied. Other changes stay available to review. Routine sync continues separately."+
+                (phone>0?" This replaces the previous spreadsheet undo. Remove new words individually.":"");
+            confirmSheet("Apply your choices?",message,"Confirm",()->{
+                if(!valid()||pilotBusy||!state.getBoolean("notes",false)){toast("Reopen the review to check the latest changes");return;}
+                validating=draft.toString();dialog.dismiss();preparePilot(false);
+            });
+        }
+    }
+
     private StudyProfile pendingStudy;
     private boolean pendingStandard;
     private String pendingSheet,pendingRows;
@@ -4022,7 +4345,7 @@ public class MainActivity extends Activity {
     }
 
     private void researchTools(){
-        ToolMenu menu=new ToolMenu("Exports and checks");
+        ToolMenu menu=new ToolMenu("Export research");
         int total=dictionarySize();
         if(total>0){
             List<Integer> marked=researchScope(2),filtered=matchingWords();
@@ -4032,13 +4355,6 @@ public class MainActivity extends Activity {
             if(ScreenState.offerFiltered(filtered,marked,total))
                 menu.item("list-filter","Filtered words · "+filtered.size(),true,()->researchFormat(1));
             menu.item("book","All saved entries · "+total,true,()->researchFormat(0));
-        }
-        menu.group("Research tools");
-        menu.item("copy","Copy a prompt",true,()->researchFocus("Research prompts",this::researchPrompt));
-        menu.item("search","Find shared translations",true,this::checkGlosses);
-        if(prefs.contains(study.key("researchUndo"))){
-            menu.group("Recover");
-            menu.item("undo-2","Undo last import",true,this::undoResearch);
         }
         menu.show();
     }
@@ -4058,21 +4374,93 @@ public class MainActivity extends Activity {
             edit.apply();dlg.dismiss();acknowledge("Prompt copied",CompletionMark.Kind.COPY);
         });
     }
+    private static final class SharedSense {
+        final int index;final String meaning;
+        SharedSense(int index,String meaning){this.index=index;this.meaning=meaning;}
+    }
     private void checkGlosses(){
-        StudyProfile pair=study;
+        StudyProfile pair=study;LinearLayout origin=body;
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
             try{
-                String report=ResearchFile.overlaps(pair.entries(new JSONArray(snapshot)));
+                Map<String,List<SharedSense>> groups=new TreeMap<>();
+                JSONArray entries=new JSONArray(snapshot);
+                for(int i=0;i<entries.length();i++){
+                    JSONObject e=entries.optJSONObject(i);if(e==null||!pair.includes(e))continue;
+                    for(String m:ResearchFile.senses(e)){
+                        String gloss=ResearchFile.detail(e,m).optString("sheetGloss",m);
+                        if(!gloss.trim().isEmpty())groups.computeIfAbsent(GlossContrast.key("",gloss),k->new ArrayList<>()).add(new SharedSense(i,m));
+                    }
+                }
+                groups.values().removeIf(group->group.stream().map(x->entries.optJSONObject(x.index).optString("word")).distinct().limit(2).count()<2);
                 runOnUiThread(()->{
-                    if(pair!=study||!researchCurrent(snapshot))return;
-                    LinearLayout form=studioForm();
-                    add(form,text(report,Design.BODY,ink,false));
-                    formSheet("Shared translations",form,"Done",Dialog::dismiss);
+                    if(pair!=study||body!=origin||!researchCurrent(snapshot))return;
+                    sharedList(new ArrayList<>(groups.values()),snapshot);
                 });
             }catch(Exception ex){runOnUiThread(()->toast("Could not check translations"));}
         });
     }
+    private void sharedList(List<List<SharedSense>> groups,String snapshot){
+        LinearLayout form=studioForm();
+        add(form,text(groups.isEmpty()?"No shared translations in "+study.label()+".":"Different words can share a translation. Compare their usage or tap a word to edit it.",14,muted,false));
+        gap(form,16);
+        TextView more=link("Show more",()->{});
+        LinearLayout results=vertical();add(form,results);add(form,more);
+        int[] page={0};
+        more.setOnClickListener(v->{
+            if(!researchCurrent(snapshot)){toast("Dictionary changed · Reopen Shared translations");return;}
+            int end=Math.min(groups.size(),page[0]+8);
+            for(;page[0]<end;page[0]++){
+                List<SharedSense> group=groups.get(page[0]);
+                SharedSense first=group.get(0);
+                String title=ResearchFile.detail(vocab.optJSONObject(first.index),first.meaning).optString("sheetGloss",first.meaning);
+                LinearLayout header=horizontal();weight(header,sectionTitle(title));header.addView(text(group.size()+" matches",13,muted,false));
+                add(results,header);gap(results,6);divider(results);
+                LinearLayout examples=vertical();examples.setVisibility(View.GONE);
+                for(SharedSense item:group){
+                    JSONObject e=vocab.optJSONObject(item.index),detail=ResearchFile.detail(e,item.meaning);
+                    String word=e.optString("word"),reading=detail.optString("senseReading",learnerSound(e));
+                    LinearLayout row=horizontal(),copy=vertical(),head=horizontal();
+                    row.setMinimumHeight(d(64));row.setPadding(0,d(10),0,d(10));
+                    weight(head,text(word,18,ink,false));
+                    if(!reading.isEmpty())weight(head,text(reading,13,muted,false));
+                    add(copy,head);gap(copy,3);
+                    String role=EntryText.marker(ResearchFile.role(e,item.meaning)),note=detail.optString("sheetQualifier",qualifier(e,item.meaning));
+                    if(note.isEmpty())note=detail.optString("usageDistinction");
+                    if(note.isEmpty())note=detail.optString("definition");
+                    TextView hint=text((role.isEmpty()?"":role+"  ")+note,13,muted,false);
+                    hint.setMaxLines(2);hint.setEllipsize(TextUtils.TruncateAt.END);
+                    if(hint.length()>0)add(copy,hint);
+                    weight(row,copy);space(row,10);row.addView(new Glyph("next",muted),d(16),d(16));
+                    touch(row,Color.TRANSPARENT,6,()->{
+                        if(item.index>=vocab.length()||!identity(e).equals(identity(vocab.optJSONObject(item.index)))){toast("Reopen Shared translations");return;}
+                        fullEntry(Collections.singletonList(item.index),null);
+                    });
+                    add(results,row);divider(results);
+                    if(!detail.optString("example").isEmpty()){
+                        gap(examples,12);add(examples,text(word,14,accent,true));
+                        add(examples,text(detail.optString("example"),15,ink,false));
+                        String read=LearnerReading.display(detail.optString("example"),detail.optString("exampleReading"));
+                        if(!read.isEmpty())add(examples,text(read,13,muted,false));
+                        add(examples,text(detail.optString("exampleTranslation"),14,ink,false));
+                    }
+                }
+                if(examples.getChildCount()>0){
+                    TextView toggle=link("Compare examples",()->{});
+                    toggle.setOnClickListener(t->{
+                        boolean open=examples.getVisibility()!=View.VISIBLE;
+                        examples.setVisibility(open?View.VISIBLE:View.GONE);toggle.setText(open?"Hide examples":"Compare examples");
+                    });
+                    add(results,toggle);add(results,examples);
+                }
+                gap(results,24);
+            }
+            more.setVisibility(end<groups.size()?View.VISIBLE:View.GONE);
+        });
+        more.performClick();
+        formSheet("Shared translations",form,"Done",Dialog::dismiss);
+    }
+
     private void exportResearch(int scope,int format){
         boolean csv=format==0;
         confirmSheet("Export research","Includes selected words, saved context and language details. Keep the file private and share only what you choose.","Choose file",()->
@@ -5994,7 +6382,7 @@ public class MainActivity extends Activity {
     private void savedFilters(){
         ToolMenu menu=new ToolMenu(dictionaryTab==2?"Practice filters":dictionaryTab==3?"Research filters":"Personal dictionary");
         menu.item("search","Search words",true,()->filterAction(8));
-        menu.item("arrow-up-down",alphabetical?"Sort by newest":"Sort alphabetically",false,()->filterAction(0));
+        if(dictionaryTab!=3)menu.item("arrow-up-down",alphabetical?"Sort by newest":"Sort alphabetically",false,()->filterAction(0));
         menu.group("Filter by");
         String[] labels={"Book","Part of speech","Date added","Learning","Collection","Research"};
         String[] values={savedBookLabel(),savedPart,dateLabel(),wordFilter,collectionFilter,ResearchProgress.label(researchFilter)};
@@ -7590,6 +7978,9 @@ public class MainActivity extends Activity {
         return formSheet(title,form,action,save,null);
     }
     private Dialog formSheet(String title,LinearLayout form,String action,java.util.function.Consumer<Dialog> save,EntryPages pages){
+        return formSheet(title,form,action,save,pages,null);
+    }
+    private Dialog formSheet(String title,LinearLayout form,String action,java.util.function.Consumer<Dialog> save,EntryPages pages,View choices){
         Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout shell=contentSheet(680,85);
         shell.setBackground(sheetShape());LinearLayout header=horizontal();header.setPadding(d(20),d(4),d(8),0);weight(header,sectionTitle(title));
@@ -7602,6 +7993,7 @@ public class MainActivity extends Activity {
         ScrollView sc=pages!=null&&pages.paged()?pages.viewport():studioScroll(form);
         shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));divider(shell);
         LinearLayout footer=horizontal();footer.setPadding(d(16),0,d(16),0);
+        if(choices!=null){choices.setPadding(d(12),0,d(12),0);add(shell,choices);}
         if(pages!=null&&pages.paged())pages.controls(footer);
         if(!done){
             footer.setPadding(d(20),d(8),d(20),d(8));

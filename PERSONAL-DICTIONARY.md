@@ -375,3 +375,23 @@ Run EntryTextTest and EntryNavigationTest. On a populated phone compare both “
 In Personal, the headword, pronunciation and translation share one left edge. If a picture exists, its 64dp thumbnail sits on the right. Tap the thumbnail to see a larger local preview. Tap either image to close it. Tapping the text still opens the entry. The magnifying glass stops a scrolling list and focuses search as the field reappears.
 
 The entry viewer prepares the two neighbouring pages while idle and loads closed sections on demand. New filters, dictionary or picture updates discard prepared content. Voice, copying and entry history remain available. Check EntryExtrasTest for secondary examples, grammatical notes and shared contexts. On a phone check consecutive arrow taps, changing direction, opening a detail section after paging, tapping both image sizes and typing immediately after tapping the search icon.
+
+## Research and dictionary sync · polish phase 8
+
+**Research** shows the active language pair, the dictionary connection, any review waiting on this phone and the next research actions. History keeps the outcome separate from the action that started the batch. A prompt copied from History is the complete original when available, including any words already processed. The batch picker sets aside words waiting for a dictionary decision in the default Not researched scope. Researched and All still support deliberate repeat research.
+
+The linked dictionary uses the **Dictionary** tab. A prompt with direct delivery enabled returns through **Research results** in that workbook. Sending or importing rows uses **Research inbox** in the separately chosen research workbook. The latter may be a different file. Lingua shows the end of each linked file ID and provides a way to open the file. Linking one never implicitly links the other.
+
+### Timing
+
+The existing Automatic sync and Receive changes choices are preserved. When automatic sync is enabled, opening Lingua, returning to the foreground, entering Dictionary from another tab or regaining a network connection requests a check for the active language pair. Local edits are grouped for about 1.5 seconds. Rapid visits share a running check or wait briefly. The next foreground check is scheduled a minute after completion. Android can delay callbacks. Checks stop when the activity stops. There is no closed-app dictionary polling service. A manual check can request Google sign-in. Automatic checks never launch a sign-in dialog.
+
+Checked records a completed comparison. Last matched records verified agreement. Those times can differ when one word needs review. With receiving off, Lingua protects changed sheet rows and can still send independent phone changes. On a connection failure, the last saved review remains available. Missing or duplicate sense IDs, a changed schema or invalid family IDs still require repair before addressing rows safely.
+
+### Reviewing changes
+
+Routine compatible edits, including research details, can travel while other meanings wait. Headwords, translations, qualifiers, parts of speech, additions, cleared fields and conflicts need a decision. Open Review changes from Research or Dictionary sync. Ticking a row chooses the Sheets value. Tap the rest of the row to compare fields. Keep mine writes the selected phone values to Sheets. Edit saves a local choice for both copies. Later leaves the item in review. Skip leaves a new entry in Sheets and hides that exact version. A new dependent meaning requires its predecessors.
+
+Closing the review saves choices locally and applies none of them. Confirmation compares the workbook, language pair and both versions again. A changed item needs a fresh decision. The app checks row order before sending and reads the results back after sending. A concurrent edit between requests or a lost response can still interrupt a transfer. It is not a transaction across Google Sheets and Android. An interrupted append is recognised on retry by its matching row and sense ID.
+
+Receiving edits replaces the spreadsheet undo point. Use Dictionary sync to restore prior values while the dictionary still matches that snapshot. When a transfer adds whole words, remove them individually. Research import undo is separate. Shared translations groups comparable headwords for inspection and never merges entries.
