@@ -58,3 +58,21 @@ Settings uses seven destinations. The theme button switches directly between lig
 | Privacy and data | Optional screen counters and the latest exception type and code location stay local and can be cleared. Backup uses the existing additive import. Cleanup confirms removal of the downloaded installer and temporary AI results. Reset restores UI, reader, playback and action preferences while retaining provider configuration, free-only policy, custom prompts, credentials and learning data. |
 
 Use disposable data to test restore, cleanup, reset and crash collection. Run SettingRulesTest for reset exclusions, mirror choice and annotated offsets. These checks do not exercise an actual speech engine, live provider billing, or Android gestures.
+
+## Searchable Settings and book removal
+
+Settings now has nine destinations. Search follows visible controls in the active language pair and accepts older names such as “Synthesis application” and “Own API keys”. The index holds labels and keywords only. Verify voice, Gemini, spacing and backup, the brief highlight, Back to results and clearing the query. Check the Thai interface, enlarged text, rotation, Android Back and the update indicator.
+
+| Destination | Behaviour to verify |
+| --- | --- |
+| Languages | Switch dictionary and download offline packs. Existing books retain their language pairs. |
+| Appearance | Check theme, motion and the current book preview. Closing the preview returns to Settings without recording a visit. |
+| Reading | Change layout, paragraph display and assistance. Thai-specific assistance follows the dictionary language. |
+| Audio | Confirm voice, engine and playback controls. Thai Tone Flow controls stay separate. |
+| Translation | Check accounts, Gemini on tap, Word lookup and AI actions. Free models only takes priority. |
+| Learning | Review batch size is scoped to a language pair, defaults to 20 and accepts 1–100. It limits scheduled sessions and the daily goal. Free practice and grading intervals are unchanged. |
+| Research & sync | Open the existing sync controls and prompt settings. Delivery permission stays per batch. |
+| Storage & backup | Check export and restore with disposable data. Advanced → Text encoding defaults to UTF-8 for new text imports. Existing drafts keep their encoding. |
+| About & updates | Check version, manual update, notifications, help and privacy. Turning off automatic checks disables automatic downloads while retaining the previous choice. |
+
+For imported or created books, open the three dots in Library or Read, cancel Delete book once, then confirm with a disposable book. Verify the other book, original file, personal dictionary and shared cover survive, and the removed title and its bookmarks stay gone after restart. The built-in sample remains available. Book removal leaves existing backups and the shared translation cache alone.

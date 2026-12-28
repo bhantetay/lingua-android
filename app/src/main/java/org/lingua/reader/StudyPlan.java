@@ -5,6 +5,10 @@ import java.util.*;
 /** Counts are local to the current filter. A repeated review counts once per day. */
 final class StudyPlan {
     static final int REVIEW_LIMIT=20;
+    private final int batchSize;
+    StudyPlan(){this(REVIEW_LIMIT);}
+    StudyPlan(int size){batchSize=limit(size);}
+    static int limit(int value){return value>=1&&value<=100?value:REVIEW_LIMIT;}
     int due,reviewed,remaining;
     void add(ReviewSchedule.State state,long last,long midnight,long now){
         boolean today=last>=midnight&&last<=now&&state.reviews>0;
@@ -14,8 +18,8 @@ final class StudyPlan {
             if(!today)remaining++;
         }
     }
-    int goal(){return Math.min(REVIEW_LIMIT,reviewed+remaining);}
-    int next(){return Math.min(REVIEW_LIMIT,due);}
+    int goal(){return Math.min(batchSize,reviewed+remaining);}
+    int next(){return Math.min(batchSize,due);}
 
     /** A second pass is ungraded, including a replay of a scheduled session. */
     static final class Results {

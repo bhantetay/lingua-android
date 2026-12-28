@@ -1,8 +1,8 @@
-Come back when you’re ready
-Copy a prompt, then keep reading or close Lingua. Your batch stays in Research so you can paste the reply later.
-Find the right batch
-See the words and research level in each open batch. Recopy the original prompt if your clipboard has changed.
-See when results arrive
-A dot on Research marks a reply received through linked Google Sheets. Ready batches appear first so you can review them.
-Cleaner dictionary entries
-Empty literal meanings and placeholder labels stay out of the way. Genuine literal meanings still appear beneath the headword.
+Search Settings
+Find a voice, Gemini, spacing or backups. Tap a result to see the control highlighted, then go back to your search.
+Languages in one place
+Switch your personal dictionary and find offline downloads in Languages. Existing books keep their language pair.
+Manage your books
+Use the three dots beside a book in Library or Read to delete your copy. Saved words and your original file stay safe.
+About & updates
+Check for updates, read release notes and find help in one place. An indicator in Settings shows when a new version is ready.

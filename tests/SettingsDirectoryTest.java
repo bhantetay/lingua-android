@@ -1,0 +1,38 @@
+package org.lingua.reader;
+
+import java.util.HashSet;
+import java.util.Set;
+
+public class SettingsDirectoryTest {
+    private static boolean has(SettingsDirectory d,String q,int page,String label){
+        return d.find(q).stream().anyMatch(i->i.page==page&&i.label.equals(label));
+    }
+    public static void main(String[] args){
+        SettingsDirectory d=new SettingsDirectory(s->s,"th",false,false,false);
+        Set<Integer> destinations=new HashSet<>();
+        for(int id:SettingsDirectory.HOME){
+            assert destinations.add(id)&&SettingsDirectory.parent(id)==0;
+            assert !SettingsDirectory.ICONS[id].isEmpty();
+        }
+        assert destinations.size()==9;
+        assert SettingsDirectory.parent(SettingsDirectory.PANEL)==SettingsDirectory.TRANSLATION;
+        assert SettingsDirectory.parent(SettingsDirectory.ACTIONS)==SettingsDirectory.TRANSLATION;
+        assert has(d," VoIcE ",3,"Choose voice");
+        assert has(d,"Gemini",4,"Gemini on tap")&&has(d,"API keys",4,"Translation accounts & keys");
+        assert has(d,"spacing",2,"Word spacing")&&has(d,"line spacing",1,"Reader appearance");
+        assert has(d,"backup",11,"Create backup")&&has(d,"restore",11,"Import backup");
+        assert d.find("backup").size()==2;
+        assert has(d,"text-encoding",11,"Text encoding");
+        assert has(d,"GOOGLE sheets",10,"Dictionary sync");
+        assert d.find(" ... ").isEmpty()&&d.find("unrelated-query").isEmpty();
+        assert has(d,"word action",4,"Word action")&&d.find("token").isEmpty();
+        SettingsDirectory si=new SettingsDirectory(SettingsText::thai,"si",true,true,true);
+        assert has(si,"เลือกเสียง",3,"Choose voice")&&has(si,"voice",3,"Choose voice");
+        assert has(si,"token",7,"Remove old update token");
+        assert has(si,"gemini",4,"Set up Gemini")&&!has(si,"word action",4,"Word action");
+        assert has(si,"alphabet",9,"Letter order")&&!has(si,"spacing",2,"Word spacing");
+        assert !has(si,"tone flow",3,"Tone Flow speed");
+        assert has(new SettingsDirectory(s->s,"pi",true,false,false),"alphabet",9,"Script");
+        assert new SettingsDirectory(s->s,"fr",false,false,false).find("alphabet").isEmpty();
+    }
+}

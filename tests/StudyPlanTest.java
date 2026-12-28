@@ -15,6 +15,11 @@ public class StudyPlanTest {
         assert p.reviewed==2&&p.next()==1&&p.goal()==2;
         for(int i=0;i<30;i++)p.add(new ReviewSchedule.State(0,0,0,0),0,500,900);
         assert p.goal()==20&&p.next()==20&&p.due==31;
+        StudyPlan small=new StudyPlan(5);
+        for(int i=0;i<9;i++)small.add(new ReviewSchedule.State(0,0,0,0),0,500,900);
+        assert small.goal()==5&&small.next()==5&&small.due==9;
+        assert StudyPlan.limit(1)==1&&StudyPlan.limit(100)==100;
+        assert StudyPlan.limit(0)==20&&StudyPlan.limit(101)==20;
         assert StudyPlan.swipe(19,12,10)==0;
         assert StudyPlan.swipe(18,0,20)==0;
         assert StudyPlan.swipe(50,0,40)==-1;
