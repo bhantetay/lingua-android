@@ -1,6 +1,4 @@
-A word from page to practice
-Try the interactive tutorial in Settings → About & updates. Look up a word, review a sample reply and try a flashcard. Your dictionary and clipboard stay untouched.
-Small discoveries
-Watch for two fireflies answering each other, twin stars fading in turn and dust curling in The Old Library. Tap the odds in Atmosphere to see how they work.
-Moonlight on the water
-The ripples move at different speeds and break up the moon’s reflection. Set Breeze to zero for a still lake.
+Thai word origins and regional usage
+Open a saved Thai word to see its recorded history, regional uses and Central Thai equivalents together. The section appears when there is evidence to show.
+Scheduled AI research
+Find a guide in Research tools or Settings → Research & sync. Try one word with an external assistant before setting a schedule. Nothing starts automatically.

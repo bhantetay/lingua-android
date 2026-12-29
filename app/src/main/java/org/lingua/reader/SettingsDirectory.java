@@ -72,6 +72,7 @@ final class SettingsDirectory {
         if(hasAlphabet(language))add(LEARNING,"Letter order","alphabet shuffle");
         add(RESEARCH,"Dictionary sync","google sheets spreadsheet automatic receive changes");
         add(RESEARCH,"Research prompts","chatgpt instructions standard");
+        add(RESEARCH,"Scheduled AI research","background external assistant automation tinkerer recurring dot chatgpt tasks schedule spreadsheet");
         rows(RESEARCH,"Compare with dictionary","Results delivery");
         add(STORAGE,"Create backup","export library zip");
         add(STORAGE,"Import backup","restore merge recovery");

@@ -32,9 +32,11 @@ public class SettingsDirectoryTest {
         assert d.find("backup").size()==2;
         assert has(d,"text-encoding",11,"Text encoding");
         assert has(d,"GOOGLE sheets",10,"Dictionary sync");
+        assert has(d,"background",10,"Scheduled AI research")&&has(d,"tinkerer",10,"Scheduled AI research");
         assert d.find(" ... ").isEmpty()&&d.find("unrelated-query").isEmpty();
         assert has(d,"word action",4,"Word action")&&d.find("token").isEmpty();
         SettingsDirectory si=new SettingsDirectory(SettingsText::thai,"si",true,true,true);
+        assert has(si,"ตั้งเวลา",10,"Scheduled AI research");
         assert has(si,"บทแนะนำ",7,"Interactive tutorial");
         assert has(si,"หิ่งห้อย",1,"Atmosphere")&&has(si,"บรรยากาศ",1,"Atmosphere");
         assert has(si,"กาแล็กซี",1,"Atmosphere");

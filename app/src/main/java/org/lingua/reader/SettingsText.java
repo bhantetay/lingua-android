@@ -229,6 +229,16 @@ final class SettingsText {
             case "Progress":return "ความก้าวหน้า";
             case "words":return "คำ";
             case "Dictionary sync":return "ซิงค์พจนานุกรม";
+            case "Scheduled AI research":return "ตั้งเวลาให้ AI ค้นคว้า";
+            case "How it works":return "วิธีใช้งาน";
+            case "Origin & regional usage":return "ที่มาและการใช้ในแต่ละถิ่น";
+            case "Word origin":return "ที่มาของคำ";
+            case "Origin source":return "แหล่งอ้างอิงที่มาของคำ";
+            case "Regional usage":return "การใช้ในแต่ละถิ่น";
+            case "Central Thai equivalent":return "คำเทียบในภาษาไทยกลาง";
+            case "Source language, original form, reading, meaning and route into Thai":return "ภาษาต้นทาง รูปคำเดิม คำอ่าน ความหมาย และเส้นทางที่เข้าสู่ภาษาไทย";
+            case "Local form, pronunciation, meaning and source":return "คำท้องถิ่น การออกเสียง ความหมาย และแหล่งอ้างอิง";
+            case "Central Thai form, reading and meaning":return "คำในภาษาไทยกลาง คำอ่าน และความหมาย";
             case "Research prompts":return "คำสั่งค้นคว้า";
             case "New batches":return "ชุดคำใหม่";
             case "Compare with dictionary":return "เปรียบเทียบกับพจนานุกรม";

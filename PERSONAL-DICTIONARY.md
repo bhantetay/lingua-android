@@ -424,3 +424,15 @@ Receiving edits replaces the spreadsheet undo point. Use Dictionary sync to rest
 References and origin sources can differ by meaning. Legacy word-level citations are used when a meaning has no override. The review shows distinct headwords separately even if their original word ID is shared. A different spelling on the last secondary meaning can be approved as an independent entry when the first spelling remains unchanged. The review explains the split before confirmation. The new entry gets a fresh word number on the same physical sheet row and retains its family ID. Lingua records the ID change before sending so a retry can recognise an interrupted transfer.
 
 If the target spelling already exists, intervening meanings would have to be renumbered, or additional secondary rows changed at once, the linked changes stay in review with an explanation. Lingua never silently merges these records. As with other whole-word additions, a split replaces the previous spreadsheet undo point.
+
+## Origin and regional usage in Thai entries
+
+Open a saved Thai entry and expand **Origin & regional usage**. This section appears once for the word when there is history, a source, regional evidence or a Central Thai equivalent. A source shared by all meanings appears with the history. A source attached to only one meaning carries that meaning's label. General references remain in Research and sources. The editor keeps the existing fields under More details.
+
+The history is saved research prose. Preserve the original form, reading, meaning, route into Thai and uncertainty where known. Regional comparisons can describe another form used in a particular area. They do not establish where the headword came from. Empty fields remain empty. A source link allows the reader to check the claim. It does not certify the claim. No origin or regional classification is inferred from spelling.
+
+## Scheduled AI research
+
+Find the guide under Dictionary → Research → Research tools or Settings → Research & sync. A compatible external assistant needs its own private workbook access and scheduling support. Copy trial instructions to try one word. Copy recurring instructions to check a small queue and revisit older examples or sources when the queue is empty. Supply the editorial standard and set the interval in the external service. Both examples request read-only reporting. Copying instructions includes no workbook identifier, saved words or credentials.
+
+If you separately authorise edits, limit them to agreed existing Dictionary fields, protect the row identities and verify each change. With Receive changes on, routine details can arrive automatically. Review new meanings, replacements and removals in Research. A batch sent to Research results has its own review flow. Stopping sync does not cancel a schedule in another service.

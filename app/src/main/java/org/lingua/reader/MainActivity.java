@@ -3173,6 +3173,7 @@ public class MainActivity extends Activity {
         if(dictionarySize()>0)menu.item("plus","Create batch",true,this::startResearch);
         menu.item("table-2","Dictionary sync",true,this::dictionarySync);
         menu.item("notebook-pen","Research prompts",true,this::researchStandardSettings);
+        menu.item("clock",ui("Scheduled AI research"),true,this::scheduledResearchGuide);
         menu.item("search","Shared translations",true,this::checkGlosses);
         menu.item("book-marked","Dictionary language",true,this::chooseDictionary);
         if(dictionarySize()>0)menu.item("file-up","Export research",true,this::researchTools);
@@ -8011,6 +8012,7 @@ public class MainActivity extends Activity {
         category(col,study.label());
         option(col,"Dictionary sync",syncLabel(),this::dictionarySync);
         option(col,"Research prompts",researchStandard().equals(ResearchStandard.withQualifiers(study.standard()))?"Built-in":"Custom",this::researchStandardSettings);
+        option(col,"Scheduled AI research","How it works",this::scheduledResearchGuide);
         category(col,"New batches");
         flag(col,"Compare with dictionary","Check for related entries after translating. Requires a linked spreadsheet.",study.key("compareDictionary"),true);
         option(col,"Results delivery","",()->{
@@ -8020,6 +8022,41 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void scheduledResearchGuide(){
+        LinearLayout form=studioForm();
+        boolean thai="ไทย".equals(prefs.getString("settings:language","English"));
+        add(form,text(thai?
+            "บริการ AI ที่ตั้งเวลาและเข้าถึง Google ชีตได้สามารถค้นคว้าคำศัพท์ขณะปิด SerenReader คุณตั้งเวลา หยุดงาน และจัดการสิทธิ์ในบริการนั้น":
+            "An external AI that supports scheduled tasks and Google Sheets can research words while SerenReader is closed. Set the schedule, pause it and manage access in that service.",Design.BODY,ink,false));
+        noteHeading(form,thai?"เริ่มจากการอ่านอย่างเดียว":"Start with read-only access");gap(form,6);
+        add(form,text(thai?
+            "เชื่อมชีตผ่านการซิงค์พจนานุกรม แล้วเลือกไฟล์ส่วนตัวในบริการ AI ตรวจสอบสิทธิ์และค่าใช้จ่าย ทดลองกับคำเดียวก่อน":
+            "Link your sheet in Dictionary sync. In the AI service, select the private workbook and check its permissions and costs. Try one word first.",Design.BODY,muted,false));
+        String trial=thai?
+            "อ่านแท็บ Dictionary ในไฟล์ที่ฉันเลือกเพียงครั้งเดียว เลือกหนึ่งคำที่มีสถานะ Not researched ถ้าไม่มีให้หยุด ตรวจสอบความหมายจากการใช้จริงและให้ลิงก์แหล่งข้อมูลโดยตรง รายงานความไม่แน่ใจในแชต ห้ามแก้ไขชีตหรือตั้งเวลางาน":
+            "Read the Dictionary tab of my selected workbook once. Choose one entry marked Not researched. Stop if none is waiting. Check its meaning against authentic usage, link the original sources and flag uncertainty here in chat. Do not edit the sheet or create a schedule.";
+        gap(form,10);add(form,text(trial,Design.BODY,ink,false));
+        add(form,link(thai?"คัดลอกตัวอย่าง":"Copy trial instructions",()->copyBatch(trial,thai?"คัดลอกแล้ว":"Trial instructions copied")));
+        noteHeading(form,thai?"ตั้งงานซ้ำเพียงงานเดียว":"Set one recurring task");
+        gap(form,6);add(form,text(thai?
+            "หากผลลัพธ์ตรงใจ ให้สร้างงานซ้ำในบริการ AI เลือกเวลา แล้วใส่เกณฑ์การค้นคว้าและคำสั่งนี้":
+            "If the trial looks good, create a recurring task in the AI service. Pick a time and include your research rules with these instructions.",Design.BODY,muted,false));
+        String routine=thai?
+            "แต่ละครั้งให้อ่านแท็บ Dictionary ในไฟล์ที่เลือก ตรวจไม่เกิน 5 รายการที่มีสถานะ Not researched ก่อน เมื่อไม่มีรายการค้างจึงตรวจรายการเก่าไม่เกิน 5 รายการที่ขาดตัวอย่างหรือแหล่งอ้างอิง ส่งข้อเสนอพร้อมลิงก์แหล่งข้อมูลในแชต ห้ามแก้ไขไฟล์หรือสร้างงานเพิ่ม":
+            "Each run, read the Dictionary tab of my selected workbook. Check up to five entries marked Not researched. Only if none are waiting, revisit up to five older entries with missing examples or weak sources. Report suggestions here with direct links. Do not edit the file or create additional tasks.";
+        gap(form,10);add(form,text(routine,Design.BODY,ink,false));
+        add(form,link(thai?"คัดลอกคำสั่งสำหรับงานซ้ำ":"Copy recurring instructions",()->copyBatch(routine,thai?"คัดลอกแล้ว":"Recurring instructions copied")));
+        noteHeading(form,thai?"หากอนุญาตให้แก้ไข":"If you allow edits");gap(form,6);
+        add(form,text(thai?
+            "จำกัดการแก้ไขเฉพาะช่องที่อนุญาตในแถวเดิม ตรวจอีกครั้งก่อนและหลังบันทึก ห้ามเพิ่มหรือลบแถว เปลี่ยนรหัส หรือเขียนทับสิ่งที่คุณแก้เอง":
+            "Limit edits to agreed fields in existing Dictionary rows. Have the AI recheck each row before saving and verify it afterwards. Preserve IDs and personal edits. Never add or delete rows.",Design.BODY,ink,false));
+        gap(form,8);add(form,text(thai?
+            "เมื่อเปิดรับการเปลี่ยนแปลง รายละเอียดทั่วไปอาจซิงค์อัตโนมัติ ตรวจความหมายใหม่ การแทนที่ และการลบในหน้าค้นคว้า การปิดซิงค์ไม่ได้หยุดงานภายนอก":
+            "With Receive changes on, routine details can sync automatically. Review new meanings, replacements and removals in Research. Turning off sync does not stop the external task.",Design.BODY,muted,false));
+        Dialog[] guide=new Dialog[1];
+        add(form,link(ui("Dictionary sync"),()->{guide[0].dismiss();dictionarySync();}));
+        guide[0]=formSheet(ui("Scheduled AI research"),form,ui("Done"),Dialog::dismiss);
+    }
     private void category(LinearLayout col,String name){
         gap(col,col.getChildCount()==0?8:22);
         TextView label=text(ui(name),14,accent,true);
@@ -8698,6 +8735,9 @@ public class MainActivity extends Activity {
                     divider(page);gap(page,14);add(page,sectionTitle(say("Optional sync","ซิงค์เมื่อคุณต้องการ")));gap(page,6);
                     add(page,text(say("To share selected dictionary entries with Google Sheets, connect a Google account under Settings → Research & sync. You can read and save words without an account.",
                         "หากต้องการแชร์รายการกับ Google ชีต ให้เชื่อมต่อบัญชี Google ในการตั้งค่า → ค้นคว้าและซิงค์ คุณอ่านและบันทึกคำได้โดยไม่ต้องมีบัญชี"),Design.BODY,muted,false));
+                    gap(page,14);
+                    add(page,text(say("For background help with your sheet, see Scheduled AI research in Research & sync.",
+                        "หากต้องการให้ AI ช่วยค้นคว้าในชีต ดูตั้งเวลาให้ AI ค้นคว้าในการค้นคว้าและซิงค์"),Design.BODY,muted,false));
                     gap(page,14);
                     add(page,text(say("Replay in Settings → About & updates.","ดูอีกครั้งในการตั้งค่า → เกี่ยวกับและอัปเดต"),Design.LABEL,accent,false));
                     primary(say("Done","เสร็จสิ้น"));
@@ -11418,6 +11458,10 @@ public class MainActivity extends Activity {
                 }
                 try{
                     JSONObject fields=new JSONObject();
+                    // Keep sheet citations attached to the edited sense, including explicit empty overrides.
+                    JSONObject previous=(JSONObject)row[0].getTag();
+                    for(String citation:new String[]{"references","originSource"})
+                        if(previous.has(citation))fields.put(citation,previous.get(citation));
                     View detailsView=(View)row[0].getTag(R.string.vocabulary_meaning);
                     for(String key:new String[]{"role","qualifier"}){
                         String extra=detailsView==null?((JSONObject)row[0].getTag()).optString(key):
@@ -11566,7 +11610,13 @@ public class MainActivity extends Activity {
         for(int iField=2;iField<ResearchFile.WORD.length;iField++){
             String key=ResearchFile.WORD[iField],value=old==null?"":old.optString(key);
             if(iField>=3&&iField<=5&&!isThai(source)&&value.isEmpty())continue;
-            studyFields.put(key,studioField(details,study.wordLabels()[iField],value,true));
+            EditText input=studioField(details,study.wordLabels()[iField],value,true);
+            if(isThai(source))switch(key){
+                case "etymology":input.setHint(ui("Source language, original form, reading, meaning and route into Thai"));break;
+                case "regionalUsage":input.setHint(ui("Local form, pronunciation, meaning and source"));break;
+                case "centralThai":input.setHint(ui("Central Thai form, reading and meaning"));break;
+            }
+            studyFields.put(key,input);
         }
         CheckBox learned=new CheckBox(this);learned.setText("Learned");learned.setTextColor(ink);learned.setChecked(prefs.getBoolean("learned:"+locale(source).toLanguageTag()+":"+(old==null?word:old.optString("word")),false));add(details,learned);
         final EditText thaiManual;if(isThai(source)){String manualValue=old==null?"":old.optString("thaiReading");ThaiReading.Reading ref=thaiReference(old==null?word:old.optString("word"));thaiManual=studioField(details,"Thai reading (optional correction)",manualValue,false);if(ref!=null)add(details,text("Reference format: "+ref.manual,Design.CAPTION,muted,false));add(details,link("Choose a reference reading",()->{List<ThaiReading.Reading> readings=thaiAlternatives(w.getText().toString());if(readings.isEmpty()){ThaiReading.Reading fallback=ThaiReading.starter(w.getText().toString());if(fallback==null){toast("Listen to the word and enter a checked reading in the correction field.");return;}readings=Collections.singletonList(fallback);}final List<ThaiReading.Reading> choices=readings;String[] labels=new String[choices.size()];for(int n=0;n<labels.length;n++)labels[n]=choices.get(n).roman+" · "+choices.get(n).tones;sheetMenu("Choose reading for this context",labels,n->thaiManual.setText(choices.get(n).manual));}));add(details,text("One syllable per space, followed by :M mid, :L low, :F falling, :H high or :R rising. Double long vowels. Only enter a reading you have checked. Leave blank to use the dictionary. The separate pronunciation field is a note, not a verified reading.",Design.CAPTION,muted,false));}else thaiManual=null;
@@ -12358,8 +12408,58 @@ public class MainActivity extends Activity {
                 relations(body,"distinction",detail.optString("distinction"),entry,meaning,true);
                 relations(body,"antonyms",detail.optString("antonyms"),entry,meaning,true);
             });
-        if(shared||detail.has("references")||detail.has("originSource")||EntryExtras.present(detail,"researchNotes")||EntryExtras.present(detail,"equivalence")||!meaningCredit(entry,meaning).isEmpty())
+        boolean thai=isThai(entry.optString("source"));
+        if(thai&&shared&&EntryExtras.origin(entry))
+            deferredSection(parent,ui("Origin & regional usage"),dialog,body->entryOrigin(body,entry));
+        if(shared||detail.has("references")||(!thai&&detail.has("originSource"))||EntryExtras.present(detail,"researchNotes")||EntryExtras.present(detail,"equivalence")||!meaningCredit(entry,meaning).isEmpty())
             deferredSection(parent,"Research and sources",dialog,research->entryResearch(research,entry,meaning,shared,detail));
+    }
+    private void entryOrigin(LinearLayout body,JSONObject entry){
+        // Preserve the researcher's qualifications. A regional comparison
+        // does not identify the birthplace of the headword.
+        String history=EntryExtras.evidence(entry,"etymology");
+        Map<String,Set<String>> bySense=new LinkedHashMap<>();
+        for(String sense:ResearchFile.senses(entry))bySense.put(sense,EntryExtras.senseSources(entry,sense));
+        // Only citations common to every sense belong under the shared history.
+        Set<String> sources=bySense.isEmpty()?new LinkedHashSet<>():new LinkedHashSet<>(bySense.values().iterator().next());
+        for(Set<String> lines:bySense.values())sources.retainAll(lines);
+        if(!history.isEmpty()||!sources.isEmpty()){
+            noteHeading(body,ui("Word origin"));
+            originNote(body,history);
+            for(String source:sources)entrySource(body,source);
+        }
+        for(String sense:bySense.keySet()){
+            Set<String> extra=bySense.get(sense);
+            extra.removeAll(sources);
+            if(extra.isEmpty())continue;
+            noteHeading(body,ui("Origin source")+" · "+glossLabel(entry,sense));
+            for(String source:extra)entrySource(body,source);
+        }
+        String region=EntryExtras.evidence(entry,"region"),usage=EntryExtras.evidence(entry,"regionalUsage");
+        if(!region.isEmpty()||!usage.isEmpty()){
+            noteHeading(body,ui("Regional usage"));
+            if(!region.isEmpty()){gap(body,8);add(body,text(region,Design.BODY,ink,true));}
+            originNote(body,usage);
+        }
+        String central=EntryExtras.evidence(entry,"centralThai");
+        if(!central.isEmpty()){
+            noteHeading(body,ui("Central Thai equivalent"));
+            originNote(body,central);
+        }
+    }
+    private void originNote(LinearLayout body,String note){
+        for(String line:note.split("\\r?\\n",21)){
+            String part=line.trim();
+            if(part.isEmpty())continue;
+            int at=EntryExtras.trailingSource(part);
+            String prose=at>=0?part.substring(0,at).trim():part;
+            if(!prose.isEmpty()){
+                gap(body,8);
+                TextView paragraph=text(prose,Design.BODY,ink,false);
+                paragraph.setLineSpacing(d(2),1f);add(body,paragraph);
+            }
+            if(at>=0)entrySource(body,part.substring(at));
+        }
     }
     private void entryUsage(LinearLayout usage,JSONObject entry,String meaning,boolean shared,JSONObject detail){
         entryNote(usage,"Distinction",detail.optString("usageDistinction"),entry,meaning);
@@ -12392,8 +12492,10 @@ public class MainActivity extends Activity {
         entryNote(research,"Research notes",detail.optString("researchNotes"),entry,meaning);
         String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf("equivalence")];
         entryNote(research,label,detail.optString("equivalence"),entry,meaning);
+        boolean thai=isThai(entry.optString("source"));
         for(int k=2;k<ResearchFile.WORD.length;k++){
             String field=ResearchFile.WORD[k],value=entry.optString(field);
+            if(thai&&!field.equals("references"))continue;
             if(k>=6){
                 if(shared||detail.has(field)){
                     String citations=detail.optString(field,value);
@@ -12402,7 +12504,7 @@ public class MainActivity extends Activity {
             }else if(shared)entryNote(research,study.wordLabels()[k],value,entry,meaning);
         }
         if(shared){
-            if(isThai(entry.optString("source"))){
+            if(thai){
                 String original=entry.optString("pronunciation").trim();
                 if(!ReadingQuality.invalid(entry.optString("word"),original)&&!original.isEmpty()&&!original.equals(learnerSound(entry)))
                     entryNote(research,"Original transcription",original,entry,meaning);
