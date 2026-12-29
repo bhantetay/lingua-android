@@ -136,7 +136,7 @@ final class AtmosphereLayer extends View {
         }
         for(AtmosphereLayer layer:scene.layers){
             if(layer.lamp!=null)layer.lamp.invalidateSelf();
-            if(layer.lake!=null)layer.lake.invalidateSelf();
+            if(layer.lake!=null){layer.lake.phase();layer.lake.invalidateSelf();}
             layer.invalidate();
         }
         if(model instanceof Moonlight moon){
@@ -242,6 +242,8 @@ final class AtmosphereLayer extends View {
             adjusting|=layer.adjusting;
         }
         boolean editing=content.findFocus() instanceof EditText;
+        if(model instanceof Moonlight moon)
+            moon.sheltered=scene.reading||scene.layers.size()>1||scene.panel!=null||editing||!active;
         if(model instanceof Galaxy sky)sky.sheltered=scene.reading||scene.layers.size()>1||scene.panel!=null;
         float attention=editing?.04f:scene.focus;
         if(model instanceof Fireflies swarm){
@@ -318,6 +320,14 @@ final class AtmosphereLayer extends View {
             model.area(x,t,r,bottom,id,TEXT);
             model.ink(start,sampler.icon(view),x,y);
         }else if(view instanceof ViewGroup group){
+            // A fixed celestial body needs the whole path of scrolling content
+            // kept clear. Individual gaps between moving rows are transient.
+            if(model instanceof Moonlight&&(group instanceof RecyclerView||group instanceof ScrollView||
+                    group instanceof androidx.core.widget.NestedScrollView)&&
+                    (group.canScrollVertically(-1)||group.canScrollVertically(1))){
+                model.area(x,t,r,bottom,id,BLOCK);
+                return;
+            }
             if(group instanceof RecyclerView list)scrolled(group,list.computeVerticalScrollOffset(),x,t,r,bottom);
             else if(group instanceof ScrollView||group instanceof androidx.core.widget.NestedScrollView)
                 scrolled(group,group.getScrollY(),x,t,r,bottom);
@@ -357,6 +367,10 @@ final class AtmosphereLayer extends View {
             if(top>=b)break;
             float l=ox+layout.getLineLeft(i)/density,r=ox+layout.getLineRight(i)/density;
             if(r-l<1)continue;
+            if(model instanceof Moonlight){
+                model.area(l-1,max(t,top),r+1,min(b,end),id+i,TEXT);
+                continue;
+            }
             float point=Float.NaN;
             boolean split=false;
             int before=model.areas();

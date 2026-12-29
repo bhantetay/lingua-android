@@ -8,13 +8,55 @@ import static java.lang.Math.*;
  * independent depths. The waterline is shared by the skyline and the light. */
 final class MoonGarden {
     static final float SHORE=.61f;
-    final Bitmap distance,west,east,foreground,windows;
-    final Bitmap cloud=CloudBank.paint(),stone=MoonSurface.texture();
-    final Bitmap[] silver=new Bitmap[2];
+    // Neighbouring sprites share one texture. Leave a sampling gutter between
+    // tiles so bilinear filtering never pulls in the next image.
+    final Bitmap atlas=bitmap(1900,1152);
+    final Rect distance,windows,cloud,ridge,waves,halo,star;
+    final Cut west,east,foreground;
+    final Rect[] silver=new Rect[2];
+    final MoonSurface surface;
+    // Crop transparent space on the worker. Preserve each sprite's original
+    // anchors while reducing the number of blended pixels on every frame.
+    static final class Cut {
+        final Rect src;
+        final float x,y,w,h;
+        Cut(Bitmap b,Rect full){
+            int width=b.getWidth(),height=b.getHeight();
+            int[] line=new int[width];
+            int left=width,top=height,right=0,bottom=0;
+            for(int j=0;j<height;j++){
+                b.getPixels(line,0,width,0,j,width,1);
+                for(int i=0;i<width;i++)if(line[i]!=0){
+                    left=min(left,i);right=max(right,i+1);top=min(top,j);bottom=max(bottom,j+1);
+                }
+            }
+            src=new Rect(full.left+left,full.top+top,full.left+right,full.top+bottom);
+            x=(float)left/width;y=(float)top/height;w=(float)(right-left)/width;h=(float)(bottom-top)/height;
+        }
+    }
+    private Cut trim(Bitmap b,int x,int y){
+        Rect rect=new Rect(x,y,x+b.getWidth(),y+b.getHeight());
+        Cut cut=new Cut(b,rect);
+        pack(b,x,y);return cut;
+    }
+    private Rect pack(Bitmap b,int x,int y){
+        Rect rect=new Rect(x,y,x+b.getWidth(),y+b.getHeight());
+        new Canvas(atlas).drawBitmap(b,null,rect,null);
+        b.recycle();
+        return rect;
+    }
+    private Rect repeat(Bitmap b,int x,int y){
+        // Filter across the join instead of sampling a transparent atlas gutter.
+        int w=b.getWidth(),h=b.getHeight();
+        int[] edge=new int[h];
+        b.getPixels(edge,0,1,w-1,0,1,h);atlas.setPixels(edge,0,1,x-1,y,1,h);
+        b.getPixels(edge,0,1,0,0,1,h);atlas.setPixels(edge,0,1,x+w,y,1,h);
+        return pack(b,x,y);
+    }
     private final Random r=new Random(66013);
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
-    private Canvas c;
+    private Canvas c,reflectionCanvas;
     private float range(float low,float high){return low+(high-low)*r.nextFloat();}
     private void glow(float x,float y,float radius,int color){
         p.setColor(Color.WHITE);
@@ -25,9 +67,11 @@ final class MoonGarden {
         c=new Canvas(b);c.scale(b.getWidth()/w,b.getHeight()/h);
     }
     private static Bitmap bitmap(int w,int h){return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);}
-    MoonGarden(){
-        distance=bitmap(640,960);
-        start(distance,400,640);
+    MoonGarden(android.content.res.AssetManager assets){
+        surface=new MoonSurface(assets);
+        cloud=repeat(CloudBank.paint(),2,965);
+        Bitmap base=bitmap(640,960);
+        start(base,400,640);
         // A cool, hazy horizon with warmer indigo in the reflected sky.
         p.setShader(new LinearGradient(0,0,0,640,new int[]{0xff101527,0xff243657,0xff4e6481,
             0xff7c8fa4,0xff43597a,0xff233450,0xff101725},new float[]{0,.26f,.49f,SHORE,SHORE+.002f,.77f,1},Shader.TileMode.CLAMP));
@@ -40,19 +84,29 @@ final class MoonGarden {
         }
         float shore=SHORE*640;
         c.save();c.clipRect(0,0,400,shore);
-        for(int i=0;i<3;i++)ridge(i,shore);
+        for(int i=0;i<2;i++)ridge(i,shore);
         c.restore();
+        // Split the closest treetops from the distant peaks. The fog moves
+        // through the valley, disappearing behind this irregular silhouette.
+        Bitmap trees=bitmap(640,192);
+        start(trees,400,128);c.translate(0,100-shore);
+        c.save();c.clipRect(0,0,400,shore);ridge(2,shore);c.restore();
+        start(base,400,640);
         for(int i=0;i<3300;i++){
             float y=range(shore,640),x=range(-10,400),size=range(1,19);
             p.setColor(i%3==0?0x27b7cce1:0x25101c2b);p.setStrokeWidth(range(.25f,1.08f));
             c.drawLine(x,y,x+size,y,p);
         }
+        reflectionCanvas=c;
+        start(trees,400,128);c.translate(0,100-shore);
         bank(false,shore+4,178,0xff182339);
         bank(true,shore+14,89,0xff111a2b);
-        distance.prepareToDraw();
+        reflectionCanvas=null;
+        distance=pack(base,2,2);
+        ridge=pack(trees,1164,938);
         // Keep warm lights separate so they can dim without flattening the hills.
-        windows=bitmap(144,192);
-        start(windows,90,128);c.translate(-71,54-shore);
+        Bitmap lights=bitmap(144,192);
+        start(lights,90,128);c.translate(-71,54-shore);
         cabin(116,shore+2);
         // Reflections seen through the near trees.
         for(int i=0;i<107;i++){
@@ -60,8 +114,8 @@ final class MoonGarden {
             p.setColor(0xffffbf7a);p.setAlpha(round(range(62,220)*(1-dy/70)));
             p.setStrokeWidth(range(.4f,1.3f));c.drawLine(x,shore+dy,x+range(1,6),shore+dy,p);
         }
-        windows.prepareToDraw();
-        foreground=bitmap(640,480);start(foreground,400,320);c.translate(0,-320);
+        windows=pack(lights,1550,2);
+        Bitmap near=bitmap(640,480);start(near,400,320);c.translate(0,-320);
         for(int side=0;side<2;side++){
             c.save();
             if(side==1){c.translate(400,0);c.scale(-1,1);}
@@ -72,10 +126,10 @@ final class MoonGarden {
             }
             c.restore();
         }
-        foreground.prepareToDraw();
-        west=branches(false);east=branches(true);
+        foreground=trim(near,1164,454);
+        west=trim(branches(false),646,2);east=trim(branches(true),1098,2);
         for(int frame=0;frame<silver.length;frame++){
-            Bitmap b=silver[frame]=bitmap(256,384);start(b,200,300);
+            Bitmap b=bitmap(256,384);start(b,200,300);
             for(int i=0;i<970;i++){
                 float y=range(0,300),t=y/300;
                 float x=100+range(-1,1)*range(3,32+64*t);
@@ -84,9 +138,35 @@ final class MoonGarden {
                 p.setColor(0xffd5e9ff);p.setAlpha(opacity);
                 c.drawOval(x-half,y,x+half,y+range(.55f,1.2f)+t,p);
             }
-            b.prepareToDraw();
+            silver[frame]=pack(b,646+frame*260,454);
         }
+        waves=repeat(water(),645,844);
+        halo=pack(bloom(false),1698,2);
+        star=pack(bloom(true),1550,200);
         c=null;
+        atlas.prepareToDraw();
+    }
+    private Bitmap water(){
+        Bitmap b=bitmap(512,290);start(b,512,290);
+        for(int i=0;i<2050;i++){
+            float x=range(0,512),v=range(0,1),y=v*290;
+            float half=range(.7f,5+14*v),h=range(.35f,.85f)+.7f*v;
+            p.setColor(i%3==0?0xff0c192c:0xffaac5e2);
+            p.setAlpha((int)round(range(50,184)*sin(PI*pow(v,.68))));
+            c.drawOval(x-half,y,x+half,y+h,p);
+            if(x<half)c.drawOval(x-half+512,y,x+half+512,y+h,p);
+            if(x+half>512)c.drawOval(x-half-512,y,x+half-512,y+h,p);
+        }
+        return b;
+    }
+    private Bitmap bloom(boolean pin){
+        int n=pin?32:192;
+        Bitmap b=bitmap(n,n);start(b,2,2);p.setColor(Color.WHITE);
+        int[] colours=pin?new int[]{0xffffffff,0xffe0edff,0x4688bcfc,0x006899e1}:
+            new int[]{0xffe3eeff,0x97baceff,0x507da3e0,0x006383bd};
+        p.setShader(new RadialGradient(1,1,1,colours,new float[]{0,.18f,.46f,1},Shader.TileMode.CLAMP));
+        c.drawRect(0,0,2,2,p);p.setShader(null);
+        return b;
     }
     private static float powf(float x,float p){return (float)pow(x,p);}
     private void ridge(int i,float water){
@@ -135,7 +215,8 @@ final class MoonGarden {
             p.setAlpha(74);p.setStrokeWidth(range(.7f,2));
             for(int n=0;n<9;n++){
                 float offset=1.5f*(float)sin(x*3+n*7);
-                c.drawLine(x+offset,y+h*n*.10f,x+offset,y+h*(n+.82f)*.10f,p);
+                float u=mirror?400-x-offset:x+offset;
+                reflectionCanvas.drawLine(u,y+h*n*.10f,u,y+h*(n+.82f)*.10f,p);
             }
         }
         p.setColor(color);c.drawOval(-end,y-10,end,y,p);c.restore();
@@ -161,7 +242,7 @@ final class MoonGarden {
         if(right){c.translate(260,0);c.scale(-1,1);}
         twig(-6,8,right?.63f:.45f,range(74,84),5);
         twig(-4,112,-.14f,37,3);
-        b.prepareToDraw();return b;
+        return b;
     }
     private void twig(float x,float y,float angle,float length,int n){
         float dx=length*(float)cos(angle),dy=length*(float)sin(angle);

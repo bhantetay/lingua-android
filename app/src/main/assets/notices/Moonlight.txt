@@ -1,0 +1,6 @@
+Moonlight uses the CGI Moon Kit by Ernie Wright, NASA’s Scientific Visualization Studio.
+https://science.nasa.gov/svs/cgi-moon-kit/
+
+Colour map (lroc_color_2k.jpg) derived from Lunar Reconnaissance Orbiter Camera observations, NASA/GSFC/Arizona State University.
+Elevation map (ldem_3_8bit.jpg) derived from Lunar Orbiter Laser Altimeter data, NASA/GSFC/MIT.
+The packaged maps are unmodified. SerenReader projects the near side and renders the lighting and terrain relief locally.

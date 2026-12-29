@@ -36,7 +36,6 @@ final class CloudBank {
                 pixels[y*w+x]=(int)(density*220)<<24|grey<<16|(grey+12)<<8|(grey+31);
             }
         }
-        Bitmap result=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
-        result.prepareToDraw();return result;
+        return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
     }
 }

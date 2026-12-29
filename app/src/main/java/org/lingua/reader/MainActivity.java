@@ -518,6 +518,17 @@ public class MainActivity extends Activity {
             TextView label=text(names[i],Design.NAV,c,i==activeTab);label.setGravity(Gravity.CENTER);label.setMaxLines(2);item.addView(label);item.setContentDescription(names[i]+(i==3&&hasUpdate()?", update available":""));item.setSelected(i==activeTab);
             touch(item,Color.TRANSPARENT,12,()->{if(n==activeTab){if(n==3&&(section!=0||!settingsQuery.isEmpty())){settingsQuery="";settingsPage(0);}return;}auto=false;if(n==0)showLibrary();else if(n==1)showReadShelf();else if(n==2){if(dictionaryTab==0)dictionaryTab=1;showWords();}else showSettings();});weight(bar,item);
         }divider(root);add(root,bar);
+        cacheMoonlightBar(bar);
+    }
+    // Leave the scrolling content independent. These two small, stationary
+    // strips otherwise replay every icon and text run on each weather tick.
+    private void cacheMoonlightBar(View strip){
+        if(atmosphereScene==null||!(atmosphereScene.model instanceof Moonlight moon)
+                ||!motion()||moon.still())return;
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        android.util.DisplayMetrics display=getResources().getDisplayMetrics();
+        if((power==null||!power.isPowerSaveMode())&&(long)display.widthPixels*display.heightPixels<=1600000)
+            strip.setLayerType(View.LAYER_TYPE_HARDWARE,null);
     }
     @Override public void onBackPressed(){
         if(screen==0&&searchingLibrary&&!browseFolders){closeLibrarySearch();return;}
@@ -1115,6 +1126,7 @@ public class MainActivity extends Activity {
             filters.addView(link("Reset",this::resetShelf));add(header,filters);
         }
         add(body,header);
+        if(search==null)cacheMoonlightBar(header);
         RecyclerView shelf=new RecyclerView(this);
         shelf.setPadding(d(20),d(7),d(20),d(20));shelf.setClipToPadding(false);shelf.setItemAnimator(null);
         LinearLayoutManager manager=new LinearLayoutManager(this);shelf.setLayoutManager(manager);

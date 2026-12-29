@@ -54,6 +54,8 @@ Moonlight starts at 55% intensity. Settings → Atmosphere → Moonlight shows t
 
 Breeze starts at 60%. It controls how quickly the clouds, branches and reflections move. Zero holds the weather still while the lunar phase keeps updating. In a book the disc gives way to diffuse light so that the ink stays legible.
 
+The moon uses offline colour and elevation maps from [NASA’s CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). Its shadow blends into the sky. On a scrolling shelf the moon uses a gap in the fixed header, leaving room for every title to pass. The water ripples, ground fog moves behind the nearest trees and a handful of stars twinkle independently. On rare occasions a distant owl crosses the Library or Read shelf. There are no encounters in open books, menus or the settings preview.
+
 ### Reading colours for atmospheres
 
 For a plain Classic page, turn on **Match text to atmosphere** in Reading appearance or Settings → Atmosphere → Advanced. Both switches change the same choice for the selected atmosphere. The default is off. Show in open books must be on. Selecting Stillness returns to the usual reader colours.

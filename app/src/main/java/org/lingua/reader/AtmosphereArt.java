@@ -25,7 +25,7 @@ final class AtmosphereArt {
     private void lake(){
         sky(0xff0d1427,0xff819bbf);
         halo(42,11,19,0xac809fe0);
-        new MoonSurface().draw(c,null,LunarPhase.at(System.currentTimeMillis()),42,11,6.8f,1);
+        MoonSurface.miniature(c,p,LunarPhase.at(System.currentTimeMillis()),42,11,6.8f);
         Path bank=new Path();
         bank.moveTo(0,10);bank.quadTo(24,24,32,21);bank.quadTo(56,19,62,14);
         bank.lineTo(62,24);bank.lineTo(0,24);bank.close();

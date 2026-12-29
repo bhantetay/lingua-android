@@ -90,6 +90,8 @@ For imported or created books, open the three dots in Library or Read, cancel De
 
 ### Moonlight and app name
 - Compare the lake with Stillness on the same shelf. Check the clearing beside a heading on dense shelves, the cabin, branches and reflections during a scroll, and the continuous horizon across sheets. Check full-intensity Thai and translations. Cover and wallpaper choices retain priority.
+- Compare an overflowing grid and list. Swipe up and down past a mix of short and wrapping titles. Verify that the moon stays anchored and visible in a clear part of the header. Allow diffuse light if the header has no room. Check the cloud texture join, fog behind the pines and moving water at 55% and 100%. Use the same scroll and stationary windows before and after, without screen recording during timing.
+- Check both sides of the terminator through the lunar month. The markings should keep their orientation and the unlit edge should merge with the sky. Test the rare owl in a disposable scene with controlled timing and verify that reduced motion, a book, an inspector or a sheet prevents an encounter. Confirm that normal branches, stars, water and fog still animate without an encounter.
 - Confirm that a real phase in the preview agrees with the date, including after resume and with motion off. Check the two quarters, new moon and full moon offline. Turn off Follow lunar phases for a full moon. Zero Breeze stops animation independently of phase and brightness. Verify that reopening Advanced retains both choices.
 - Upgrade an existing Lingua install in place and check the SerenReader label, library, update screen and saved atmosphere. Keep the package, signing certificate, update asset, backup identifiers and existing spreadsheet tab names compatible.
 
