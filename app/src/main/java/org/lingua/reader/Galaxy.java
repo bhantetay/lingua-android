@@ -35,7 +35,6 @@ final class Galaxy extends Atmosphere {
     private int count;
     private float time,focus,level,shift,still,twinkle=DEFAULT_TWINKLE*.01f;
     private float nextGlint=.25f,nextFlare;
-    boolean sheltered;
     float meteorIn,meteorAge=-1,mx,my,dx,dy;
     static final float PASS=1.35f;
 
@@ -46,7 +45,7 @@ final class Galaxy extends Atmosphere {
         Random sky=new Random(seed);
         for(int i=0;i<LIMIT;i++)stars[i]=new Star(sky,i);
         random=new Random(motionSeed);
-        meteorIn=45+random.nextFloat()*140;
+        meteorIn=Encounter.Window.METEOR.waitTime(random);
         nextFlare=28+random.nextFloat()*65;
     }
     int size(){return count;}
@@ -157,7 +156,7 @@ final class Galaxy extends Atmosphere {
         if(meteorAge>=0){
             meteorAge+=dt;
             if(meteorAge>=PASS)meteorAge=-1;
-        }else if(!sheltered&&focus>=.7f&&height>=300&&abs(shift)<.25f&&(meteorIn-=dt*level/.6f)<=0)meteor();
+        }else if(!sheltered&&focus>=.7f&&height>=300&&abs(shift)<.25f&&(meteorIn-=dt*Encounter.Window.METEOR.rate(round(100*level)))<=0)meteor();
         glimmer(dt);
         position(dt,false);
     }

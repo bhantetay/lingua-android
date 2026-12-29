@@ -81,7 +81,8 @@ final class SettingsDirectory {
         add(ABOUT,"Check for updates","version github");
         rows(ABOUT,"Automatic update checks","Download updates automatically","Update notifications","What’s new",
             "Release page","Privacy policy","Usage analytics","Crash reports","Local diagnostics","Typography & icon credits");
-        add(ABOUT,"Help","tutorial getting started");
+        add(ABOUT,"Interactive tutorial","tutorial guide getting started walkthrough onboarding replay");
+        add(ABOUT,"Help","getting started");
         if(legacyToken)rows(ABOUT,"Remove old update token");
     }
     private static String fold(String s){

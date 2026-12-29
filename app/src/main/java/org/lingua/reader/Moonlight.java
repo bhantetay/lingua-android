@@ -15,9 +15,8 @@ final class Moonlight extends Atmosphere {
     float u=.7f,v=.24f;
     private float scale=1;
     final NightFlight owl;
-    boolean sheltered;
     final float[] glints=new float[8];
-    float fog,water,lift,drift;
+    float fog,water,nearWater,lift,drift;
     float radius(){
         return preview?min(height*.135f,width*.09f):scale*min(22,min(width*.063f,height*.064f));
     }
@@ -92,6 +91,7 @@ final class Moonlight extends Atmosphere {
         mist=(float)(t*.0019+.009*sin(t*.15));
         fog=(float)(t*.009+.019*sin(t*.17)+.014*cos(t*.23));
         water=(float)(.006*t+.004*sin(.46*t));
+        nearWater=(float)(.014*t+.003*sin(.92*t)+.004*cos(.53*t));
         lift=(float)(sin(t*.64)+.52*sin(t*1.41));
         drift=(float)(.7*sin(.84*t)+.38*cos(1.25*t));
         for(int i=0;i<glints.length;i++){

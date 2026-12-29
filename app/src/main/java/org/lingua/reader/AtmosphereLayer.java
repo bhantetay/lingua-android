@@ -30,7 +30,7 @@ final class AtmosphereLayer extends View {
         Runnable phaseCaption;
         float focus;
         View panel;
-        boolean dirty=true,reading,matchInk;
+        boolean dirty=true,reading,matchInk,preview;
         Scene(Atmosphere model,int level,int palette,float focus){
             this.model=model;this.level=level;this.palette=palette;this.focus=focus;
         }
@@ -242,9 +242,8 @@ final class AtmosphereLayer extends View {
             adjusting|=layer.adjusting;
         }
         boolean editing=content.findFocus() instanceof EditText;
-        if(model instanceof Moonlight moon)
-            moon.sheltered=scene.reading||scene.layers.size()>1||scene.panel!=null||editing||!active;
-        if(model instanceof Galaxy sky)sky.sheltered=scene.reading||scene.layers.size()>1||scene.panel!=null;
+        model.sheltered=scene.preview||scene.reading||scene.layers.size()>1||scene.panel!=null||
+            editing||!active||model.saturated();
         float attention=editing?.04f:scene.focus;
         if(model instanceof Fireflies swarm){
             boolean crossing=scene.tabDirection!=0&&scene.layers.size()==1&&!editing&&allowed();
@@ -482,7 +481,13 @@ final class AtmosphereLayer extends View {
             if(f.y<lower||f.y>=clipBottom)continue;
             float gap=model.clearance(f.x,f.y);
             if(gap<1.4f)continue;
-            float energy=min(1,f.shine)*min(1,(gap-1.4f)/1.15f)*(scene.layers.size()>1?.78f:1);
+            // Only a real window edge can clip the halo. Text and view padding
+            // still get the full soft falloff around each perch.
+            float edge=min(min(f.x-x0,x0+getWidth()/density-f.x),
+                min(f.y-lower,min(clipBottom,y0+getHeight()/density-content.getPaddingBottom()/density)-f.y));
+            float fade=clip(edge/12,0,1);
+            float energy=min(1,f.shine)*min(1,(gap-1.4f)/1.15f)*(scene.layers.size()>1?.78f:1)*fade*fade*(3-2*fade);
+            if(energy<.003f)continue;
             float radius=(12+11*f.depth)*(.73f+.4f*energy);
             int colour=f.colour(scene.palette);
             c.save();
@@ -493,7 +498,7 @@ final class AtmosphereLayer extends View {
             float close=1-min(1,gap/radius);
             if(close>0)brushes.put(c,LightBrushes.LIGHT+colour,0,0,radius,round(39*energy*close));
             brushes.put(c,LightBrushes.LIGHT+colour,0,0,min(radius,gap),round(energy*(233-39*close)));
-            float space=min(gap,min(f.y-lower,clipBottom-f.y));
+            float space=min(gap,edge);
             if(f.perched()){
                 // A fine point of contact stays fixed as the thorax rocks.
                 light.setColor(0xffffdf9a);light.setStrokeWidth(.48f);

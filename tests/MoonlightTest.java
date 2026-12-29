@@ -53,7 +53,7 @@ public class MoonlightTest {
         a.follow(true);a.clock(time(dates[0]));assert a.phase.lit<.005;
         a.clock(time(dates[2]));assert a.phase.lit>.995;
         a.settle(55,1);b.settle(55,1);
-        float begin=a.cloud,water=a.water,fog=a.fog;
+        float begin=a.cloud,near=a.nearWater,water=a.water,fog=a.fog;
         int turns=0;
         float[] brightest=new float[a.glints.length];
         for(int i=0;i<6000;i++){
@@ -71,12 +71,13 @@ public class MoonlightTest {
             assert a.veil>=0&&a.veil<=1&&a.ripple>=0&&a.ripple<=1;
         }
         assert a.cloud-begin>3&&turns>30;
+        assert a.nearWater-near>2*(a.water-water);
         assert a.water-water>3&&a.fog-fog>4;
         for(float peak:brightest)assert peak>.93f;
-        float still=a.sway;water=a.water;fog=a.fog;
+        float still=a.sway;near=a.nearWater;water=a.water;fog=a.fog;
         float star=a.glints[0],lift=a.lift;
         a.breeze(0);a.step(1);assert a.delay()==0&&a.sway==still;
-        assert a.water==water&&a.fog==fog&&a.lift==lift&&a.glints[0]==star;
+        assert a.nearWater==near&&a.water==water&&a.fog==fog&&a.lift==lift&&a.glints[0]==star;
         a.breeze(100);a.settle(55,.25f);assert a.delay()>b.delay();
         a.settle(55,.04f);a.step(2);assert a.delay()==0&&a.sway==still;
         a.settle(0,1);assert a.size()==0;

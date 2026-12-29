@@ -123,7 +123,9 @@ public class MainActivity extends Activity {
             usageFilter=b.getString("usageFilter","");entryFilter=b.getString("entryFilter","");
             savedPart=b.getString("savedPart","");dateFrom=b.getString("dateFrom","");dateTo=b.getString("dateTo","");
             savedBook=b.getString("savedBook","");savedLanguage=b.getString("savedLanguage","");alphabetical=b.getBoolean("alphabetical");
-            wordQuery=b.getString("lingua:query","");wordFilter=b.getString("lingua:filter","All");if(restore==6)restorePractice();else showWords();}else if(restore==3){settingsQuery=b.getString("settingsQuery","");fromSettingsSearch=b.getBoolean("settingsResult");settingsPage(b.getInt("settingsPage",0));}else showLibrary();loadReadings();reloadSegmentationLexicon();if(b!=null)restoreImageSearch(b);receivePicture(getIntent());}
+            wordQuery=b.getString("lingua:query","");wordFilter=b.getString("lingua:filter","All");if(restore==6)restorePractice();else showWords();}else if(restore==3){settingsQuery=b.getString("settingsQuery","");fromSettingsSearch=b.getBoolean("settingsResult");settingsPage(b.getInt("settingsPage",0));}else showLibrary();loadReadings();reloadSegmentationLexicon();if(b!=null)restoreImageSearch(b);receivePicture(getIntent());
+        prepareTour(b);
+    }
     @Override protected void onSaveInstanceState(Bundle state){state.putString("libraryOrigin",libraryOrigin);state.putBoolean("browseFolders",browseFolders);state.putBoolean("searchingLibrary",searchingLibrary);state.putString("pictureTarget",pictureTarget);state.putString("cameraName",cameraName);state.putInt("settingsPage",section);if(screen==3||returnAppearance){state.putString("settingsQuery",settingsQuery);state.putBoolean("settingsResult",fromSettingsSearch);}state.putInt("lingua:screen",returnAppearance?3:screen);
         if(screen==1){
             ReaderAnchor anchor=pendingReflowAnchor!=null?pendingReflowAnchor:captureAnchor();
@@ -156,8 +158,11 @@ public class MainActivity extends Activity {
             state.putBoolean("draftTranslation",pendingTranslation);
             flushDraft();
         }
+        if(tour!=null&&tour.isShowing()){
+            state.putInt(ReadingTour.KEY,tour.model.progress());state.putBoolean("tour:replay",tour.replay);
+        }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){releasePlayback();flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();syncIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
+    @Override public void onDestroy(){if(tour!=null)tour.dismiss();releasePlayback();flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();syncIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
     private void colors(){
         bg=Design.DARK_BG;paper=Design.DARK_SURFACE;
         ink=Design.DARK_INK;muted=Design.DARK_MUTED;
@@ -927,6 +932,7 @@ public class MainActivity extends Activity {
         col.addView(hint,-2,-2);gap(col,24);
         TextView button=action(ui("Add your first book"),true,this::chooseAdd);
         button.setPadding(d(22),d(8),d(22),d(8));col.addView(button,-2,-2);
+        col.addView(link(ui("Interactive tutorial"),()->openTour(0,true)),-2,-2);
     }
     private LinearLayout emptyShelf(){
         LinearLayout col=vertical();col.setGravity(Gravity.CENTER_HORIZONTAL);gap(col,32);
@@ -2596,7 +2602,10 @@ public class MainActivity extends Activity {
         if(screen==3&&section==SettingsDirectory.ABOUT)settingsPage(section);
         boolean updateOpened=UpdateJob.OPEN.equals(getIntent().getAction());
         openUpdateNotice(getIntent());
-        if(!updateOpened)showReleaseNotes(true);
+        if(!updateOpened&&ReadingTour.valid(pendingTour)){
+            int step=pendingTour;pendingTour=ReadingTour.CLOSED;
+            openTour(step,replayTour);
+        }else if(!updateOpened&&tour==null)showReleaseNotes(true);
         automaticUpdate();schedulePrefetch();
         prefs.registerOnSharedPreferenceChangeListener(pilotListener);
         requestSync(false);
@@ -7670,6 +7679,56 @@ public class MainActivity extends Activity {
         final Glyph[] checks=new Glyph[ATMOSPHERES.length];
         AmbientMode mode=atmosphereMode();
         AtmosphereLayer.Scene sample;
+        private Encounter.Window event(){
+            return switch(mode){
+                case FIREFLIES -> Encounter.Window.DUET;
+                case GALAXY -> Encounter.Window.METEOR;
+                case STARLIGHT -> Encounter.Window.PAIR;
+                case OLD_LIBRARY -> Encounter.Window.EDDY;
+                case MOONLIGHT -> Encounter.Window.OWL;
+                case STILLNESS -> null;
+            };
+        }
+        private final TextView odds=text("",Design.LABEL,muted,false);
+        private void likelihood(int level,int detail){
+            if(mode==AmbientMode.STILLNESS){
+                odds.setText(String.join("  ·  ",ui("Chance of nothing happening"),java.text.NumberFormat.getPercentInstance().format(1)));
+                return;
+            }
+            String name=switch(mode){
+                case FIREFLIES -> "Firefly duet";
+                case GALAXY -> "Passing meteor";
+                case STARLIGHT -> "Twin stars";
+                case OLD_LIBRARY -> "Swirling dust";
+                case MOONLIGHT -> "Owl flyby";
+                default -> "";
+            };
+            boolean paused=detail==0&&mode!=AmbientMode.FIREFLIES&&mode!=AmbientMode.GALAXY;
+            android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+            paused|=!motion()||power!=null&&power.isPowerSaveMode();
+            String chance=paused?ui("Paused"):java.text.NumberFormat.getPercentInstance().format(event().percent(level)/100.0)+" "+ui("in the first 2 min");
+            odds.setText(String.join("  ·  ",ui(name),chance));
+        }
+        private void eventNote(){
+            likelihood(atmosphereLevel(mode),detailLevel(mode));
+            if(mode==AmbientMode.STILLNESS){add(details,odds);gap(details,10);return;}
+            LinearLayout row=horizontal();
+            row.setMinimumHeight(d(48));
+            weight(row,odds);
+            Glyph info=new Glyph("info",muted);
+            info.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            space(row,8);row.addView(info,d(16),d(16));
+            TextView hint=text(ui("These odds cover the first two minutes of motion on the Library or Read shelf. An event can only appear if there’s room. Books, menus and previews don’t count."),Design.LABEL,muted,false);
+            if(mode==AmbientMode.FIREFLIES)hint.append(" "+ui("Two nearby fireflies must be resting. A loop around a capital O is separate, with a 4.5–11% chance per eligible encounter."));
+            if(mode==AmbientMode.GALAXY)hint.append(" "+ui("Intensity changes the odds. A meteor needs a clear path."));
+            hint.setVisibility(View.GONE);hint.setPadding(0,0,0,d(12));
+            touch(row,Color.TRANSPARENT,Design.RADIUS,()->{
+                hint.setVisibility(hint.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+                row.setSelected(hint.getVisibility()==View.VISIBLE);
+                if(hint.isShown())hint.announceForAccessibility(hint.getText());
+            });
+            add(details,row);add(details,hint);
+        }
         void open(LinearLayout form){
             // The live sample replaces the window scene. Don't resume an
             // unfinished crossing after the reader changes their preferences.
@@ -7751,16 +7810,19 @@ public class MainActivity extends Activity {
             bookshelf.setBackground(null);
             for(int i=0;i<bookshelf.getChildCount();i++)
                 bookshelf.getChildAt(i).setVisibility(mode==AmbientMode.MOONLIGHT?View.INVISIBLE:View.VISIBLE);
+            if(odds.getParent() instanceof ViewGroup group)group.removeView(odds);
             details.removeAllViews();
             sample=null;
-            if(mode!=AmbientMode.MOONLIGHT)note(details,mode.description);
+            if(mode!=AmbientMode.MOONLIGHT)add(details,text(ui(mode.description),Design.LABEL,muted,false));
+            if(mode!=AmbientMode.MOONLIGHT)eventNote();
             if(mode==AmbientMode.STILLNESS)return;
             int start=atmosphereLevel(mode);
             sample=new AtmosphereLayer.Scene(atmosphereModel(mode,true),start,glowChoice(),1);
+            sample.preview=true;
             sample.wings=prefs.getBoolean(SHOW_WINGS,true);
             if(sample.model instanceof Moonlight moon){
                 TextView phase=text("",Design.LABEL,muted,false);
-                add(details,phase);gap(details,8);
+                add(details,phase);eventNote();
                 sample.phaseCaption=()->{
                     String value=ui(moon.phase.name())+"  ·  "+java.text.NumberFormat.getPercentInstance().format(moon.phase.lit)
                         +" "+ui("illuminated");
@@ -7777,7 +7839,7 @@ public class MainActivity extends Activity {
             SeekBar slider=playbackSlider(controls,ui("Intensity"),100,start,n->{
                 if(sample==null)return;
                 amount.setText(percent.format(n/100.0));
-                sample.level=n;sample.refresh();
+                sample.level=n;sample.refresh();likelihood(n,detailLevel(mode));
                 prefs.edit().putInt(mode.intensity,n).apply();
             });
             slider.setMin(1);add(details,controls);
@@ -7794,7 +7856,7 @@ public class MainActivity extends Activity {
                 playbackSlider(advanced,caption,100,detailLevel(mode),n->{
                     if(sample==null)return;
                     value.setText(percent.format(n/100.0));
-                    applyDetail(sample.model,n);sample.redraw();
+                    applyDetail(sample.model,n);sample.refresh();likelihood(sample.level,n);
                     prefs.edit().putInt(mode.detail,n).apply();
                 });
             }
@@ -8402,6 +8464,7 @@ public class MainActivity extends Activity {
         option(col,"What’s new",installedVersion(),()->showReleaseNotes(false));
         option(col,"Release page","GitHub",()->openUrl(OnlineBooks.RELEASE));
         category(col,"About app");
+        option(col,"Interactive tutorial","",()->openTour(0,true));
         option(col,"Help","",this::settingsHelp);
         option(col,"Typography & icon credits","",this::visualCredits);
         option(col,"Privacy policy","",this::privacyNotice);
@@ -8418,6 +8481,236 @@ public class MainActivity extends Activity {
             });
         });
     }
+    private TourSheet tour;
+    private int pendingTour=ReadingTour.CLOSED;
+    private boolean replayTour;
+
+    private void prepareTour(Bundle state){
+        if(state!=null){
+            pendingTour=state.getInt(ReadingTour.KEY,ReadingTour.CLOSED);
+            replayTour=state.getBoolean("tour:replay");
+            return;
+        }
+        Intent intent=getIntent();
+        boolean launcher=Intent.ACTION_MAIN.equals(intent.getAction())&&intent.getData()==null;
+        int progress=prefs.getInt(ReadingTour.KEY,Integer.MIN_VALUE);
+        boolean fresh=false;
+        if(progress==Integer.MIN_VALUE&&books.isEmpty()&&vocab.length()==0&&!prefs.contains("release:seen")){
+            try{
+                android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
+                fresh=info.firstInstallTime==info.lastUpdateTime;
+            }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+        }
+        pendingTour=ReadingTour.launch(launcher,fresh,progress);
+    }
+    private void openTour(int progress,boolean replay){
+        if(tour!=null||isFinishing()||isDestroyed())return;
+        tour=new TourSheet(progress,replay);
+        tour.open();
+    }
+
+    /** An isolated practice sheet. It never invokes import, copy, sync or review actions. */
+    private final class TourSheet extends Dialog {
+        final ReadingTour model;
+        final boolean replay,thai="ไทย".equals(prefs.getString("settings:language","English"));
+        final LinearLayout shell=vertical(),page=vertical();
+        final ScrollView scroller=studioScroll(page);
+        final TextView counter=eyebrow("");
+        final LinearLayout footer=horizontal(),art=vertical();
+        final Configuration config=getResources().getConfiguration();
+        final boolean wide=config.screenWidthDp>=575&&config.screenHeightDp<500;
+        TourSheet(int code,boolean replay){
+            super(MainActivity.this);
+            this.replay=replay;model=new ReadingTour(code);
+            requestWindowFeature(Window.FEATURE_NO_TITLE);
+            setCanceledOnTouchOutside(false);
+            setOnCancelListener(v->complete());
+            setOnDismissListener(v->{if(tour==this)tour=null;});
+        }
+        String say(String english,String translation){return thai?translation:english;}
+        void open(){
+            shell.setBackground(sheetShape());
+            LinearLayout top=horizontal();top.setPadding(d(20),d(4),d(8),0);
+            weight(top,counter);
+            top.addView(link(replay?say("Close","ปิด"):say("Skip","ข้าม"),this::complete));
+            add(shell,top);divider(shell);
+            scroller.setVerticalScrollBarEnabled(true);
+            page.setPadding(d(20),0,d(20),d(16));
+            if(wide){
+                LinearLayout spread=horizontal();
+                spread.addView(art,new LinearLayout.LayoutParams(0,-1,.32f));
+                spread.addView(scroller,new LinearLayout.LayoutParams(0,-1,.68f));
+                shell.addView(spread,new LinearLayout.LayoutParams(-1,0,1));
+            }else shell.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
+            footer.setPadding(d(12),d(8),d(20),d(12));
+            divider(shell);add(shell,footer);
+            setContentView(shell);
+            display(false);
+            // Keep the underlying shelf in place. The illustration is the only scene here.
+            int height=getResources().getDisplayMetrics().heightPixels;
+            showSheet(this,Math.min(d(660),height-d(72)),false);
+        }
+        void remember(){
+            if(!replay)prefs.edit().putInt(ReadingTour.KEY,model.progress()).apply();
+        }
+        void complete(){
+            if(!replay)prefs.edit().putInt(ReadingTour.KEY,ReadingTour.CLOSED).apply();
+            if(isShowing())dismiss();
+        }
+        @Override public void onBackPressed(){
+            if(model.back())display(true);else complete();
+        }
+        void advance(){
+            if(!model.next()){complete();return;}
+            display(true);
+        }
+        String announcement;
+        void title(String heading,String body){
+            announcement=heading;
+            add(page,heading(heading));gap(page,9);
+            TextView note=text(body,Design.BODY,muted,false);
+            note.setLineSpacing(d(3),1.08f);add(page,note);gap(page,22);
+        }
+        void primary(String label){
+            if(model.page()!=ReadingTour.LANGUAGE){
+                footer.addView(link(say("Back","ย้อนกลับ"),this::onBackPressed));space(footer,12);
+            }else space(footer,8);
+            TextView next=action(label,true,this::advance);
+            weight(footer,next);
+        }
+        void sample(String label,String value){
+            divider(page);gap(page,14);add(page,eyebrow(label));gap(page,6);
+            TextView line=text(value,Design.WORD,ink,false);line.setLineSpacing(d(3),1.07f);
+            add(page,line);gap(page,10);
+        }
+        void languages(){
+            title(say("From page to practice","จากหน้าหนังสือสู่การฝึกฝน"),
+                say("Follow one word from a book to a flashcard. Pick a language for this example. Your own settings will stay the same.",
+                    "ลองนำคำจากหนังสือไปฝึกด้วยบัตรคำ เลือกภาษาสำหรับตัวอย่างนี้ การตั้งค่าของคุณจะคงเดิม"));
+            for(int row=0;row<2;row++){
+                LinearLayout pair=horizontal();
+                for(int col=0;col<2;col++){
+                    int i=row*2+col;
+                    ReadingTour.Passage p=ReadingTour.SAMPLES[i];
+                    boolean chosen=p==model.passage();
+                    TextView item=action((chosen?"✓  ":"")+(thai?p.thai:p.language),false,()->{
+                        model.choose(i);display(false);
+                    });
+                    item.setSelected(chosen);item.setTextColor(chosen?accent:muted);
+                    item.setContentDescription(thai?p.thai:p.language);
+                    weight(pair,item);
+                }
+                add(page,pair);divider(page);
+            }
+            gap(page,12);
+            add(page,text(say("For your books, choose Settings → Languages.","สำหรับหนังสือของคุณ ไปที่การตั้งค่า → ภาษา"),Design.LABEL,muted,false));
+            primary(say("Try a passage","ลองอ่านข้อความ"));
+        }
+        void display(boolean moved){
+            remember();
+            page.removeAllViews();footer.removeAllViews();
+            counter.setText(String.format(java.util.Locale.getDefault(),"SerenReader   ·   %d / 6",model.chapter()));
+            TourArt illustration=new TourArt(MainActivity.this,model.chapter());
+            if(wide){
+                art.removeAllViews();art.addView(illustration,-1,-1);
+            }else{
+                int h=config.screenHeightDp;
+                page.addView(illustration,-1,d(h<500?64:h<680||config.fontScale>1.25f?90:126));
+            }
+            gap(page,wide?12:6);
+            ReadingTour.Passage p=model.passage();
+            String language=thai?p.thai:p.language;
+            String answer=thai&&!p.language.equals("Thai")?"พระจันทร์":p.meaning;
+            String demo=say("Sample","ตัวอย่าง");
+            switch(model.page()){
+                case ReadingTour.LANGUAGE -> languages();
+                case ReadingTour.PASTE -> {
+                    title(say("Add something to read","เพิ่มเรื่องที่จะอ่าน"),
+                        say("In Library, use + to import a book, paste text or browse free books. Try pasting this sample here.",
+                            "ในคลัง แตะ + เพื่อนำเข้าหนังสือ วางข้อความ หรือเลือกหนังสือฟรี ลองวางตัวอย่างนี้"));
+                    sample(demo+"  ·  "+language,p.sentence);
+                    add(page,text(say("This example stays in the tutorial.","ตัวอย่างนี้อยู่ในบทแนะนำเท่านั้น"),Design.LABEL,muted,false));
+                    primary(say("Paste sample","วางตัวอย่าง"));
+                }
+                case ReadingTour.WORD -> {
+                    title(say("Meet a new word","พบคำใหม่"),
+                        say("Tap the underlined word to look it up. In a book you can also select a phrase.",
+                            "แตะคำที่ขีดเส้นใต้เพื่อดูความหมาย ในหนังสือคุณเลือกได้ทั้งวลี"));
+                    divider(page);gap(page,14);
+                    TextView phrase=text(p.sentence,Design.WORD,ink,false);
+                    int start=p.sentence.indexOf(p.word),end=start+p.word.length();
+                    android.text.SpannableString line=new android.text.SpannableString(p.sentence);
+                    line.setSpan(new android.text.style.UnderlineSpan(),start,end,0);
+                    line.setSpan(new android.text.style.ForegroundColorSpan(accent),start,end,0);
+                    phrase.setText(line);phrase.setMinHeight(d(56));phrase.setGravity(Gravity.CENTER_VERTICAL);
+                    phrase.setContentDescription(p.sentence+". "+say("Look up ","ดูความหมาย ")+p.word);
+                    touch(phrase,Color.TRANSPARENT,Design.RADIUS,this::advance);add(page,phrase);
+                    primary(say("Look up ","ดูความหมาย ")+p.word);
+                }
+                case ReadingTour.SAVE -> {
+                    title(say("Keep the word","เก็บคำนี้ไว้"),
+                        say("Add a word to your personal dictionary. Its sentence helps you remember where you found it.",
+                            "เพิ่มคำลงในพจนานุกรมส่วนตัว ประโยคตัวอย่างช่วยให้คุณจำได้ว่าพบคำนี้ที่ไหน"));
+                    sample(language+"  ·  "+demo,p.word+"   ·   "+answer);
+                    add(page,text(p.sentence,Design.BODY,muted,false));
+                    primary(say("Add to dictionary","เพิ่มลงพจนานุกรม"));
+                }
+                case ReadingTour.COPY -> {
+                    title(say("Ask about a word","ค้นคว้าคำศัพท์"),
+                        say("In Dictionary → Research, copy a prompt and paste it into ChatGPT yourself. Check what you share first.",
+                            "ในพจนานุกรม → ค้นคว้า คัดลอกคำสั่งแล้วนำไปวางใน ChatGPT ด้วยตนเอง ตรวจสอบข้อมูลก่อนส่ง"));
+                    sample(say("Sample prompt","คำสั่งตัวอย่าง"),say("What does “","คำว่า “")+p.word+say("” mean here?","” ในที่นี้หมายถึงอะไร"));
+                    add(page,text(p.sentence,Design.BODY,ink,false));gap(page,12);
+                    add(page,text(say("Practice only. Your clipboard stays untouched and nothing is sent.","การฝึกนี้ไม่ใช้คลิปบอร์ดและไม่ส่งข้อมูล"),Design.LABEL,muted,false));
+                    primary(say("Copy sample prompt","คัดลอกคำสั่งตัวอย่าง"));
+                }
+                case ReadingTour.REPLY -> {
+                    title(say("Bring the answer back","นำคำตอบกลับมา"),
+                        say("Copy the full reply in ChatGPT, then return to Research and paste it for review. Here’s a reply to practise with.",
+                            "คัดลอกคำตอบทั้งหมดจาก ChatGPT แล้วกลับมาวางในหน้าค้นคว้าเพื่อตรวจสอบ ลองใช้คำตอบตัวอย่างนี้"));
+                    sample(say("Sample reply","คำตอบตัวอย่าง"),p.word+"   ·   "+answer);
+                    add(page,text(say("The natural satellite of Earth.","ดาวบริวารตามธรรมชาติของโลก"),Design.BODY,muted,false));
+                    primary(say("Paste sample reply","วางคำตอบตัวอย่าง"));
+                }
+                case ReadingTour.REVIEW -> {
+                    title(say("Check the meaning","ตรวจความหมาย"),
+                        say("Does this meaning fit the sentence? AI can be wrong. Edit or reject a suggestion before saving it.",
+                            "ความหมายตรงกับประโยคหรือไม่ AI อาจผิดพลาดได้ แก้ไขหรือปฏิเสธคำแนะนำก่อนบันทึก"));
+                    sample(say("Proposed meaning","ความหมายที่เสนอ"),p.word+"   ·   "+answer);
+                    add(page,text(p.sentence,Design.BODY,muted,false));gap(page,6);
+                    add(page,text(say("Only the practice card will change.","เปลี่ยนเฉพาะบัตรคำตัวอย่าง"),Design.LABEL,muted,false));
+                    primary(say("Accept meaning","ยอมรับความหมาย"));
+                }
+                case ReadingTour.CARD,ReadingTour.ANSWER -> {
+                    boolean reveal=model.page()==ReadingTour.ANSWER;
+                    title(say("Try a flashcard","ลองฝึกด้วยบัตรคำ"),
+                        say("In Dictionary → Study, open Flashcards. Recall the word before you reveal its meaning.",
+                            "ในพจนานุกรม → ฝึกฝน เปิดบัตรคำ ลองนึกถึงความหมายก่อนดูคำตอบ"));
+                    sample(say("Practice card","บัตรคำตัวอย่าง"),p.word);
+                    if(reveal){add(page,text(answer,Design.WORD,accent,true));gap(page,6);}
+                    add(page,text(p.sentence,Design.BODY,muted,false));
+                    primary(reveal?say("Continue","ถัดไป"):say("Show answer","ดูคำตอบ"));
+                }
+                case ReadingTour.END -> {
+                    title(say("Ready to read","พร้อมอ่านแล้ว"),
+                        say("Open Library to add your own book. Download dictionaries in Settings → Languages for offline lookup.",
+                            "เปิดคลังเพื่อเพิ่มหนังสือของคุณ ดาวน์โหลดพจนานุกรมในการตั้งค่า → ภาษาเพื่อใช้งานออฟไลน์"));
+                    divider(page);gap(page,14);add(page,sectionTitle(say("Optional sync","ซิงค์เมื่อคุณต้องการ")));gap(page,6);
+                    add(page,text(say("To share selected dictionary entries with Google Sheets, connect a Google account under Settings → Research & sync. You can read and save words without an account.",
+                        "หากต้องการแชร์รายการกับ Google ชีต ให้เชื่อมต่อบัญชี Google ในการตั้งค่า → ค้นคว้าและซิงค์ คุณอ่านและบันทึกคำได้โดยไม่ต้องมีบัญชี"),Design.BODY,muted,false));
+                    gap(page,14);
+                    add(page,text(say("Replay in Settings → About & updates.","ดูอีกครั้งในการตั้งค่า → เกี่ยวกับและอัปเดต"),Design.LABEL,accent,false));
+                    primary(say("Done","เสร็จสิ้น"));
+                }
+            }
+            if(moved){
+                scroller.scrollTo(0,0);
+                enter(page,6,false,170);
+                if(isShowing())page.announceForAccessibility(announcement);
+            }
+        }
+    }
+
     private void settingsHelp(){
         LinearLayout form=studioForm();
         for(String[] pair:new String[][]{

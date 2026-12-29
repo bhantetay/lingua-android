@@ -38,8 +38,11 @@ final class Fireflies extends Atmosphere {
     private float activity,quiet,time,focus=1,still;
     private int count;
     private float nextLoop=24;
+    final Encounter duet;
+    private Fly first,second;
     Fireflies(long seed){
         random=new Random(seed);
+        duet=new Encounter(seed,4.6f,Encounter.Window.DUET);
         for(int i=0;i<flies.length;i++)flies[i]=new Fly(random);
     }
     int size(){return count;}
@@ -344,6 +347,27 @@ final class Fireflies extends Atmosphere {
         if(clearance(x,y)<4)return false;
         f.toX=x;f.toY=y;return true;
     }
+    // Two neighbours answer once. Neither leaves its perch to make this happen.
+    private void answer(float dt){
+        if(duet.starts(dt,openShelf(focus)&&count>=2)){
+            int pairs=0;
+            for(int i=0;i<count;i++)for(int j=0;j<i;j++){
+                Fly a=flies[i],b=flies[j];
+                if(a.flying()||b.flying()||a.wait<4.6f||b.wait<4.6f)continue;
+                double d=hypot(a.x-b.x,a.y-b.y);
+                if(d<29||d>158||clearance(a.x,a.y)<2||clearance(b.x,b.y)<2)continue;
+                if(duet.pick(++pairs)==0){first=a;second=b;}
+            }
+            if(pairs==0)duet.cancel();
+        }
+        if(!duet.active())return;
+        if(first.flying()||second.flying()||clearance(first.x,first.y)<2||clearance(second.x,second.y)<2){
+            duet.cancel();return;
+        }
+        float gain=(.28f+.42f*activity)*focus;
+        first.shine+=duet.pulse(0,2.65f)*gain*max(0,1-first.shine);
+        second.shine+=duet.pulse(1.66f,2.9f)*gain*max(0,1-second.shine);
+    }
     void step(float seconds){
         float dt=clip(seconds,0,.05f);
         time+=dt;still+=dt;quiet=max(0,quiet-dt);
@@ -375,6 +399,7 @@ final class Fireflies extends Atmosphere {
             f.shine=(float)((.25+.75*pulse*pulse)*warmth*(.7+.65*activity)*(.65+.35*f.depth)*(.46+.54*focus)*(1-.52*calm));
             if(f.circling)f.shine=max(f.shine,.32f+.18f*activity);
         }
+        answer(dt);
     }
     // A resting fly leans around its feet. A hovering one rides the air.
     // Never accumulate offsets into its anchor or the next leg of its flight.

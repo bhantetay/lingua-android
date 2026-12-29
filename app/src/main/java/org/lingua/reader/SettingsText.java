@@ -242,6 +242,18 @@ final class SettingsText {
             case "Update notifications":return "การแจ้งเตือนอัปเดต";
             case "What’s new":return "มีอะไรใหม่";
             case "Help":return "วิธีใช้";
+            case "Paused":return "หยุดชั่วคราว";
+            case "Interactive tutorial":return "บทแนะนำแบบโต้ตอบ";
+            case "Chance of nothing happening":return "โอกาสที่ไม่มีอะไรเกิดขึ้น";
+            case "Firefly duet":return "หิ่งห้อยส่งแสงตอบกัน";
+            case "Passing meteor":return "ดาวตกพาดผ่าน";
+            case "Twin stars":return "ดาวคู่";
+            case "Swirling dust":return "ฝุ่นหมุนวน";
+            case "Owl flyby":return "นกฮูกบินผ่าน";
+            case "in the first 2 min":return "ใน 2 นาทีแรก";
+            case "These odds cover the first two minutes of motion on the Library or Read shelf. An event can only appear if there’s room. Books, menus and previews don’t count.":return "โอกาสครั้งแรกในช่วง 2 นาทีที่เปิดหน้าคลังหรือหน้าอ่าน ต้องเปิดการเคลื่อนไหวและมีพื้นที่ว่างเพียงพอ ไม่นับเวลาในหนังสือ เมนู และตัวอย่าง";
+            case "Two nearby fireflies must be resting. A loop around a capital O is separate, with a 4.5–11% chance per eligible encounter.":return "ต้องมีหิ่งห้อยสองตัวพักอยู่ใกล้กัน ส่วนการบินวนรอบตัว O มีโอกาสแยกต่างหาก 4.5–11% เมื่อเงื่อนไขเหมาะสม";
+            case "Intensity changes the odds. A meteor needs a clear path.":return "ความเข้มมีผลต่อโอกาสเกิดดาวตก และต้องมีพื้นที่ว่างตามแนวการเคลื่อนที่";
             case "Remove old update token":return "ลบโทเคนอัปเดตเดิม";
             case "Recommended":return "แนะนำ";
             case "Alphabet order":return "ตามลำดับอักษร";

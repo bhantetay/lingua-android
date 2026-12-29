@@ -41,6 +41,8 @@ Device checks include comparing matched and unmatched text with both Android sys
 
 Open Settings → Atmosphere for the six illustrated choices and one live preview. Changes save as you go. A wide phone in landscape keeps the preview beside the controls. Reader appearance now opens from Settings → Reading. Closing the preview returns to Reading.
 
+The small line under each atmosphere shows the probability of the first opportunity for an encounter in two active minutes on Library or Read. Tap for details. A firefly duet needs two resting neighbours, a meteor needs a clear path and twin stars need open sky. A passing draught can curl dust in The Old Library and a distant owl can cross the moonlit lake. The odds describe a fresh session. They do not reset with every tab switch. Books, previews and sheets do not advance these clocks. Stillness has a 100% chance of nothing happening.
+
 Fireflies → Advanced has two independent options. Show wings is on initially. Follow between tabs is off initially. When enabled, the same fireflies catch up from the side of the previous tab in stages, varying with their height, pace and whether they were resting. Reversing direction replaces the unfinished journey. Opening a book, navigating within a tab and opening a sheet do not start one.
 
 Settings → Atmosphere → Advanced has separate choices for Fireflies, Galaxy, Starlight, The Old Library and Moonlight. Show in open books can exclude a book and its word panel. Use Library intensity in Read brings the Library strength to the Read shelf and, when reading effects are enabled, plain Classic pages. With this option off, the shelf and reader retain their quieter levels. The book's own style takes priority even at full intensity. Match book cover, wallpaper, a custom background colour or another theme suspends both the backdrop and foreground in the book. Switching back to Classic with no other background choice restores the selected atmosphere. Changing typography alone leaves it in place.
@@ -54,7 +56,7 @@ Moonlight starts at 55% intensity. Settings → Atmosphere → Moonlight shows t
 
 Breeze starts at 60%. It controls how quickly the clouds, branches and reflections move. Zero holds the weather still while the lunar phase keeps updating. In a book the disc gives way to diffuse light so that the ink stays legible.
 
-The moon uses offline colour and elevation maps from [NASA’s CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). Its shadow blends into the sky. On a scrolling shelf the moon uses a gap in the fixed header, leaving room for every title to pass. The water ripples, ground fog moves behind the nearest trees and a handful of stars twinkle independently. On rare occasions a distant owl crosses the Library or Read shelf. There are no encounters in open books, menus or the settings preview.
+The moon uses offline colour and elevation maps from [NASA’s CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). Its shadow blends into the sky. On a scrolling shelf the moon uses a gap in the fixed header, leaving room for every title to pass. Overlapping ripples move faster in the foreground and stretch the reflection, ground fog moves behind the nearest trees and a handful of stars twinkle independently. On rare occasions a distant owl crosses the Library or Read shelf. There are no encounters in open books, menus or the settings preview.
 
 ### Reading colours for atmospheres
 

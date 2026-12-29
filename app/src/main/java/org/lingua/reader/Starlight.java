@@ -32,12 +32,15 @@ final class Starlight extends Atmosphere {
     private float time,next,focus,level,still,twinkle=DEFAULT_TWINKLE*.01f;
     private int count,last=-1;
     private boolean changing;
+    final Encounter pair;
+    private Point lead,reply;
 
     Starlight(long seed){this(seed,System.nanoTime());}
     Starlight(long seed,long motionSeed){
         Random field=new Random(seed^0x51a7e57aL);
         for(int i=0;i<LIMIT;i++)points[i]=new Point(field,i==0?null:points[i-1]);
         timing=new Random(motionSeed);
+        pair=new Encounter(motionSeed,7,Encounter.Window.PAIR);
         next=.4f+timing.nextFloat()*.85f;
     }
     int size(){return count;}
@@ -80,7 +83,23 @@ final class Starlight extends Atmosphere {
         if(height>200&&timing.nextFloat()<.32f)spacing+=7+timing.nextFloat()*13;
         next=time+spacing/((.56f+.8f*level)*max(.5f,focus));
     }
+    private void neighbours(){
+        int matches=0;
+        for(int i=0;i<count;i++){
+            Point a=points[i];
+            if(a.gap<8||a.light<.58f||a.end>time)continue;
+            for(int j=0;j<i;j++){
+                Point b=points[j];
+                if(b.gap<8||b.light<.58f||b.end>time)continue;
+                double gap=hypot(a.x-b.x,a.y-b.y);
+                if(gap>54||gap<10)continue;
+                if(pair.pick(++matches)==0){lead=a;reply=b;}
+            }
+        }
+        if(matches==0)pair.cancel();
+    }
     private void illuminate(){
+        if(pair.active()&&(!openShelf(focus)||twinkle==0||lead.gap<6||reply.gap<6))pair.cancel();
         boolean reading=focus<=.26f;
         float calm=reading?clip(still/25,0,1):0;
         float exposure=(.33f+.64f*level)*(.37f+.63f*focus)*(1-.66f*calm);
@@ -94,6 +113,10 @@ final class Starlight extends Atmosphere {
                 fade=t*t*(3-2*t)*twinkle*p.depth*focus*(1-calm);
                 changing=true;
             }
+            if(pair.active()&&(p==lead||p==reply)){
+                fade=max(fade,pair.pulse(p==lead?0:2.1f,4.8f)*twinkle*focus);
+                changing=true;
+            }
             float edge=clip((p.gap-1)/4,0,1);
             p.alpha=exposure*p.light*edge*edge*(3-2*edge)*(1-fade);
             p.radius=p.size*(1-.58f*fade);
@@ -103,7 +126,8 @@ final class Starlight extends Atmosphere {
         if(delay()==0)return;
         float dt=clip(seconds,0,changing?.25f:1.65f);
         time+=dt;still+=dt;
-        if(twinkle>0&&time>=next&&focus>.26f)choose();
+        if(pair.starts(dt,twinkle>0&&openShelf(focus)))neighbours();
+        if(twinkle>0&&time>=next&&focus>.26f&&!pair.active())choose();
         illuminate();
     }
     int delay(){

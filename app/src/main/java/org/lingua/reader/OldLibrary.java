@@ -26,6 +26,8 @@ final class OldLibrary extends Atmosphere {
     private final Mote[] motes=new Mote[LIMIT];
     private float dust=DEFAULT_DUST*.01f,level,focus,quiet;
     private double time;
+    final Encounter eddy;
+    private float centreX,centreY,spin;
     LibrarySun sun;
     private LibrarySun destination;
     private final LibrarySun origin=new LibrarySun();
@@ -63,6 +65,7 @@ final class OldLibrary extends Atmosphere {
 
     OldLibrary(long seed){
         Random random=new Random(seed);
+        eddy=new Encounter(seed,9,Encounter.Window.EDDY);
         for(int i=0;i<LIMIT;i++)motes[i]=new Mote(random);
     }
     int size(){return count;}
@@ -129,6 +132,19 @@ final class OldLibrary extends Atmosphere {
             return;
         }
         quiet+=dt;time+=dt;
+        if(eddy.starts(dt,openShelf(focus))){
+            int open=0;
+            for(int i=0;i<count;i++){
+                Mote p=motes[i];
+                float x=p.x+21*p.drift,y=p.y-18;
+                if(p.alpha<.04f||clearance(x,y)<18)continue;
+                if(eddy.pick(++open)==0){centreX=x;centreY=y;}
+            }
+            if(open==0)eddy.cancel();
+            else spin=eddy.pick(2)==0?1:-1;
+        }
+        if(eddy.active()&&clearance(centreX,centreY)<12)eddy.cancel();
+        float current=spin*eddy.pulse(0,9);
         float ease=(float)exp(-dt*2.1);
         float speed=(.62f+.38f*focus)*(focus<=.26f?max(0,1-quiet/25):1);
         for(int i=0;i<count;i++){
@@ -148,6 +164,14 @@ final class OldLibrary extends Atmosphere {
                 float thermal=Lamplight.soft((p.u-.90f)*8)*Lamplight.soft((p.v-.24f)*5)
                     +Lamplight.soft((p.u-.16f)*9)*Lamplight.soft((p.v-.64f)*5);
                 vy-=thermal*(1-sun.day)*fire()*2.25f;
+            }
+            // A passing draught curls nearby dust, then releases it with its
+            // existing inertia. The centre rises and the outer flow dies away.
+            if(current!=0){
+                float dx=p.x-centreX,dy=p.y-centreY+1.7f*eddy.age;
+                float falloff=max(0,1-(dx*dx+dy*dy)/8100);
+                float turn=.19f*current*falloff*falloff;
+                vx-=turn*dy;vy+=turn*dx;
             }
             float follow=dt/(dt+.22f+.52f*p.weight);
             p.vx+=(vx*rate-p.vx)*follow;

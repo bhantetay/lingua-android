@@ -37,6 +37,10 @@ abstract class Atmosphere {
     private int areaCount;
     private boolean full;
     float width,height,top,bottom;
+    boolean sheltered;
+    boolean openShelf(float focus){
+        return !sheltered&&!full&&focus>=.7f&&width>=180&&bottom-top>=200;
+    }
     abstract void settle(int level,float focus);
     abstract void disturb(float left,float low,float right,float high,float dy,boolean panel);
     abstract void step(float seconds);

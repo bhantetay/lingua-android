@@ -214,12 +214,16 @@ final class MoonBackdrop extends Drawable {
         bitmap(c,image.windows,w*116/400-cabinWidth*.5f,shore-landH*54/640,cabinWidth,landH*128/640,
             gain*moon.warmth*(.21f+.78f*warmth));
         float tail=min(w*.5f,h*.48f),depth=h-shore;
-        drift(c,image.waves,w,depth*(.98f+.016f*moon.lift),moon.water,shore,room*(book?.17f:.31f));
+        // Two feathered bands share the same tile. The nearer crests move
+        // faster and meet the distant ones under the broken silver trail.
+        drift(c,image.waves,w,depth*(.64f+.016f*moon.lift),moon.water,shore,room*(book?.11f:.32f));
+        drift(c,image.waves,w,depth*(.78f+.023f*moon.drift),moon.nearWater,
+            shore+depth*(.21f-.012f*moon.lift),room*(book?.09f:.29f));
         for(int i=0;i<2;i++){
             float fade=i==0?moon.ripple:1-moon.ripple;
             float wave=i==0?moon.lift:-moon.drift;
-            float width=tail*(1+.035f*wave);
-            bitmap(c,image.silver[i],x-width*.5f+tail*wave*.009f,shore,width,depth*(1+.026f*wave),
+            float width=tail*(1+.054f*wave);
+            bitmap(c,image.silver[i],x-width*.5f+tail*wave*.016f,shore,width,depth*(1+.043f*wave),
                 light*moon.reflection*(.17f+.78f*fade)*(moon.preview?1:book?.25f:.64f));
         }
         bitmap(c,image.foreground,0,shore+landH*(.5f-MoonGarden.SHORE),w,landH*.5f,gain);

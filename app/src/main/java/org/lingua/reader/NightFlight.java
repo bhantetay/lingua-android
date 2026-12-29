@@ -12,7 +12,7 @@ final class NightFlight {
     float direction,x,y,wing,bank,opacity;
     NightFlight(long seed){
         random=new Random(seed);
-        wait=90+random.nextDouble()*3000;
+        wait=Encounter.Window.OWL.waitTime(random);
     }
     void step(float seconds){
         if(!flying){

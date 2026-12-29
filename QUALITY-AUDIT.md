@@ -111,3 +111,14 @@ Check that a transparent touch area has no artificial ledge. Test ellipses, Thai
 ### Fireflies between tabs
 
 Under Settings → Atmosphere, select Fireflies and open Advanced. Show wings starts on. Switch it off and check for the same lights, motion and contacts without wings in the preview and across the app. Follow between tabs starts off. Enable it, then move from Library to Read to Dictionary to Settings. Watch the same group arrive in stages from the left. Reverse direction and check for arrivals from the right. Try rapid changes, a dialog, a search field, a rotation and another visit. A new journey replaces any unfinished one. A same-tab refresh should never trigger one. Check the stationary alternative with motion disabled or power saving active. Test with Thai labels, large text and manually styled books. Both switches are independent of reading preferences.
+
+### Interactive tutorial
+
+- Start a disposable installation from the launcher. Select a sample language, advance, press Back, rotate, leave and reopen. Check that the same example resumes. Skip or finish, restart and verify that the tour stays closed. A new install receiving an image should handle the image directly.
+- Upgrade a populated installation with a book, reading position, saved vocabulary and custom settings. The tutorial is available through Settings → About & updates and on the empty shelf. Search for “tutorial” or “walkthrough”. A replay should close back to the same screen.
+- Follow one word from a sample passage to a practice flashcard. Check the underlined word and its labelled alternative, the prompt, reply and explicit review step. Verify that clipping, keyboard focus and navigation remain usable at large type and in landscape. Exercise Thai labels and screen reader navigation.
+- Compare books, dictionary, clipboard and language settings before and after. The buttons rehearse actions entirely in the tour. There are no real prompts, AI requests, Sheets writes, practice records or demonstration books.
+
+### Occasional movement
+
+Open a list, menu, word panel, book and settings preview in each scene. Check that a pair of lights, twin stars and a passing draught only start on eligible shelves. A zero Dust, Breeze or Starlight Twinkle setting should stop its encounter. Galaxy's meteor timing follows Intensity. Verify that Stillness needs no clock. Review the text beside the controls, including the two-minute observation window and the separate capital O probability.
