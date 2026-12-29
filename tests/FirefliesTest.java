@@ -65,7 +65,7 @@ public class FirefliesTest {
         wing.wings=0;
         float folded=wing.wingSpan(10);
         wing.wings=1;
-        assert folded>0&&folded<wing.wingSpan(10)&&wing.wingSpan(10)<4;
+        assert folded>0&&folded<wing.wingSpan(10)&&wing.wingSpan(10)<5.7f;
         assert wing.wingSpan(1)==0;
         for(float gap=1.4f;gap<8;gap+=.05f)assert wing.wingSpan(gap)<gap;
         s.settle(0,1);assert s.size()==0;

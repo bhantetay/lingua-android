@@ -40,6 +40,8 @@ public class SettingsDirectoryTest {
         assert has(d,"match text to atmosphere",1,"Atmosphere")&&has(si,"ปรับสีข้อความตามบรรยากาศ",1,"Atmosphere");
         assert has(d,"lamp brightness",1,"Atmosphere")&&has(si,"ตะเกียงน้ำมัน",1,"Atmosphere");
         assert SettingsText.thai("Dust intensity").equals("ปริมาณละอองฝุ่น");
+        assert has(d,"show in open books",1,"Atmosphere")&&has(d,"use library intensity in read",1,"Atmosphere");
+        assert has(si,"แสดงเมื่อเปิดหนังสือ",1,"Atmosphere");
         assert has(d,"twinkle",1,"Atmosphere")&&has(d,"keep library intensity",1,"Atmosphere");
         assert has(si,"ระยิบระยับ",1,"Atmosphere");
         assert SettingsText.thai("Twinkle intensity").equals("ความระยิบระยับ");

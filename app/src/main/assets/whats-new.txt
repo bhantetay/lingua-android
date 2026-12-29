@@ -1,8 +1,6 @@
-The Old Library
-Sunbeams follow your date and time zone. Two oil lamps take over at dusk. The light eases into place when you return. No location access is needed.
-Dust, flames and wings
-Pages and menus stir the dust. In Advanced, preview the lamps at night, dim them or switch them off. Watch the fireflies closely for tiny wings that fold as they land.
-Reading colours
-In Reading appearance or Atmosphere → Advanced, turn on Match text to atmosphere. Each scene has its own colours for text, translations, highlights and controls. Your book style takes priority.
-Your first book
-The sample story has retired. An empty Library or Read shelf now invites you to add your first book. Your own books and saved words stay in place.
+Fireflies up close
+Look for small translucent wings in flight. Resting fireflies gently sway with their feet on the actual letters, covers and edges. Hovering lights drift in the air.
+Smoother shelves
+The Library reuses its rows and light shapes as the atmosphere moves. Scrolling and opening menus still stir nearby lights and dust.
+Reading controls
+Show in open books controls the book and its word panel. Use Library intensity in Read skips the usual dimming on the Read shelf and in enabled books. Your book’s own style wins.

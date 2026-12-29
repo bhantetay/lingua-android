@@ -11,8 +11,19 @@ abstract class Atmosphere {
         float l,t,r,b,point;
         long id;
         int kind;
+        InkEdge ink;
+        float ox,oy;
+        float roof(float x){
+            if(ink==null)return t;
+            float h=ink.height(x-ox);
+            return h==Float.POSITIVE_INFINITY?t:max(t,oy+h);
+        }
         float distance(float x,float y){
-            if(kind!=CAPITAL_O)return max(max(l-x,x-r),max(t-y,y-b));
+            if(kind!=CAPITAL_O){
+                float gap=max(max(l-x,x-r),y-b);
+                if(ink==null||gap>12||t-y>12)return max(gap,t-y);
+                return max(gap,roof(x)-y);
+            }
             // Measure to the tangent of the printed oval. A rectangular ink box
             // would hide the insect at each diagonal of an otherwise clear orbit.
             float rx=(r-l)*.5f,ry=(b-t)*.5f;
@@ -44,7 +55,15 @@ abstract class Atmosphere {
         if(areaCount==MAX_AREAS){full=true;return;}
         if(areaCount==areas.size())areas.add(new Area());
         Area a=areas.get(areaCount++);
-        a.l=l;a.t=t;a.r=r;a.b=b;a.id=id;a.kind=kind;a.point=point;
+        a.ink=null;a.l=l;a.t=t;a.r=r;a.b=b;a.id=id;a.kind=kind;a.point=point;
+    }
+    void ink(int start,InkEdge edge,float x,float y){
+        for(int i=start;i<areaCount;i++){
+            Area a=areas.get(i);
+            if(a.kind!=TEXT)continue;
+            if(edge==null){a.kind=BLOCK;continue;}
+            a.ink=edge;a.ox=x;a.oy=y;
+        }
     }
     // The moving panel hides the old geometry below its leading edge.
     void panel(float y,long id){
@@ -58,7 +77,11 @@ abstract class Atmosphere {
     }
     float clearance(float x,float y){
         float gap=min(40,min(min(x,width-x),min(y-top,bottom-y)));
-        for(int i=0;i<areaCount&&gap>0;i++)gap=min(gap,areas.get(i).distance(x,y));
+        for(int i=0;i<areaCount&&gap>0;i++){
+            Area a=areas.get(i);
+            if(y+gap<=a.t||y-gap>=a.b||x+gap<=a.l||x-gap>=a.r)continue;
+            gap=min(gap,a.distance(x,y));
+        }
         return full?0:gap;
     }
     static float clip(float x,float low,float high){return max(low,min(high,x));}

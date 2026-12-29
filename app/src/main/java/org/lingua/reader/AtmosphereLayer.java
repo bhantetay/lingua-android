@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.*;
+import android.graphics.drawable.*;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.text.Layout;
@@ -18,26 +19,18 @@ import org.lingua.reader.Fireflies.Fly;
 /** Non-interactive sibling of the actual page. Never included in a book zoom capture.
  * Dialog windows share the page's coordinates and clock. Only the top window ticks. */
 final class AtmosphereLayer extends View {
-    private static final int[] GLOW={0xfff5a735,0xffffbf42,0xffffd477,0xff89ed49,0xff62ea76,0xffb6f348};
-    private static final int[] CORE={0xffffebb1,0xffffe297,0xfffff0c2,0xffd4ff9e,0xffafffb4,0xffe8ff96};
     static final class SolidButton extends LinearLayout {
         public SolidButton(Context context){super(context);}
     }
     static final class Scene {
         final ArrayList<AtmosphereLayer> layers=new ArrayList<>();
         final Atmosphere model;
-        final Shader[] glow=new Shader[GLOW.length];
         int level,palette;
         float focus;
         View panel;
         boolean dirty=true,reading,matchInk;
         Scene(Atmosphere model,int level,int palette,float focus){
             this.model=model;this.level=level;this.palette=palette;this.focus=focus;
-            if(model instanceof Fireflies)for(int i=0;i<GLOW.length;i++){
-                int tint=GLOW[i]&0x00ffffff;
-                glow[i]=new RadialGradient(0,0,1,new int[]{GLOW[i],tint|0xad000000,tint|0x45000000,tint|0x11000000,tint},
-                    new float[]{0,.06f,.20f,.5f,1},Shader.TileMode.CLAMP);
-            }
         }
         void redraw(){
             dirty=true;
@@ -56,8 +49,8 @@ final class AtmosphereLayer extends View {
     private final Scene scene;
     private final GalaxyPlate plate;
     private final LibraryBackdrop lamp;
-    private final Shader dust;
-    private final Path wing;
+    private final LightBrushes brushes=new LightBrushes();
+    private final InkSampler sampler;
     private final View content;
     private final Atmosphere model;
     private final PowerManager power;
@@ -79,7 +72,7 @@ final class AtmosphereLayer extends View {
         Binding(TextView view,CharSequence value){super(value);label=new java.lang.ref.WeakReference<>(view);}
     }
     private final java.util.WeakHashMap<TextView,Binding> bindings=new java.util.WeakHashMap<>();
-    private final ArrayList<Binding> visibleLetters=new ArrayList<>();
+    private final ArrayList<Binding> visibleLabels=new ArrayList<>();
     private final java.util.WeakHashMap<View,Integer> offsets=new java.util.WeakHashMap<>();
     private boolean active,scheduled,adjusting;
     private float x0,y0,edge=Float.NaN,clipBottom;
@@ -94,15 +87,7 @@ final class AtmosphereLayer extends View {
         plate=model instanceof Galaxy sky&&scene.focus>.26f?
             GalaxyPlate.install(content,sky.seed,content.getBackground() instanceof android.graphics.drawable.GradientDrawable):null;
         lamp=model instanceof OldLibrary room?LibraryBackdrop.install(content,room):null;
-        dust=lamp==null?null:new RadialGradient(0,0,1,
-            new int[]{0xffffecc4,0xbcffd89b,0x46ffd08a,0x00ffc47e},new float[]{0,.36f,.73f,1},Shader.TileMode.CLAMP);
-        if(model instanceof Fireflies){
-            wing=new Path();
-            wing.moveTo(.10f,-.15f);
-            wing.cubicTo(.25f,-.69f,.66f,-.84f,.79f,-.58f);
-            wing.cubicTo(.91f,-.29f,.43f,-.12f,.10f,-.15f);
-            wing.close();
-        }else wing=null;
+        sampler=model instanceof Fireflies?new InkSampler(density):null;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(false);setClickable(false);
     }
@@ -181,11 +166,10 @@ final class AtmosphereLayer extends View {
         scene.layers.remove(this);scene.refresh();
         super.onDetachedFromWindow();
     }
-    // A same-size text replacement can skip a layout pass. Only inspect labels
-    // that actually supplied a letter to the current map.
-    private boolean replacedLetter(){
+    // A same-size text replacement can skip layout. Invalidate stale perches, too.
+    private boolean replacedLabel(){
         for(int i=0;i<scene.layers.size();i++){
-            ArrayList<Binding> visible=scene.layers.get(i).visibleLetters;
+            ArrayList<Binding> visible=scene.layers.get(i).visibleLabels;
             for(int j=0;j<visible.size();j++){
                 Binding binding=visible.get(j);
                 TextView view=binding.label.get();
@@ -206,7 +190,7 @@ final class AtmosphereLayer extends View {
         }
         if(scene.panel==null&&scene.layers.get(0)==this)lastPanel=0;
         if(!scene.dirty&&!adjusting&&SystemClock.uptimeMillis()>follow){
-            if(!(model instanceof Fireflies)||!replacedLetter())return true;
+            if(!(model instanceof Fireflies)||!replacedLabel())return true;
             scene.dirty=true;
         }
         boolean dirty=scene.dirty,wasAdjusting=adjusting;
@@ -236,7 +220,7 @@ final class AtmosphereLayer extends View {
             if(layer.lamp!=null)layer.lamp.align(main.getWidth(),main.getHeight(),x*density,y*density,scene.level,scene.focus);
             if(i>0)layer.panel(page,y,h);
             layer.adjusting=false;
-            layer.visibleLetters.clear();
+            layer.visibleLabels.clear();
             layer.map(page,x,y,0,h);
             adjusting|=layer.adjusting;
         }
@@ -259,6 +243,23 @@ final class AtmosphereLayer extends View {
     private void scrolled(View view,int offset,float x,float t,float r,float b){
         Integer prior=offsets.put(view,offset);
         if(prior!=null&&offset!=prior)model.disturb(x,t,r,b,(prior-offset)/density,false);
+    }
+    // The ripple mask defines the hit target, not the painted button.
+    private static boolean filled(Drawable background){
+        if(background==null||background.getAlpha()==0)return false;
+        if(background instanceof ColorDrawable c)return Color.alpha(c.getColor())!=0;
+        if(background instanceof GradientDrawable g){
+            android.content.res.ColorStateList color=g.getColor();
+            return color!=null&&Color.alpha(color.getDefaultColor())!=0;
+        }
+        if(background instanceof LayerDrawable layers){
+            for(int i=0;i<layers.getNumberOfLayers();i++){
+                // A tab's narrow underline doesn't paint the padded label.
+                if(layers.getId(i)==android.R.id.mask||layers.getLayerHeight(i)>0)continue;
+                if(filled(layers.getDrawable(i)))return true;
+            }
+        }
+        return false;
     }
     // Clip traversal to visible children. Custom-painted content, images, controls
     // in use and the Research illustration are opaque to the entire light.
@@ -287,14 +288,19 @@ final class AtmosphereLayer extends View {
             model.area(x,t,r,bottom,0,BLOCK);
         }else if(view instanceof TextView label){
             text(label,x,y,t,bottom,id);
+        }else if(sampler!=null&&view instanceof InkSampler.Icon&&view.getRotation()==0&&!clipped){
+            int start=model.areas();
+            model.area(x,t,r,bottom,id,TEXT);
+            model.ink(start,sampler.icon(view),x,y);
         }else if(view instanceof ViewGroup group){
             if(group instanceof RecyclerView list)scrolled(group,list.computeVerticalScrollOffset(),x,t,r,bottom);
             else if(group instanceof ScrollView||group instanceof androidx.core.widget.NestedScrollView)
                 scrolled(group,group.getScrollY(),x,t,r,bottom);
-            if(group!=content&&group.isClickable()&&group.getWidth()<=Design.TOUCH*density){
+            boolean painted=group!=content&&group.isClickable()&&(sampler==null||filled(group.getBackground()));
+            if(painted&&group.getWidth()<=Design.TOUCH*density){
                 model.area(x,t,r,bottom,id,clipped?BLOCK:RIM);return;
             }
-            if(group.isClickable()&&!clipped&&group!=content)model.area(x,y,r,y+1,id,RIM);
+            if(painted&&!clipped)model.area(x,y,r,y+1,id,RIM);
             float ox=x-group.getScrollX()/density,oy=y-group.getScrollY()/density;
             for(int i=0;i<group.getChildCount()&&!model.saturated();i++){
                 View child=group.getChildAt(i);
@@ -306,8 +312,16 @@ final class AtmosphereLayer extends View {
     }
     private void text(TextView label,float x,float y,float t,float b,long id){
         Layout layout=label.getLayout();
-        if(layout==null||layout.getLineCount()==0||label.getBackground()!=null||label.getRotation()!=0){
-            model.area(x,t,x+label.getWidth()/density,b,id,t==y?RIM:BLOCK);return;
+        boolean painted=sampler!=null?filled(label.getBackground()):label.getBackground()!=null;
+        if(layout==null||layout.getLineCount()==0||painted||label.getRotation()!=0){
+            model.area(x,t,x+label.getWidth()/density,b,id,painted&&t==y?RIM:BLOCK);return;
+        }
+        if(sampler!=null){
+            Binding binding=bindings.get(label);
+            if(binding==null||binding.get()!=label.getText()){
+                binding=new Binding(label,label.getText());bindings.put(label,binding);
+            }
+            visibleLabels.add(binding);id=binding.key;
         }
         float ox=x+(label.getCompoundPaddingLeft()-label.getScrollX())/density;
         float oy=y+(label.getBaseline()-layout.getLineBaseline(0)-label.getScrollY())/density;
@@ -319,6 +333,8 @@ final class AtmosphereLayer extends View {
             float l=ox+layout.getLineLeft(i)/density,r=ox+layout.getLineRight(i)/density;
             if(r-l<1)continue;
             float point=Float.NaN;
+            boolean split=false;
+            int before=model.areas();
             int from=layout.getLineStart(i),to=layout.getLineEnd(i);
             // A single-line title can have an Ellipsizer even when nothing
             // was truncated. Check the actual line and original unstyled text.
@@ -343,11 +359,15 @@ final class AtmosphereLayer extends View {
                 }
                 // Keep complex neighbours inside the full shaped line and
                 // exclude bidirectional runs, combining marks and active reading.
-                if(capital&&!scene.reading&&model instanceof Fireflies&&scene.focus>=.35f&&top>=t&&end<=b&&
-                    layout.getParagraphDirection(i)==1&&!rtl&&
-                    letters(label,plain,layout,from,to,ox,baseline,l,r,top,end,id+i))continue;
+                if(capital&&!scene.reading&&sampler!=null&&scene.focus>=.35f&&top>=t&&end<=b&&
+                    layout.getParagraphDirection(i)==1&&!rtl)
+                    split=letters(label,plain,layout,from,to,ox,baseline,l,r,top,end,id+i);
             }
-            model.area(l-1,max(t,top),r+1,min(b,end),id+i,top<t||end>b?BLOCK:TEXT,point);
+            if(!split)model.area(l-1,max(t,top),r+1,min(b,end),id+i,top<t||end>b?BLOCK:TEXT,point);
+            if(sampler!=null&&top>=t&&end<=b&&model.areas()>before){
+                model.ink(before,sampler.line(layout,i),ox+(float)floor(layout.getLineLeft(i))/density,
+                    oy+layout.getLineTop(i)/density);
+            }
         }
     }
     private boolean letters(TextView label,String text,Layout layout,int from,int to,float ox,float baseline,
@@ -371,12 +391,7 @@ final class AtmosphereLayer extends View {
                 float edge=cursor==from?left-1:ox+layout.getPrimaryHorizontal(cursor)/density;
                 model.area(edge,top,ox+layout.getPrimaryHorizontal(before)/density,end,line+0x10000+cursor,TEXT);
             }
-            Binding binding=bindings.get(label);
-            if(binding==null||binding.get()!=text){
-                binding=new Binding(label,text);bindings.put(label,binding);
-            }
-            if(visibleLetters.isEmpty()||visibleLetters.get(visibleLetters.size()-1)!=binding)visibleLetters.add(binding);
-            model.area(l,y,r,b,binding.key+j,CAPITAL_O);
+            model.area(l,y,r,b,bindings.get(label).key+0x800000+j,CAPITAL_O);
             found++;
             cursor=j+1;
             while(cursor<to&&text.charAt(cursor)==' ')cursor++;
@@ -408,18 +423,16 @@ final class AtmosphereLayer extends View {
     }
     private void drawDust(Canvas c,OldLibrary room,float lower){
         float dim=scene.layers.size()>1?.68f:1;
-        light.setShader(dust);
         for(int i=0;i<room.size();i++){
             OldLibrary.Mote p=room.mote(i);
             if(p.alpha<.018f||p.y-p.radius<lower||p.y+p.radius>clipBottom)continue;
-            light.setAlpha(round(255*p.alpha*dim));
+            int alpha=round(255*p.alpha*dim);
             c.save();
             c.translate(p.x,p.y);c.rotate(p.angle);
             c.scale(p.radius,p.radius*(.74f+p.softness*.24f));
-            c.drawCircle(0,0,1,light);
+            brushes.put(c,LightBrushes.DUST,0,0,1,alpha);
             c.restore();
         }
-        light.setShader(null);
     }
     private int drawFlies(Canvas c,Fireflies swarm,float lower){
         boolean flying=false;
@@ -436,43 +449,33 @@ final class AtmosphereLayer extends View {
             // Keep the bright nucleus inside free space. Let a much fainter,
             // diffuse glow fall naturally across padding instead of stencilling
             // the rectangular bounds of every line into the light.
-            light.setShader(scene.glow[colour]);
             float close=1-min(1,gap/radius);
-            if(close>0){
-                c.save();c.scale(radius,radius);
-                light.setAlpha(round(39*energy*close));
-                c.drawCircle(0,0,1,light);c.restore();
+            if(close>0)brushes.put(c,LightBrushes.LIGHT+colour,0,0,radius,round(39*energy*close));
+            brushes.put(c,LightBrushes.LIGHT+colour,0,0,min(radius,gap),round(energy*(233-39*close)));
+            float space=min(gap,min(f.y-lower,clipBottom-f.y));
+            if(f.perched()){
+                // A fine point of contact stays fixed as the thorax rocks.
+                light.setColor(0xffffdf9a);light.setStrokeWidth(.48f);
+                light.setAlpha(round(130*min(1,.35f+energy)));
+                c.drawLine(0,0,f.contactX()-f.x,f.contactY()-f.y,light);
             }
-            float core=min(radius,gap);
-            c.save();c.scale(core,core);
-            light.setAlpha(round(energy*(233-39*close)));
-            c.drawCircle(0,0,1,light);c.restore();
-            light.setShader(null);c.rotate(f.tilt);
-            float span=f.wingSpan(min(gap,min(f.y-lower,clipBottom-f.y)));
-            if(span>.65f){
-                // Two translucent membranes catch the core light. At rest
-                // they fold in against the body, leaving a faint pair of edges.
-                light.setColor(CORE[colour]);
-                light.setAlpha(round((53+62*f.wings)*f.depth*(float)sqrt(energy)));
-                c.save();c.scale(span,span);
-                c.save();c.rotate(39*(f.wings-1));c.drawPath(wing,light);c.restore();
-                c.scale(-1,1);c.rotate(39*(f.wings-1));c.drawPath(wing,light);c.restore();
+            c.rotate(f.tilt);
+            float span=f.wingSpan(space);
+            if(span>1.25f){
+                float angle=18*(f.wings-1);
+                int alpha=round((135+49*f.wings)*(.64f+.36f*f.depth)*(float)sqrt(min(1,energy+.08f)));
+                c.save();c.rotate(angle);
+                brushes.put(c,LightBrushes.WING,0,0,span,alpha);c.restore();
+                c.save();c.scale(-1,1);c.rotate(angle);
+                brushes.put(c,LightBrushes.WING,0,0,span,alpha);c.restore();
             }
-            light.setColor(CORE[colour]);light.setAlpha(round(255*min(1,energy*1.5f)));
-            c.drawOval(-1.12f*f.depth,-1.5f*f.depth,1.12f*f.depth,1.5f*f.depth,light);
+            brushes.put(c,LightBrushes.BODY+colour,0,0,1.57f*f.depth,round(255*min(1,energy*1.5f)));
             c.restore();
         }
         return flying?18:54;
     }
-    private static final int[] STAR={0xfff9ead2,0xffd6dcff,0xffcad9ff,0xfff8eee5,
-        0xffbcd4ff,0xffe3e8ff,0xffecf2ff,0xffe2eafe};
-    private final RadialGradient mist=new RadialGradient(0,0,1,
-        new int[]{0xffe5ecff,0x768695ef,0x15758abc,0x004161a8},new float[]{0,.12f,.49f,1},Shader.TileMode.CLAMP);
     private void halo(Canvas c,float x,float y,float radius,int alpha){
-        if(radius<2||alpha<2)return;
-        light.setShader(mist);light.setAlpha(alpha);
-        c.save();c.translate(x,y);c.scale(radius,radius);c.drawCircle(0,0,1,light);c.restore();
-        light.setShader(null);
+        if(radius>=2)brushes.put(c,LightBrushes.HALO,x,y,radius,alpha);
     }
     private void drawStarlight(Canvas c,Starlight sky,float lower){
         float dim=scene.layers.size()>1?.75f:1;
@@ -483,8 +486,7 @@ final class AtmosphereLayer extends View {
             if(alpha<.02f||gap<=p.radius)continue;
             // Keep the small pool of light inside the same clear space as its centre.
             if(p.radius>.7f)halo(c,p.x,p.y,min(gap,p.radius*6),round(alpha*144*(p.radius-.7f)));
-            light.setColor(STAR[p.tint]);light.setAlpha(round(255*alpha));
-            c.drawCircle(p.x,p.y,p.radius,light);
+            brushes.star(c,p.tint,p.x,p.y,p.radius,round(255*alpha));
         }
     }
     private void drawStars(Canvas c,Galaxy sky,float lower){
@@ -499,12 +501,11 @@ final class AtmosphereLayer extends View {
             float halo=clip((s.radius-.76f)*4,0,1);
             if(halo>0||glint>.01f)halo(c,s.x,s.y,min(s.gap,(4+sharp*5+glint*6)*s.breath),
                 round(energy*(halo*65+glint*96)));
-            light.setColor(STAR[s.tint]);
-            light.setAlpha(round(energy*246));
-            c.drawCircle(s.x,s.y,min(1.55f,.24f+.71f*sharp+glint*.85f),light);
+            brushes.star(c,s.tint,s.x,s.y,min(1.55f,.24f+.71f*sharp+glint*.85f),round(energy*246));
             // Only the very brightest points show a trace of diffraction.
             if((s.radius>1||glint>.28f)&&energy>.40f){
                 float reach=min(s.gap,1+energy*4+glint*3);
+                light.setColor(0xffe9edff);
                 light.setAlpha(round((energy-.4f)*(108+glint*84)));
                 c.drawOval(s.x-.22f,s.y-reach,s.x+.22f,s.y+reach,light);
                 c.drawOval(s.x-reach*.65f,s.y-.22f,s.x+reach*.65f,s.y+.22f,light);

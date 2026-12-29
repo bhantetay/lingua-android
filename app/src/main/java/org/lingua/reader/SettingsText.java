@@ -30,8 +30,8 @@ final class SettingsText {
             case "No ambient lights.":return "ไม่มีแสงตกแต่ง";
             case "Stars glimmer as light drifts through the dust.":return "ดวงดาวระยิบระยับท่ามกลางแสงที่เคลื่อนผ่านฝุ่นดาว";
             case "Twinkle intensity":return "ความระยิบระยับ";
-            case "Keep Library intensity":return "ใช้ความเข้มเท่ากับคลังหนังสือ";
-            case "Use the same strength in Read and in plain books. Book styles take priority.":return "ใช้ความเข้มเท่ากันในแท็บอ่านและในหนังสือที่ใช้พื้นหลังปกติ หากตั้งค่ารูปแบบหนังสือไว้ จะใช้รูปแบบนั้นก่อน";
+            case "Use Library intensity in Read":return "ใช้ความเข้มเท่าคลังหนังสือในแท็บอ่าน";
+            case "Skip dimming on the Read shelf and, when enabled, inside books.":return "ไม่ลดความเข้มบนชั้นในแท็บอ่าน และในหนังสือเมื่อเปิดใช้งาน";
             case "Stillness":return "นิ่งสงบ";
             case "Intensity":return "ความเข้ม";
             case "Soft lights explore Lingua and settle as you read.":return "แสงนวลลอยไปทั่ว Lingua และค่อย ๆ สงบลงขณะอ่าน";
@@ -40,8 +40,8 @@ final class SettingsText {
             case "Classic green":return "สีเขียวหิ่งห้อย";
             case "Match text to atmosphere":return "ปรับสีข้อความตามบรรยากาศ";
             case "Use coordinated reading colours. Book styles take priority.":return "ใช้ชุดสีสำหรับอ่านที่เข้ากับบรรยากาศ หากตั้งรูปแบบหนังสือไว้จะใช้รูปแบบนั้นก่อน";
-            case "Show while reading":return "แสดงขณะอ่าน";
-            case "Includes the word panel inside a book.":return "รวมถึงแผงคำศัพท์ในหนังสือ";
+            case "Show in open books":return "แสดงเมื่อเปิดหนังสือ";
+            case "Includes the word panel. The Read shelf stays on.":return "รวมแผงคำศัพท์ในหนังสือ บรรยากาศบนชั้นในแท็บอ่านยังคงแสดงอยู่";
             case "Motion is paused by Android.":return "Android หยุดภาพเคลื่อนไหวชั่วคราว";
             case "Done":return "เสร็จสิ้น";
             case "Off in Android":return "ปิดใน Android";

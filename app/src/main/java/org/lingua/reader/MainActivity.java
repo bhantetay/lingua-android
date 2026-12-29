@@ -226,7 +226,8 @@ public class MainActivity extends Activity {
 
     private void space(LinearLayout r,int width){r.addView(new View(this),new LinearLayout.LayoutParams(d(width),1));}
     private void flexible(LinearLayout r){r.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));}
-    private final class Glyph extends View {
+    private final class Glyph extends View implements InkSampler.Icon {
+        public int shapeId(){return kind.hashCode();}
         String kind;int color;private android.graphics.drawable.Drawable vector;
         Glyph(String k,int c){super(MainActivity.this);color=c;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);setKind(k);}
         void setKind(String k){kind=k;String asset;switch(k){case "book":asset="book_open";break;case "words":asset="bookmark";break;case "back":asset="chevron_left";break;case "next":asset="chevron_right";break;case "audio":asset="volume_2";break;case "close":asset="x";break;case "more":asset="ellipsis";break;default:asset=k.replace('-','_');}vector=getDrawable(iconResource(asset)).mutate();invalidate();}
@@ -1158,6 +1159,18 @@ public class MainActivity extends Activity {
         @Override public int getItemCount(){return Math.max(1,(found.size()+columns-1)/columns);}
         @Override public Holder onCreateViewHolder(ViewGroup parent,int kind){
             LinearLayout slot=vertical();slot.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));return new Holder(slot);
+        }
+        // An animated overlay otherwise makes RenderThread replay every
+        // glyph, jacket and progress indicator on the shelf for each tick.
+        @Override public void onViewAttachedToWindow(Holder holder){
+            View row=holder.slot;
+            if(atmosphereScene!=null&&row.isHardwareAccelerated()&&motion()&&
+                    (long)row.getResources().getDisplayMetrics().widthPixels*
+                    row.getResources().getDisplayMetrics().heightPixels<=1600000)
+                row.setLayerType(View.LAYER_TYPE_HARDWARE,null);
+        }
+        @Override public void onViewDetachedFromWindow(Holder holder){
+            holder.slot.setLayerType(View.LAYER_TYPE_NONE,null);
         }
         @Override public void onBindViewHolder(Holder holder,int position){
             LinearLayout slot=holder.slot;
@@ -7721,12 +7734,12 @@ public class MainActivity extends Activity {
             }
             if(sample.model instanceof OldLibrary room)lamps(advanced,room,percent);
             LinearLayout matching=vertical();
-            flag(advanced,"Show while reading","Includes the word panel inside a book.",mode.reading,true,
+            flag(advanced,"Show in open books","Includes the word panel. The Read shelf stays on.",mode.reading,true,
                 on->matching.setVisibility(on?View.VISIBLE:View.GONE));
             flag(matching,"Match text to atmosphere","Use coordinated reading colours. Book styles take priority.",mode.matchText,false);
             matching.setVisibility(prefs.getBoolean(mode.reading,true)?View.VISIBLE:View.GONE);
             add(advanced,matching);
-            flag(advanced,"Keep Library intensity","Use the same strength in Read and in plain books. Book styles take priority.",
+            flag(advanced,"Use Library intensity in Read","Skip dimming on the Read shelf and, when enabled, inside books.",
                 mode.full,false);
             TextView expand=link(ui("Advanced")+"  ＋",()->{});
             expand.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);expand.setPadding(0,0,0,0);
