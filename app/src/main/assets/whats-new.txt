@@ -1,4 +1,4 @@
-A livelier Galaxy
-Stars brighten at different times as light travels through the dust. Adjust Twinkle intensity in Settings → Appearance → Atmosphere → Galaxy → Advanced.
-Keep Library intensity
-Galaxy and Fireflies can keep their usual strength in Read and in plain books. Turn this on under Advanced for each atmosphere. Book styles still take priority.
+Starlight
+A quiet scattering of stars on charcoal. Each point stays in place, gently fading and returning in its own time. Find Starlight in Settings → Appearance → Atmosphere.
+Make it your own
+Starlight remembers its own intensity, twinkle and reading preferences. Book backgrounds still take priority.

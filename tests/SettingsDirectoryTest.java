@@ -33,6 +33,8 @@ public class SettingsDirectoryTest {
         SettingsDirectory si=new SettingsDirectory(SettingsText::thai,"si",true,true,true);
         assert has(si,"หิ่งห้อย",1,"Atmosphere")&&has(si,"บรรยากาศ",1,"Atmosphere");
         assert has(si,"กาแล็กซี",1,"Atmosphere");
+        assert has(d,"starlight",1,"Atmosphere")&&has(si,"แสงดาว",1,"Atmosphere");
+        assert SettingsText.thai("Starlight").equals("แสงดาว");
         assert has(d,"twinkle",1,"Atmosphere")&&has(d,"keep library intensity",1,"Atmosphere");
         assert has(si,"ระยิบระยับ",1,"Atmosphere");
         assert SettingsText.thai("Twinkle intensity").equals("ความระยิบระยับ");

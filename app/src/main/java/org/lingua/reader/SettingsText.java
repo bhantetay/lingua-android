@@ -19,6 +19,8 @@ final class SettingsText {
             case "Atmosphere":return "บรรยากาศ";
             case "Fireflies":return "หิ่งห้อย";
             case "Galaxy":return "กาแล็กซี";
+            case "Starlight":return "แสงดาว";
+            case "Tiny lights fade and return in the same places.":return "แสงดาวดวงเล็ก ๆ ค่อย ๆ จางลงแล้วสว่างขึ้นที่เดิม";
             case "No ambient lights.":return "ไม่มีแสงตกแต่ง";
             case "Stars glimmer as light drifts through the dust.":return "ดวงดาวระยิบระยับท่ามกลางแสงที่เคลื่อนผ่านฝุ่นดาว";
             case "Twinkle intensity":return "ความระยิบระยับ";

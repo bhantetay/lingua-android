@@ -357,6 +357,9 @@ final class AtmosphereLayer extends View {
         if(model instanceof Galaxy sky){
             drawStars(c,sky,lower);
             delay=sky.delay();
+        }else if(model instanceof Starlight sky){
+            drawStarlight(c,sky,lower);
+            delay=sky.delay();
         }else delay=drawFlies(c,(Fireflies)model,lower);
         c.restore();
         if(active&&top()&&!scheduled&&delay>0&&model.size()>0){
@@ -410,6 +413,19 @@ final class AtmosphereLayer extends View {
         light.setShader(mist);light.setAlpha(alpha);
         c.save();c.translate(x,y);c.scale(radius,radius);c.drawCircle(0,0,1,light);c.restore();
         light.setShader(null);
+    }
+    private void drawStarlight(Canvas c,Starlight sky,float lower){
+        float dim=scene.layers.size()>1?.75f:1;
+        for(int i=0;i<sky.size();i++){
+            Starlight.Point p=sky.point(i);
+            float alpha=p.alpha*dim;
+            float gap=min(p.gap,min(p.y-lower,clipBottom-p.y));
+            if(alpha<.02f||gap<=p.radius)continue;
+            // Keep the small pool of light inside the same clear space as its centre.
+            if(p.radius>.7f)halo(c,p.x,p.y,min(gap,p.radius*6),round(alpha*144*(p.radius-.7f)));
+            light.setColor(STAR[p.tint]);light.setAlpha(round(255*alpha));
+            c.drawCircle(p.x,p.y,p.radius,light);
+        }
     }
     private void drawStars(Canvas c,Galaxy sky,float lower){
         float dim=scene.layers.size()>1?.74f:1;
