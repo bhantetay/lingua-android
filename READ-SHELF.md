@@ -2,6 +2,12 @@
 
 Cumulative update based on Native Foundation. The earlier 1508.mp4 reference was inspected: the Smart Book library uses cover-led rows with title and supporting metadata. The Read destination now uses this organizational pattern, not the exact visual styling.
 
+## First book
+
+An empty Library or Read screen offers **Add your first book**. This opens the same import, paste, create, free books and draft choices as the Library add button. An empty folder and a search with no matches still have their own actions.
+
+The former built-in story is no longer inserted at startup. Books are loaded from their own files regardless of title. Upgrading leaves any words, corrections, cover preferences and reading history from that story alone. A missing last book returns to Library instead of opening another title. Read and the book preview can use the most recently opened remaining book. Deleting the last title returns to the first-book prompt.
+
 ## Changes
 - The Read navigation tab opens a dedicated searchable shelf (internal screen 8). It does not invoke the reader, change reading progress or schedule AI translation. The selected navigation tab is Read. The Library retains its management/import controls and explicit book opening.
 - Back from a book returns to Read. The selected reading section, search and library filters survive activity recreation.
@@ -28,7 +34,7 @@ Check narrow screens, enlarged type, imported artwork, short and long Thai title
 
 Open a book’s menu in Library and choose Add cover or Change cover. The same picker is in Book options while reading a personal book and in the new book form. Edit the proposed title and author before searching Google Images, or use Commons, an image file, the camera or a copied picture. Search is explicit. A picture tap opens a preview and only Use cover commits the choice.
 
-Fit keeps the entire picture. Fill centres it and trims the edges. The portrait JPEG is stored offline and uses the existing book backup file format. Original artwork is retained for restoration on this device. The bundled sample stores its selection locally without creating an extra book. Online image availability and resolution depend on the source.
+Fit keeps the entire picture. Fill centres it and trims the edges. The portrait JPEG is stored offline and uses the existing book backup file format. Original artwork is retained for restoration on this device. Online image availability and resolution depend on the source.
 
 Google Images records the visible thumbnail at touch-down. A larger preview replaces it only if its sampled colours and layout match. When verification fails, the original thumbnail may be lower resolution. Check the preview before saving the cover.
 

@@ -23,7 +23,7 @@ final class ShelfCover extends View {
     private final boolean mirror;
 
     private static int[] illustration(String id) {
-        return PALETTES["sample-thai".equals(id) ? 0 : Math.floorMod(id.hashCode(), PALETTES.length)];
+        return PALETTES[Math.floorMod(id.hashCode(), PALETTES.length)];
     }
 
     ShelfCover(Context context, String id) {

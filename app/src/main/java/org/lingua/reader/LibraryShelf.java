@@ -10,6 +10,18 @@ final class LibraryShelf {
     private LibraryShelf(){}
     static final String[] SORT={"Library order","Recently opened","Title","Author","Reading progress"};
 
+    // A missing last ID (including a retired built-in title) is not a
+    // reason to open another book. Choose a fallback for previews and Read.
+    static <T> T current(java.util.List<T> books,String last,Function<T,String> id,ToLongFunction<T> opened){
+        T latest=null;
+        long time=Long.MIN_VALUE;
+        for(T book:books){
+            if(id.apply(book).equals(last))return book;
+            long when=opened.applyAsLong(book);
+            if(latest==null||when>time){latest=book;time=when;}
+        }
+        return latest;
+    }
     static int coverPixels(boolean large,int height){
         return large?Math.max(192,Math.min(720,height)):192;
     }

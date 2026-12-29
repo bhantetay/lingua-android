@@ -61,6 +61,13 @@ public class FirefliesTest {
         float x=s.get(0).x,y=s.get(0).y;
         s.disturb(0,y+1,390,460,-20,true);
         assert s.get(0).x==x&&s.get(0).y==y&&s.get(0).bumpUntil==0;
+        Fly wing=s.get(0);
+        wing.wings=0;
+        float folded=wing.wingSpan(10);
+        wing.wings=1;
+        assert folded>0&&folded<wing.wingSpan(10)&&wing.wingSpan(10)<4;
+        assert wing.wingSpan(1)==0;
+        for(float gap=1.4f;gap<8;gap+=.05f)assert wing.wingSpan(gap)<gap;
         s.settle(0,1);assert s.size()==0;
         s.layout(20,20);s.settle(45,1);assert s.size()==0;
         System.out.println("180 seeds · first landed "+first+" · outer left/right resting frames "+left+"/"+right+" · scroll reactions "+bumped+" · unaffected "+held);

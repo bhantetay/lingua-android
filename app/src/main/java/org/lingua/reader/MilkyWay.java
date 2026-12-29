@@ -141,5 +141,23 @@ final class MilkyWay {
         }
         return pixels;
     }
+    // After the full-resolution bitmap has been copied, reuse the scratch
+    // pixels for the book. Keep the filaments but roll off distant star cores
+    // behind glyphs. The moving stars still use the actual line clearances.
+    static void developPage(int[] sky){
+        int out=0;
+        for(int y=0;y<HEIGHT;y+=2)for(int x=0;x<WIDTH;x+=2){
+            int i=y*WIDTH+x;
+            int c=average(average(sky[i],sky[i+1]),average(sky[i+WIDTH],sky[i+WIDTH+1]));
+            int r=c>>16&255,g=c>>8&255,b=c&255;
+            float peak=max(max(r,g),b*.72f);
+            if(peak>49){
+                float excess=peak-49;
+                float gain=(49+excess*21/(21+excess))/peak;
+                c=colour(r*gain,g*gain,b*gain);
+            }
+            sky[out++]=c;
+        }
+    }
     private static int average(int a,int b){return (a&b)+(((a^b)&0xfefefefe)>>>1);}
 }

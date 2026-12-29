@@ -20,6 +20,12 @@ final class SettingsText {
             case "Fireflies":return "หิ่งห้อย";
             case "Galaxy":return "กาแล็กซี";
             case "Starlight":return "แสงดาว";
+            case "The Old Library":return "ห้องสมุดเก่า";
+            case "Sunlight by day, warm lamplight after dusk.":return "แสงแดดยามวันและแสงโคมไฟอุ่น ๆ ยามค่ำ";
+            case "Oil lamps":return "ตะเกียงน้ำมัน";
+            case "Night preview":return "ตัวอย่างยามค่ำคืน";
+            case "Lamp brightness":return "ความสว่างของตะเกียง";
+            case "Dust intensity":return "ปริมาณละอองฝุ่น";
             case "Tiny lights fade and return in the same places.":return "แสงดาวดวงเล็ก ๆ ค่อย ๆ จางลงแล้วสว่างขึ้นที่เดิม";
             case "No ambient lights.":return "ไม่มีแสงตกแต่ง";
             case "Stars glimmer as light drifts through the dust.":return "ดวงดาวระยิบระยับท่ามกลางแสงที่เคลื่อนผ่านฝุ่นดาว";
@@ -32,6 +38,8 @@ final class SettingsText {
             case "Natural mix":return "ผสมตามธรรมชาติ";
             case "Warm amber":return "สีอำพันอุ่น";
             case "Classic green":return "สีเขียวหิ่งห้อย";
+            case "Match text to atmosphere":return "ปรับสีข้อความตามบรรยากาศ";
+            case "Use coordinated reading colours. Book styles take priority.":return "ใช้ชุดสีสำหรับอ่านที่เข้ากับบรรยากาศ หากตั้งรูปแบบหนังสือไว้จะใช้รูปแบบนั้นก่อน";
             case "Show while reading":return "แสดงขณะอ่าน";
             case "Includes the word panel inside a book.":return "รวมถึงแผงคำศัพท์ในหนังสือ";
             case "Motion is paused by Android.":return "Android หยุดภาพเคลื่อนไหวชั่วคราว";
@@ -42,6 +50,11 @@ final class SettingsText {
             case "Review results":return "ตรวจสอบผลลัพธ์";
             case "Tap a confirmation to replay it. Your words and clipboard stay unchanged.":return "แตะเพื่อดูภาพเคลื่อนไหวอีกครั้ง คำศัพท์และคลิปบอร์ดจะไม่เปลี่ยนแปลง";
             case "Android animations are off. Lingua shows the final check immediately.":return "Android ปิดภาพเคลื่อนไหวอยู่ Lingua จะแสดงเครื่องหมายถูกทันที";
+            case "Start your library":return "เริ่มสร้างคลังหนังสือ";
+            case "Import a file, paste a passage or browse free books.":return "นำเข้าไฟล์ วางข้อความ หรือเลือกดูหนังสือฟรี";
+            case "Add your first book":return "เพิ่มหนังสือเล่มแรก";
+            case "Add a book to preview":return "เพิ่มหนังสือเพื่อดูตัวอย่าง";
+            case "Add a book to compare":return "เพิ่มหนังสือเพื่อเปรียบเทียบ";
             case "Library":return "คลังหนังสือ";
             case "Read":return "อ่าน";
             case "Dictionary":return "พจนานุกรม";

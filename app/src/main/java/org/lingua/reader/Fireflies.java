@@ -23,6 +23,11 @@ final class Fireflies extends Atmosphere {
             drift=.6f+r.nextFloat()*1.25f;hue=r.nextInt(6);
         }
         boolean flying(){return elapsed<duration;}
+        // The outermost tip must clear adjacent ink even as the body turns.
+        float wingSpan(float gap){
+            float room=min(1,max(0,(gap-1.45f)/2.65f));
+            return depth*(1.55f+2.18f*wings)*room;
+        }
         int colour(int palette){return palette==AMBER?hue%3:palette==GREEN?3+hue%3:hue;}
     }
     private final Random random;
@@ -288,7 +293,7 @@ final class Fireflies extends Atmosphere {
         f.x=f.fromX+(f.toX-f.fromX)*k+arc*(f.bend+sway);
         f.y=f.fromY+(f.toY-f.fromY)*k+arc*(sway*.6f-abs(f.bend)*.62f-2);
         f.tilt=arc*clip(f.toX-f.fromX,-52,52);
-        f.wings=arc*(.6f+.4f*(float)sin(time*23+f.phase));
+        f.wings=arc*(.64f+.36f*(float)sin(time*(17+4*f.drift)+f.phase));
         if(f.reconsider&&t>.46f&&t<.76f){
             release(f);f.reconsider=false;
             if(openPoint(f,false)){flight(f,1);f.reconsider=false;}

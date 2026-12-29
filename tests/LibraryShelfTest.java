@@ -7,6 +7,11 @@ import java.util.List;
 public final class LibraryShelfTest {
     private record Item(String title,String author,long opened,int progress){}
     public static void main(String[] args){
+        Item older=new Item("A quiet morning","",101,35),recent=new Item("North","",107,12);
+        assert LibraryShelf.current(List.of(),"sample-thai",Item::title,Item::opened)==null;
+        assert LibraryShelf.current(List.of(older,recent),"sample-thai",Item::title,Item::opened)==recent;
+        assert LibraryShelf.current(List.of(older,recent),older.title(),Item::title,Item::opened)==older;
+        assert LibraryShelf.current(List.of(older),"",Item::title,Item::opened)==older;
         assert LibraryShelf.coverPixels(true,480)==480;
         assert LibraryShelf.coverPixels(true,1280)==720;
         assert LibraryShelf.coverPixels(false,480)==192;

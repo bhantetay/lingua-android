@@ -20,11 +20,14 @@ final class GalaxyPlate extends Drawable {
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private static final ArrayList<WeakReference<GalaxyPlate>> waiting=new ArrayList<>();
     private static final class Exposure {
-        final Bitmap sky,veil;
+        final Bitmap sky,page,veil;
         Exposure(long seed){
             int[] pixels=new MilkyWay(seed).render();
             sky=Bitmap.createBitmap(pixels,MilkyWay.WIDTH,MilkyWay.HEIGHT,Bitmap.Config.ARGB_8888);
             sky.prepareToDraw();
+            MilkyWay.developPage(pixels);
+            page=Bitmap.createBitmap(pixels,MilkyWay.WIDTH/2,MilkyWay.HEIGHT/2,Bitmap.Config.ARGB_8888);
+            page.prepareToDraw();
             // Before API 28 a hardware ComposeShader needs two distinct shader types.
             if(Build.VERSION.SDK_INT<28){veil=null;return;}
             // A small seamless transmission map. Only the exposure moves through
@@ -54,6 +57,12 @@ final class GalaxyPlate extends Drawable {
     private int opacity,alpha=255;
     private final Matrix motion=new Matrix();
     private Shader swell;
+    private boolean reading;
+    void reading(boolean enabled){
+        if(reading==enabled)return;
+        reading=enabled;swell=null;paint.setShader(null);
+        invalidateSelf();
+    }
     private float lastPulse;
 
     static GalaxyPlate install(View target,long seed,boolean rounded){
@@ -145,7 +154,11 @@ final class GalaxyPlate extends Drawable {
                 new int[]{0xfcffffff,0xe4ffffff,0xceffffff,0xe8ffffff,0xfaffffff},null,Shader.TileMode.MIRROR)
                 :new BitmapShader(image.veil,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);
             moveVeil();
-            Shader stars=new BitmapShader(image.sky,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+            Shader stars=new BitmapShader(reading?image.page:image.sky,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+            if(reading){
+                Matrix size=new Matrix();
+                size.setScale(2,2);stars.setLocalMatrix(size);
+            }
             paint.setShader(new ComposeShader(stars,swell,PorterDuff.Mode.DST_IN));
         }
         canvas.translate(destination.left,destination.top);

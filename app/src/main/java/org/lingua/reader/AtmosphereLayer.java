@@ -30,7 +30,7 @@ final class AtmosphereLayer extends View {
         int level,palette;
         float focus;
         View panel;
-        boolean dirty=true,reading;
+        boolean dirty=true,reading,matchInk;
         Scene(Atmosphere model,int level,int palette,float focus){
             this.model=model;this.level=level;this.palette=palette;this.focus=focus;
             if(model instanceof Fireflies)for(int i=0;i<GLOW.length;i++){
@@ -55,6 +55,9 @@ final class AtmosphereLayer extends View {
 
     private final Scene scene;
     private final GalaxyPlate plate;
+    private final LibraryBackdrop lamp;
+    private final Shader dust;
+    private final Path wing;
     private final View content;
     private final Atmosphere model;
     private final PowerManager power;
@@ -90,6 +93,16 @@ final class AtmosphereLayer extends View {
         power=getContext().getSystemService(PowerManager.class);
         plate=model instanceof Galaxy sky&&scene.focus>.26f?
             GalaxyPlate.install(content,sky.seed,content.getBackground() instanceof android.graphics.drawable.GradientDrawable):null;
+        lamp=model instanceof OldLibrary room?LibraryBackdrop.install(content,room):null;
+        dust=lamp==null?null:new RadialGradient(0,0,1,
+            new int[]{0xffffecc4,0xbcffd89b,0x46ffd08a,0x00ffc47e},new float[]{0,.36f,.73f,1},Shader.TileMode.CLAMP);
+        if(model instanceof Fireflies){
+            wing=new Path();
+            wing.moveTo(.10f,-.15f);
+            wing.cubicTo(.25f,-.69f,.66f,-.84f,.79f,-.58f);
+            wing.cubicTo(.91f,-.29f,.43f,-.12f,.10f,-.15f);
+            wing.close();
+        }else wing=null;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(false);setClickable(false);
     }
@@ -103,26 +116,41 @@ final class AtmosphereLayer extends View {
         if(!active||!top())return;
         long now=SystemClock.uptimeMillis();
         if(now>=checkPower){
-            if(!allowed()){stop();return;}
+            if(!allowed()){stop();updateSun();return;}
             checkPower=now+1500;
         }
+        boolean changing=model instanceof OldLibrary room&&room.transitioning();
         model.step((now-previous)*.001f);
         previous=now;
         // A sheet that covers a whole window should not make it redraw behind it.
         for(int i=0;i<scene.layers.size();i++){
             AtmosphereLayer layer=scene.layers.get(i);
+            if(layer.lamp!=null&&(layer==this||layer.clipBottom>layer.y0))layer.lamp.advance(changing);
             if(layer.plate!=null&&model instanceof Galaxy sky)layer.plate.pulse(sky.lightTime());
             if(layer==this||layer.clipBottom>(i==0?layer.content.getPaddingTop()/density:layer.edge))layer.invalidate();
         }
+    }
+    // This is separate from animation. Lamplight-only and reduced-motion
+    // pages still follow the wall clock without a running frame loop.
+    private final Runnable solar=this::updateSun;
+    private void updateSun(){
+        if(lamp==null||!top()||!isAttachedToWindow()||!isShown()||!hasWindowFocus()
+                ||getWindowVisibility()!=VISIBLE||scene.level==0)return;
+        lamp.clock();
+        for(AtmosphereLayer layer:scene.layers){
+            if(layer.lamp!=null)layer.lamp.invalidateSelf();
+            layer.invalidate();
+        }
+        postDelayed(solar,30000-System.currentTimeMillis()%30000);
     }
     private boolean allowed(){
         return ValueAnimator.areAnimatorsEnabled()&&(power==null||!power.isPowerSaveMode());
     }
     private void stop(){
-        active=scheduled=false;removeCallbacks(frame);
+        active=scheduled=false;removeCallbacks(frame);removeCallbacks(solar);
     }
     private void refresh(){
-        stop();
+        stop();updateSun();
         if(scene.level>0&&top()&&isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE&&hasWindowFocus()&&allowed()){
             previous=SystemClock.uptimeMillis();checkPower=previous+1500;
             active=true;
@@ -167,8 +195,15 @@ final class AtmosphereLayer extends View {
         return false;
     }
     private boolean prepare(){
-        if(plate!=null)plate.setAlpha(scene.level==0?0:255);
+        if(plate!=null){
+            plate.reading(scene.matchInk);
+            plate.setAlpha(scene.level==0?0:255);
+        }
+        if(lamp!=null)lamp.reveal(scene.level>0,active&&top()&&((OldLibrary)model).delay()>0);
         if(!top()||scene.level==0||getWidth()==0)return true;
+        if(!active&&model instanceof OldLibrary room&&room.transitioning()&&!allowed()){
+            room.finishTransition();lamp.invalidateSelf();
+        }
         if(scene.panel==null&&scene.layers.get(0)==this)lastPanel=0;
         if(!scene.dirty&&!adjusting&&SystemClock.uptimeMillis()>follow){
             if(!(model instanceof Fireflies)||!replacedLetter())return true;
@@ -198,6 +233,7 @@ final class AtmosphereLayer extends View {
             page.getLocationOnScreen(location);
             float x=(location[0]-originX)/density,y=(location[1]-originY)/density;
             if(layer.plate!=null)layer.plate.align(main.getWidth(),main.getHeight(),x*density,y*density,scene.level,scene.focus);
+            if(layer.lamp!=null)layer.lamp.align(main.getWidth(),main.getHeight(),x*density,y*density,scene.level,scene.focus);
             if(i>0)layer.panel(page,y,h);
             layer.adjusting=false;
             layer.visibleLetters.clear();
@@ -207,6 +243,7 @@ final class AtmosphereLayer extends View {
         boolean editing=content.findFocus() instanceof EditText;
         if(model instanceof Galaxy sky)sky.sheltered=scene.reading||scene.layers.size()>1||scene.panel!=null;
         model.settle(scene.level,editing?.04f:scene.focus);
+        if(lamp!=null&&dirty)for(AtmosphereLayer layer:scene.layers)layer.lamp.invalidateSelf();
         // A persistent transform may require remapping, but must not itself start
         // a frame loop when Android has disabled motion.
         if(dirty||wasAdjusting&&!adjusting)invalidate();
@@ -360,11 +397,29 @@ final class AtmosphereLayer extends View {
         }else if(model instanceof Starlight sky){
             drawStarlight(c,sky,lower);
             delay=sky.delay();
+        }else if(model instanceof OldLibrary room){
+            drawDust(c,room,lower);
+            delay=room.delay();
         }else delay=drawFlies(c,(Fireflies)model,lower);
         c.restore();
-        if(active&&top()&&!scheduled&&delay>0&&model.size()>0){
+        if(active&&top()&&!scheduled&&delay>0&&(model.size()>0||model instanceof OldLibrary)){
             scheduled=true;postOnAnimationDelayed(frame,delay);
         }
+    }
+    private void drawDust(Canvas c,OldLibrary room,float lower){
+        float dim=scene.layers.size()>1?.68f:1;
+        light.setShader(dust);
+        for(int i=0;i<room.size();i++){
+            OldLibrary.Mote p=room.mote(i);
+            if(p.alpha<.018f||p.y-p.radius<lower||p.y+p.radius>clipBottom)continue;
+            light.setAlpha(round(255*p.alpha*dim));
+            c.save();
+            c.translate(p.x,p.y);c.rotate(p.angle);
+            c.scale(p.radius,p.radius*(.74f+p.softness*.24f));
+            c.drawCircle(0,0,1,light);
+            c.restore();
+        }
+        light.setShader(null);
     }
     private int drawFlies(Canvas c,Fireflies swarm,float lower){
         boolean flying=false;
@@ -393,10 +448,15 @@ final class AtmosphereLayer extends View {
             light.setAlpha(round(energy*(233-39*close)));
             c.drawCircle(0,0,1,light);c.restore();
             light.setShader(null);c.rotate(f.tilt);
-            if(f.depth>.78f&&f.wings>0){
-                light.setColor(0xfff9f1c9);light.setAlpha(round(96*energy*f.wings));
-                float tip=1.25f+1.2f*f.wings;
-                c.drawOval(-tip,-2.4f,0,-.65f,light);c.drawOval(0,-2.4f,tip,-.65f,light);
+            float span=f.wingSpan(min(gap,min(f.y-lower,clipBottom-f.y)));
+            if(span>.65f){
+                // Two translucent membranes catch the core light. At rest
+                // they fold in against the body, leaving a faint pair of edges.
+                light.setColor(CORE[colour]);
+                light.setAlpha(round((53+62*f.wings)*f.depth*(float)sqrt(energy)));
+                c.save();c.scale(span,span);
+                c.save();c.rotate(39*(f.wings-1));c.drawPath(wing,light);c.restore();
+                c.scale(-1,1);c.rotate(39*(f.wings-1));c.drawPath(wing,light);c.restore();
             }
             light.setColor(CORE[colour]);light.setAlpha(round(255*min(1,energy*1.5f)));
             c.drawOval(-1.12f*f.depth,-1.5f*f.depth,1.12f*f.depth,1.5f*f.depth,light);

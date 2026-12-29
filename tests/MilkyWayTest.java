@@ -29,6 +29,15 @@ public class MilkyWayTest {
             assert margin/nMargin<18;
             assert points>100&&points<image.length/200;
             assert bright<image.length/3000;
+            MilkyWay.developPage(image);
+            int peak=0;
+            for(int i=0;i<image.length/4;i++){
+                int c=image[i];
+                assert c>>>24==255;
+                assert (c>>16&255)<=70&&(c>>8&255)<=70&&(c&255)<=98;
+                peak=Math.max(peak,c&255);
+            }
+            assert peak>72;
         }
         System.out.println("Galaxy exposure repeatability, memory, dark space and highlight bounds passed");
     }

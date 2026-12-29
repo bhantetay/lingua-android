@@ -36,7 +36,7 @@ final class SettingsDirectory {
         add(LANGUAGES,"Personal dictionary","language pair switch add");
         rows(LANGUAGES,"Translation language","Interface language");
         if(thai)rows(LANGUAGES,"Region","Server");
-        add(APPEARANCE,"Atmosphere","fireflies galaxy stars starlight แสงดาว night sky meteor twinkle intensity ระยิบระยับ keep library intensity book styles ใช้ความเข้มเท่ากับคลังหนังสือ กาแล็กซี ดวงดาว stillness ambient intensity library while reading colour color amber classic green natural mix หิ่งห้อย ความเข้ม ขณะอ่าน สีเขียว");
+        add(APPEARANCE,"Atmosphere","fireflies galaxy stars starlight the old library lamplight oil lamps lamp brightness ตะเกียงน้ำมัน ความสว่างของตะเกียง sunlight sunbeam dust intensity parchment ห้องสมุดเก่า แสงโคมไฟ ละอองฝุ่น แสงดาว night sky meteor twinkle intensity ระยิบระยับ keep library intensity match text to atmosphere reading colours ปรับสีข้อความตามบรรยากาศ book styles ใช้ความเข้มเท่ากับคลังหนังสือ กาแล็กซี ดวงดาว stillness ambient intensity library while reading colour color amber classic green natural mix หิ่งห้อย ความเข้ม ขณะอ่าน สีเขียว");
         add(APPEARANCE,"Reader appearance","typography fonts text size colours colors margins line spacing background cover");
         add(APPEARANCE,"Motion preview","animations");
         add(READING,"Reading mode","scrolling page by page");
