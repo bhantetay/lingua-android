@@ -1,8 +1,10 @@
 > **Release setup:** Use [CLOUD-BUILD.md](CLOUD-BUILD.md) for the permanent signing and direct APK release workflow. Earlier debug build instructions below are for local development only.
 
-# Lingua — Thai-first native Android reader
+# SerenReader — Thai-first native Android reader
 
-Version 0.1.0 | working title | independently written prototype.
+SerenReader was previously called Lingua. Existing installations can update in place. The Android package remains `org.lingua.reader` and the updater still looks for `Lingua.apk`.
+
+## Historical setup notes for the 0.1.0 prototype
 
 This is a native Android application project (Java, Android framework Views), not a web app or WebView. Android is the initial target because the reference app was supplied as a Google Play link. The iOS version is not included. UI is inspired by the restrained typography and uncluttered layout of Apple Books; no Apple assets or Smart Book source were copied.
 

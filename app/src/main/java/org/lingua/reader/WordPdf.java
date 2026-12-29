@@ -22,8 +22,8 @@ final class WordPdf {
         if(page!=null)doc.finishPage(page);
         page=doc.startPage(new PdfDocument.PageInfo.Builder(595,842,++number).create());
         Canvas c=page.getCanvas();
-        c.drawText("Lingua",46,43,font(14,BLUE,true));
-        c.drawText("Personal dictionary",111,43,font(12,INK,false));
+        c.drawText("SerenReader",46,43,font(14,BLUE,true));
+        c.drawText("Personal dictionary",158,43,font(12,INK,false));
         c.drawLine(46,55,549,55,font(10,BLUE,false));
         c.drawText("Page "+number,46,816,font(10,MUTED,false));
         y=70;

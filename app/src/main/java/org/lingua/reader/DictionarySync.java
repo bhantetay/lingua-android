@@ -300,7 +300,7 @@ final class DictionarySync {
         JSONObject grid=new JSONObject().put("columnCount",HEADER.length).put("rowCount",1501).put("frozenRowCount",1).put("frozenColumnCount",1);
         JSONObject sheet=new JSONObject().put("properties",new JSONObject().put("title","Dictionary").put("gridProperties",grid))
             .put("data",new JSONArray().put(new JSONObject().put("columnMetadata",columns).put("rowData",data)));
-        return new JSONObject().put("properties",new JSONObject().put("title","Lingua · "+rows.getJSONArray(0).getString(0)+" dictionary "+(rows.length()<=14&&"Thai".equals(rows.getJSONArray(0).optString(0))?"preview":"sync")+""))
+        return new JSONObject().put("properties",new JSONObject().put("title","SerenReader · "+rows.getJSONArray(0).getString(0)+" dictionary "+(rows.length()<=14&&"Thai".equals(rows.getJSONArray(0).optString(0))?"preview":"sync")+""))
             .put("sheets",new JSONArray().put(sheet));
     }
     // Work on a copy. Validate every row before the caller applies any notes.

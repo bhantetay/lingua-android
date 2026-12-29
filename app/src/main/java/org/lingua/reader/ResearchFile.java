@@ -140,7 +140,7 @@ final class ResearchFile {
                 if(fields.size()==1&&value.isEmpty()){fields.clear();continue;}
                 if(names==null){
                     if(new HashSet<>(fields).size()!=fields.size()||!Arrays.asList(COLUMNS).containsAll(fields))
-                        throw new IOException("Use a Lingua research spreadsheet.");
+                        throw new IOException("Use a SerenReader or Lingua research spreadsheet.");
                     for(String name:COLUMNS)if(!optional(name)&&!fields.contains(name))throw new IOException("Missing research column.");
                     names=new ArrayList<>(fields);
                 }else{

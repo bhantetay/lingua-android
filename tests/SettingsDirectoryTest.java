@@ -38,6 +38,9 @@ public class SettingsDirectoryTest {
         assert has(si,"กาแล็กซี",1,"Atmosphere");
         assert has(d,"starlight",1,"Atmosphere")&&has(si,"แสงดาว",1,"Atmosphere");
         assert SettingsText.thai("Starlight").equals("แสงดาว");
+        assert has(d,"Moonlight",1,"Atmosphere")&&has(si,"แสงจันทร์",1,"Atmosphere");
+        assert has(d,"breeze",1,"Atmosphere")&&has(d,"follow lunar phases",1,"Atmosphere");
+        assert SettingsText.thai("Moonlight").equals("แสงจันทร์");
         assert has(d,"the old library",1,"Atmosphere")&&has(d,"lamplight",1,"Atmosphere");
         assert has(d,"dust intensity",1,"Atmosphere")&&has(si,"ห้องสมุดเก่า",1,"Atmosphere");
         assert has(d,"match text to atmosphere",1,"Atmosphere")&&has(si,"ปรับสีข้อความตามบรรยากาศ",1,"Atmosphere");

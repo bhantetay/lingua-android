@@ -235,6 +235,13 @@ public class ResearchBatchTest {
         JSONObject proposed=result.changes.get(0).after;
         assert ResearchStandard.withQualifiers("Custom").contains("actively seeking uses outside the proposed boundary");
         assert ResearchStandard.withQualifiers(ResearchStandard.OFFLINE).equals(ResearchStandard.OFFLINE);
+        String custom="Lingua is my personal research tag.\n";
+        String beforeRename=ResearchStandard.OFFLINE.replace("SerenReader","Lingua");
+        assert ResearchStandard.withQualifiers(custom+beforeRename).equals(custom+ResearchStandard.OFFLINE);
+        String oldRules=ResearchJson.RULES.replace("SerenReader","Lingua");
+        String restored=ResearchStandard.withQualifiers(beforeRename+"\n"+oldRules);
+        for(ResearchLevel level:ResearchLevel.values())
+            assert level.instructions(restored,"").equals(level.instructions(ResearchStandard.OFFLINE,""));
         assert ResearchFile.detail(proposed,"read").getString("qualifier").equals("written material");
         assert !ResearchFile.detail(proposed,"study").has("qualifier");
         String previous=String.join("\t",Arrays.copyOf(cells,35));

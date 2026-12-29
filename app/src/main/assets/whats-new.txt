@@ -1,4 +1,6 @@
-Atmosphere has its own place in Settings
-See all five scenes together, with a live preview as you adjust the light. Reader appearance is now in Settings → Reading.
-A little company
-Under Fireflies → Advanced, turn on Follow between tabs to let the same fireflies catch up at their own pace. Turn off Show wings for just the soft points of light.
+Lingua is now SerenReader
+The app has a new name. Your books, words, reading positions and settings stay with you.
+Moonlight
+Open Settings → Atmosphere → Moonlight to see a moonlit lake. Adjust Breeze to change how the branches, clouds and reflections move. Set it to zero for a still scene.
+Tonight’s moon
+The moon follows the real lunar cycle offline. For a full moon every night, switch off Follow lunar phases under Advanced.

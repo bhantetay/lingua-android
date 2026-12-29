@@ -12,7 +12,7 @@ public final class AtmospherePaletteTest {
     }
     public static void main(String[] args){
         double min=100,minBody=100;
-        for(AtmospherePalette p:new AtmospherePalette[]{GROVE,AMBER,FERN,GALAXY,STARLIGHT,LIBRARY}){
+        for(AtmospherePalette p:new AtmospherePalette[]{GROVE,AMBER,FERN,GALAXY,STARLIGHT,LIBRARY,MOONLIGHT}){
             assert p.role("Background")==p.background&&p.role("Text")==p.text;
             assert p.role("Translation")==p.translation&&p.role("Highlighting")==p.highlight;
             assert p.role("Learned words")==p.learned&&p.role("Saved words")==p.saved;
@@ -31,6 +31,6 @@ public final class AtmospherePaletteTest {
         assert (light(GALAXY.translation)+.05)/(sky+.05)>=4.5;
         assert (light(GALAXY.text)+.05)/(sky+.05)>=7;
         assert minBody>=7:minBody;
-        System.out.printf("Six reading palettes with minimum contrast %.2f for all roles and %.2f for text%n",min,minBody);
+        System.out.printf("Seven reading palettes with minimum contrast %.2f for all roles and %.2f for text%n",min,minBody);
     }
 }

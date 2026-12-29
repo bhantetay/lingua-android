@@ -15,6 +15,8 @@ final class AtmospherePalette {
         0xff13171c,0xff1c2229,0xffe9eef3,0xffbcc9d5,0xffb1d2f0,0xfff5ddb1,0xffaedbd7,0xff314557,0xff333e49);
     static final AtmospherePalette LIBRARY=new AtmospherePalette(
         0xff1c1716,0xff28211f,0xfff5e7d0,0xffd1bfae,0xffefbf88,0xffffdb91,0xffc3d3b9,0xff523b2b,0xff493932);
+    static final AtmospherePalette MOONLIGHT=new AtmospherePalette(
+        0xff101824,0xff1a2432,0xffedf0f5,0xffc0cee0,0xffbad6f6,0xffffdb9b,0xffabdbd8,0xff31445a,0xff303f52);
 
     final int background,surface,text,translation,buttons,saved,learned,highlight,line;
 

@@ -17,9 +17,33 @@ final class AtmosphereArt {
             case "GALAXY":art.stars(true);break;
             case "STARLIGHT":art.stars(false);break;
             case "OLD_LIBRARY":art.books();break;
+            case "MOONLIGHT":art.lake();break;
             default:art.sky(0xff313945,0xff8893a3);art.hills(0xff56606e,0xff394352,0xff202733);
         }
         return art.image;
+    }
+    private void lake(){
+        sky(0xff0d1427,0xff819bbf);
+        halo(42,11,19,0xac809fe0);
+        new MoonSurface().draw(c,null,LunarPhase.at(System.currentTimeMillis()),42,11,6.8f,1);
+        Path bank=new Path();
+        bank.moveTo(0,10);bank.quadTo(24,24,32,21);bank.quadTo(56,19,62,14);
+        bank.lineTo(62,24);bank.lineTo(0,24);bank.close();
+        p.setColor(0xff172740);c.drawPath(bank,p);
+        p.setColor(0xff243754);c.drawRect(0,24,62,36,p);
+        halo(42,23,10,0x858aa8dc);
+        p.setStrokeWidth(.52f);
+        for(int i=0;i<20;i++){
+            float y=24+i*.62f,x=40+random.nextFloat()*4,w=1+random.nextFloat()*4;
+            p.setColor(i%3==0?0xffd3e8ff:0x998eadd8);c.drawLine(x-w,y,x+w,y,p);
+        }
+        for(int i=0;i<12;i++){
+            float x=i*2.4f;
+            p.setColor(0xff091325);p.setStrokeWidth(2.1f);
+            c.drawLine(x,24,x,9+x*.5f+random.nextFloat()*5,p);
+        }
+        halo(19,22,6,0xcafb9648);
+        p.setColor(0xffffdb96);c.drawRect(17,21,18.5f,23,p);c.drawRect(19,21,20.5f,23,p);
     }
     private void sky(int a,int b){
         p.setShader(new LinearGradient(0,0,0,36,a,b,Shader.TileMode.CLAMP));

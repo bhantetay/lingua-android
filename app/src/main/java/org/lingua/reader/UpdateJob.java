@@ -56,7 +56,7 @@ public final class UpdateJob extends JobService {
             if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
             Intent intent=new Intent(context,MainActivity.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
             Notification notice=new Notification.Builder(context,CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Lingua update available")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("SerenReader update available")
                 .setContentText("Version 0.1."+(version-100)+" · Tap to review and install")
                 .setContentIntent(PendingIntent.getActivity(context,ID,intent,PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true).build();
@@ -78,7 +78,7 @@ public final class UpdateJob extends JobService {
             JSONObject a=assets.optJSONObject(i);
             if(a!=null&&a.optString("name").equals("Lingua.apk")){apk=a;break;}
         }
-        if(apk==null)throw new IOException("Missing Lingua APK");
+        if(apk==null)throw new IOException("Missing SerenReader APK");
         String url=apk.optString("url"),digest=apk.optString("digest");
         long size=apk.optLong("size",0);
         if(!url.matches("https://api[.]github[.]com/repos/bhantetay/lingua-android/releases/assets/[0-9]+")||
@@ -114,7 +114,7 @@ public final class UpdateJob extends JobService {
                 workers.remove(id,Thread.currentThread());
                 if(active.remove(id,job))jobFinished(job,false);
             }
-        },"Lingua updates");
+        },"SerenReader updates");
         workers.put(id,worker);worker.start();return true;
     }
     @Override public boolean onStopJob(JobParameters job){

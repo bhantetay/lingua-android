@@ -24,6 +24,20 @@ final class SettingsText {
             case "Galaxy":return "กาแล็กซี";
             case "Starlight":return "แสงดาว";
             case "The Old Library":return "ห้องสมุดเก่า";
+            case "Moonlight":return "แสงจันทร์";
+            case "Silver light moves across a quiet lake.":return "แสงสีเงินพลิ้วไหวเหนือทะเลสาบอันเงียบสงบ";
+            case "Breeze":return "สายลม";
+            case "Follow lunar phases":return "เปลี่ยนตามข้างขึ้นข้างแรม";
+            case "Use the current phase. Turn off for a full moon.":return "แสดงดวงจันทร์ตามจริง ปิดเพื่อแสดงจันทร์เต็มดวงเสมอ";
+            case "illuminated":return "ของดวงจันทร์สว่าง";
+            case "New moon":return "จันทร์ดับ";
+            case "Waxing crescent":return "จันทร์เสี้ยวข้างขึ้น";
+            case "First quarter":return "จันทร์ครึ่งดวงข้างขึ้น";
+            case "Waxing gibbous":return "จันทร์เกือบเต็มดวงข้างขึ้น";
+            case "Full moon":return "จันทร์เต็มดวง";
+            case "Waning gibbous":return "จันทร์เกือบเต็มดวงข้างแรม";
+            case "Last quarter":return "จันทร์ครึ่งดวงข้างแรม";
+            case "Waning crescent":return "จันทร์เสี้ยวข้างแรม";
             case "Sunlight by day, warm lamplight after dusk.":return "แสงแดดยามวันและแสงโคมไฟอุ่น ๆ ยามค่ำ";
             case "Oil lamps":return "ตะเกียงน้ำมัน";
             case "Night preview":return "ตัวอย่างยามค่ำคืน";
@@ -37,7 +51,7 @@ final class SettingsText {
             case "Skip dimming on the Read shelf and, when enabled, inside books.":return "ไม่ลดความเข้มบนชั้นในแท็บอ่าน และในหนังสือเมื่อเปิดใช้งาน";
             case "Stillness":return "นิ่งสงบ";
             case "Intensity":return "ความเข้ม";
-            case "Soft lights explore Lingua and settle as you read.":return "แสงนวลลอยไปทั่ว Lingua และค่อย ๆ สงบลงขณะอ่าน";
+            case "Soft lights explore SerenReader and settle as you read.":return "แสงนวลลอยไปทั่ว SerenReader และค่อย ๆ สงบลงขณะอ่าน";
             case "Natural mix":return "ผสมตามธรรมชาติ";
             case "Warm amber":return "สีอำพันอุ่น";
             case "Classic green":return "สีเขียวหิ่งห้อย";
@@ -52,7 +66,7 @@ final class SettingsText {
             case "Copy research prompt":return "คัดลอกคำสั่งค้นคว้า";
             case "Review results":return "ตรวจสอบผลลัพธ์";
             case "Tap a confirmation to replay it. Your words and clipboard stay unchanged.":return "แตะเพื่อดูภาพเคลื่อนไหวอีกครั้ง คำศัพท์และคลิปบอร์ดจะไม่เปลี่ยนแปลง";
-            case "Android animations are off. Lingua shows the final check immediately.":return "Android ปิดภาพเคลื่อนไหวอยู่ Lingua จะแสดงเครื่องหมายถูกทันที";
+            case "Android animations are off. SerenReader shows the final check immediately.":return "Android ปิดภาพเคลื่อนไหวอยู่ SerenReader จะแสดงเครื่องหมายถูกทันที";
             case "Start your library":return "เริ่มสร้างคลังหนังสือ";
             case "Import a file, paste a passage or browse free books.":return "นำเข้าไฟล์ วางข้อความ หรือเลือกดูหนังสือฟรี";
             case "Add your first book":return "เพิ่มหนังสือเล่มแรก";

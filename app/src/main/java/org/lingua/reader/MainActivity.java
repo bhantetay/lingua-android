@@ -967,10 +967,11 @@ public class MainActivity extends Activity {
     private static final String FIREFLY_COLOUR="settings:fireflyColour",SKY_SEED="ambient:skySeed";
     private enum AmbientMode {
         STILLNESS("Stillness","No ambient lights.","",1,0),
-        FIREFLIES("Fireflies","Soft lights explore Lingua and settle as you read.","firefly",Fireflies.DEFAULT_LEVEL,0),
+        FIREFLIES("Fireflies","Soft lights explore SerenReader and settle as you read.","firefly",Fireflies.DEFAULT_LEVEL,0),
         GALAXY("Galaxy","Stars glimmer as light drifts through the dust.","galaxy",Galaxy.DEFAULT_LEVEL,Galaxy.DEFAULT_TWINKLE),
         STARLIGHT("Starlight","Tiny lights fade and return in the same places.","starlight",Starlight.DEFAULT_LEVEL,Starlight.DEFAULT_TWINKLE),
-        OLD_LIBRARY("The Old Library","Sunlight by day, warm lamplight after dusk.","oldLibrary",OldLibrary.DEFAULT_LEVEL,OldLibrary.DEFAULT_DUST);
+        OLD_LIBRARY("The Old Library","Sunlight by day, warm lamplight after dusk.","oldLibrary",OldLibrary.DEFAULT_LEVEL,OldLibrary.DEFAULT_DUST),
+        MOONLIGHT("Moonlight","Silver light moves across a quiet lake.","moonlight",Moonlight.DEFAULT_LEVEL,Moonlight.DEFAULT_BREEZE);
         final String label,description,enabled,intensity,reading,full,detail,matchText;
         final int defaultLevel,defaultDetail;
         AmbientMode(String name,String note,String key,int level,int amount){
@@ -980,7 +981,7 @@ public class MainActivity extends Activity {
             enabled=key.equals("firefly")?"settings:fireflies":prefix;
             intensity=prefix+"Intensity";reading=prefix+"Reading";full=prefix+"FullRead";
             matchText=prefix+"MatchText";
-            detail=prefix+(key.equals("oldLibrary")?"Dust":"Twinkle");
+            detail=prefix+(key.equals("oldLibrary")?"Dust":key.equals("moonlight")?"Breeze":"Twinkle");
         }
     }
     private static final AmbientMode[] ATMOSPHERES=AmbientMode.values();
@@ -989,6 +990,7 @@ public class MainActivity extends Activity {
     private Galaxy nightSky;
     private Starlight starlight;
     private OldLibrary oldLibrary;
+    private Moonlight moonlight;
     private AmbientMode atmosphereMode(){
         for(int i=ATMOSPHERES.length-1;i>0;i--)
             if(prefs.getBoolean(ATMOSPHERES[i].enabled,false))return ATMOSPHERES[i];
@@ -1001,6 +1003,7 @@ public class MainActivity extends Activity {
         if(model instanceof Galaxy galaxy)galaxy.twinkle(percent);
         if(model instanceof Starlight lights)lights.twinkle(percent);
         if(model instanceof OldLibrary room)room.dust(percent);
+        if(model instanceof Moonlight moon)moon.breeze(percent);
     }
     // The preview shares the controls, never the live page geometry or clock.
     private Atmosphere atmosphereModel(AmbientMode mode,boolean preview){
@@ -1021,11 +1024,16 @@ public class MainActivity extends Activity {
                 if(!preview&&oldLibrary==null)oldLibrary=new OldLibrary(System.nanoTime());
                 yield preview?new OldLibrary(System.nanoTime()):oldLibrary;
             }
+            case MOONLIGHT -> {
+                if(!preview&&moonlight==null)moonlight=new Moonlight(skySeed(),false);
+                yield preview?new Moonlight(skySeed(),true):moonlight;
+            }
             case STILLNESS -> null;
         };
         if(mode.defaultDetail>0)applyDetail(model,detailLevel(mode));
         if(model instanceof OldLibrary room)
             room.lighting(prefs.getInt(OldLibrary.BRIGHTNESS,OldLibrary.DEFAULT_LAMP),prefs.getBoolean(OldLibrary.LAMPS,true));
+        if(model instanceof Moonlight moon)moon.follow(prefs.getBoolean(Moonlight.FOLLOW,true));
         return model;
     }
     private long skySeed(){
@@ -2911,7 +2919,7 @@ public class MainActivity extends Activity {
             hint=!id.equals(sync.getString("id",""))?"Reconnect the original spreadsheet "+bookLabel(id)+" to receive this reply.":
                 !sync.getBoolean("notes",false)?"Turn on Receive changes in Dictionary sync to receive this reply.":
                 !sync.getBoolean("auto",false)?"Use Sync now in Dictionary sync to check for results.":
-                "Lingua will check for results when it syncs. You can keep reading.";
+                "SerenReader will check for results when it syncs. You can keep reading.";
         }
         add(col,text(hint,13,muted,false));gap(col,14);
         if(!batch.headwords.isEmpty()){
@@ -2925,7 +2933,7 @@ public class MainActivity extends Activity {
             menu.item("table-2","Dictionary sync",true,this::dictionarySync);
             menu.item("info","Delivery help",true,()->{
                 LinearLayout form=studioForm();
-                add(form,text("ChatGPT writes to Research results in spreadsheet "+bookLabel(event.optString("workbook"))+". Review the reply in Lingua before saving changes.",14,ink,false));
+                add(form,text("ChatGPT writes to Research results in spreadsheet "+bookLabel(event.optString("workbook"))+". Review the reply in SerenReader before saving changes.",14,ink,false));
                 gap(form,12);
                 add(form,text("If ChatGPT could not write to Sheets, paste its JSON reply instead.",13,muted,false));
                 Dialog[] box=new Dialog[1];
@@ -3547,7 +3555,7 @@ public class MainActivity extends Activity {
                     CheckBox direct=studyCheck("Save results directly to Google Sheets",false);
                     direct.setEnabled(linked);
                     String batch=UUID.randomUUID().toString().replace("-","").substring(0,16);
-                    promptOption(form,direct,"Allow ChatGPT to write this batch to Research results using your Google Drive access. Lingua brings it into Research on the next sync. Review the reply before saving changes. If writing fails, paste the JSON reply instead.");
+                    promptOption(form,direct,"Allow ChatGPT to write this batch to Research results using your Google Drive access. SerenReader brings it into Research on the next sync. Review the reply before saving changes. If writing fails, paste the JSON reply instead.");
                     if(!linked)add(form,text("Link your dictionary in Dictionary sync first.",Design.LABEL,muted,false));
                     else if(!pilotPrefs().getBoolean("auto",false)||!pilotPrefs().getBoolean("notes",false))
                         add(form,text("Turn on Automatic sync and Receive changes to receive results automatically.",Design.LABEL,muted,false));
@@ -3586,7 +3594,7 @@ public class MainActivity extends Activity {
                     add(extras,preview);divider(form);gap(form,10);
                     java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),hints.isChecked()?table:independent,study);
 
-                    TextView nextStep=text("Copy the prompt into ChatGPT, then paste the whole reply back into Lingua.",Design.BODY,muted,false);
+                    TextView nextStep=text("Copy the prompt into ChatGPT, then paste the whole reply back into SerenReader.",Design.BODY,muted,false);
                     String pasteStep=nextStep.getText().toString();
                     direct.setOnCheckedChangeListener((button,on)->{
                         steps.removeAllViews();researchSteps(steps,1,false,on);
@@ -3616,10 +3624,10 @@ public class MainActivity extends Activity {
                         gap(receipt,14);researchSteps(receipt,2,true,direct.isChecked());gap(receipt,6);
                         add(receipt,text(direct.isChecked()?
                             "Send the prompt in ChatGPT. When results arrive through Sheets, look for the dot on Research.":
-                            "Send the prompt in ChatGPT. You can leave Lingua and return to Research to paste the results whenever you’re ready.",14,muted,false));
+                            "Send the prompt in ChatGPT. You can leave SerenReader and return to Research to paste the results whenever you’re ready.",14,muted,false));
                         gap(receipt,12);
                         Dialog[] box=new Dialog[1];
-                        add(receipt,link("Continue using Lingua",()->box[0].dismiss()));
+                        add(receipt,link("Continue using SerenReader",()->box[0].dismiss()));
                         box[0]=formSheet("Research prompt copied",receipt,"Open ChatGPT",d->{d.dismiss();openUrl("https://chatgpt.com/");});
                     });
                 });
@@ -3628,7 +3636,7 @@ public class MainActivity extends Activity {
     }
     private void copyBatch(String value){copyBatch(value,"Copied");}
     private boolean copyBatch(String value,String message){
-        ClipData clip=ClipData.newPlainText("Lingua research",value);
+        ClipData clip=ClipData.newPlainText("SerenReader research",value);
         PersistableBundle options=new PersistableBundle();options.putBoolean("android.content.extra.IS_SENSITIVE",true);
         clip.getDescription().setExtras(options);
         try{getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);}
@@ -3729,7 +3737,7 @@ public class MainActivity extends Activity {
         String batch=result.delivery;
         if(!batch.isEmpty()&&pilotPrefs().contains("reply."+batch)){
             toolRow(col,"x","Clear results",false,()->confirmSheet("Clear these results?",
-                "This removes the reply from Lingua and stops waiting for this batch. Saved entries, other batches and Google Sheets stay unchanged.",
+                "This removes the reply from SerenReader and stops waiting for this batch. Saved entries, other batches and Google Sheets stay unchanged.",
                 "Clear results",()->{
                     finishDelivery(batch);leave.run();showWords();toast("Results cleared");
                 }));
@@ -3961,7 +3969,7 @@ public class MainActivity extends Activity {
         });
         if(custom)menu.item("rotate-ccw","Restore built-in prompt",true,()->previewStandard(study.standard(),true));
         gap(menu.rows,12);
-        add(menu.rows,text("Changes apply to future batches. Lingua adds the return format automatically.",13,muted,false));
+        add(menu.rows,text("Changes apply to future batches. SerenReader adds the return format automatically.",13,muted,false));
         menu.show();
     }
     private boolean pilotBusy,pilotManual,pilotDirty,installingSync;
@@ -4068,7 +4076,7 @@ public class MainActivity extends Activity {
                 gap(box,8);add(box,check);gap(box,18);
                 groupRow(box,"Dictionary · "+bookLabel(id),"Open sheet",()->openUrl("https://docs.google.com/spreadsheets/d/"+id+"/edit"));
                 divider(box);
-                syncSwitch(box,"Automatic sync","Check when you open Lingua or Dictionary, after edits, on reconnect and every minute while open.","auto",state);
+                syncSwitch(box,"Automatic sync","Check when you open SerenReader or Dictionary, after edits, on reconnect and every minute while open.","auto",state);
                 syncSwitch(box,"Receive changes","Bring in routine details automatically. Review new meanings, replacements and removals first.","notes",state);
                 gap(box,14);
                 add(box,text("Only the active dictionary syncs. ChatGPT replies are reviewed separately.",13,muted,false));
@@ -4316,9 +4324,9 @@ public class MainActivity extends Activity {
         String message;
         switch(code){
             case 7:case 15:message="Check your internet connection and try again.";break;
-            case 10:message="Google could not verify Lingua. Check the app’s registration in Google Cloud.";break;
+            case 10:message="Google could not verify SerenReader. Check the app’s registration in Google Cloud.";break;
             case 16:case 12501:message="Google sign-in did not finish. No data was sent.";break;
-            default:message="Google did not grant access. Check the account and Lingua’s Google Cloud setup.";
+            default:message="Google did not grant access. Check the account and SerenReader’s Google Cloud setup.";
         }
         if(code>=0)message+=" (Google "+code+")";
         boolean show=pilotManual&&foreground&&!isDestroyed()&&!isFinishing()&&pilotOrigin==body;
@@ -4767,9 +4775,9 @@ public class MainActivity extends Activity {
     private void sheetConnection(String table,boolean updating,String link){
         LinearLayout form=studioForm();
         EditText url=studioField(form,"Google Sheets link",link,false);
-        add(form,text(updating?"Read the Research prompt tab for a preview. This action does not upload any vocabulary.":table==null?"Check the Research inbox for ready rows. You choose which changes to accept.":"Send only this batch to Research inbox. Lingua creates the tab if needed and skips keys already present.",Design.BODY,ink,false));
+        add(form,text(updating?"Read the Research prompt tab for a preview. This action does not upload any vocabulary.":table==null?"Check the Research inbox for ready rows. You choose which changes to accept.":"Send only this batch to Research inbox. SerenReader creates the tab if needed and skips keys already present.",Design.BODY,ink,false));
         gap(form,12);
-        add(form,text(updating?"Google will request read access to spreadsheets. Lingua reads the linked research standard.":"Google grants access to spreadsheets on your account. Lingua uses only the linked workbook. People with access to it can see the submitted words and any included excerpts.",Design.LABEL,muted,false));
+        add(form,text(updating?"Google will request read access to spreadsheets. SerenReader reads the linked research standard.":"Google grants access to spreadsheets on your account. SerenReader uses only the linked workbook. People with access to it can see the submitted words and any included excerpts.",Design.LABEL,muted,false));
         add(form,link("Open spreadsheet",()->{
             String id=ResearchSheets.id(url.getText().toString());
             if(id.isEmpty()){url.setError("Paste a Google Sheets link");return;}
@@ -4944,7 +4952,7 @@ public class MainActivity extends Activity {
     private void exportResearch(int scope,int format){
         boolean csv=format==0;
         confirmSheet("Export research","Includes selected words, saved context and language details. Keep the file private and share only what you choose.","Choose file",()->
-            dataPicker(190+2*scope+format,true,csv?"text/csv":"application/json","Lingua-research-"+java.time.LocalDate.now()+(csv?".csv":".json")));
+            dataPicker(190+2*scope+format,true,csv?"text/csv":"application/json","SerenReader-research-"+java.time.LocalDate.now()+(csv?".csv":".json")));
     }
     private boolean researchCurrent(String snapshot){
         return !isFinishing()&&!isDestroyed()&&screen==2&&snapshot.equals(prefs.getString("vocab","[]"));
@@ -6817,8 +6825,8 @@ public class MainActivity extends Activity {
         if(size==0){toast("No words match your filters");return;}
         ToolMenu menu=new ToolMenu(size==1?"Export 1 entry":"Export "+size+" entries");
         menu.group("Read or print");
-        menu.item("table-2","Google Sheets · CSV",true,()->dataPicker(CSV_ALL+scope,true,"text/csv","Lingua-"+java.time.LocalDate.now()+".csv"));
-        menu.item("file-text","Printable PDF",true,()->dataPicker(PDF_ALL+scope,true,"application/pdf","Lingua-"+java.time.LocalDate.now()+".pdf"));
+        menu.item("table-2","Google Sheets · CSV",true,()->dataPicker(CSV_ALL+scope,true,"text/csv","SerenReader-"+java.time.LocalDate.now()+".csv"));
+        menu.item("file-text","Printable PDF",true,()->dataPicker(PDF_ALL+scope,true,"application/pdf","SerenReader-"+java.time.LocalDate.now()+".pdf"));
         menu.group("Research and reimport");
         menu.item("table-2","Research spreadsheet · CSV",true,()->exportResearch(scope,0));
         menu.item("file-text","Research data · JSON",true,()->exportResearch(scope,1));
@@ -7207,7 +7215,7 @@ public class MainActivity extends Activity {
                     }catch(Exception error){failed=true;}
                 }
                 for(Map.Entry<String,String> e:starter.entrySet())if(DictionaryFormats.key(e.getKey()).equals(key))
-                    found.addAll(WordSenses.lines("Lingua starter",e.getValue()));
+                    found.addAll(WordSenses.lines("SerenReader starter",e.getValue()));
                 boolean incomplete=failed;
                 runOnUiThread(()->{if(active(request))render(word,choices,WordSenses.unique(found),incomplete);});
             });
@@ -7539,7 +7547,7 @@ public class MainActivity extends Activity {
             case SettingsDirectory.LEARNING:return ui(SettingsDirectory.hasAlphabet(study.from)?"Flashcards, alphabet and review":"Flashcards and review");
             case SettingsDirectory.RESEARCH:return "Google Sheets · "+syncLabel();
             case SettingsDirectory.STORAGE:return ui("Import, export and recovery");
-            default:return hasUpdate()?ui("Update available"):"Lingua "+installedVersion()+" · "+ui("Help and privacy");
+            default:return hasUpdate()?ui("Update available"):"SerenReader "+installedVersion()+" · "+ui("Help and privacy");
         }
     }
     private SettingsDirectory settingsIndex(){
@@ -7683,7 +7691,7 @@ public class MainActivity extends Activity {
             for(AmbientMode choice:ATMOSPHERES){
                 int i=choice.ordinal();
                 LinearLayout row=rows[i]=horizontal();
-                row.setMinimumHeight(d(53));row.setPadding(0,d(6),d(3),d(6));
+                row.setMinimumHeight(d(49));row.setPadding(0,d(6),d(3),d(6));
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 ImageView vignette=new ImageView(MainActivity.this);
                 vignette.setImageBitmap(AtmosphereArt.draw(choice.name()));
@@ -7729,14 +7737,25 @@ public class MainActivity extends Activity {
             }
             if(preview.getChildCount()>1)preview.removeViewAt(1);
             bookshelf.setBackground(null);
-            for(int i=0;i<bookshelf.getChildCount();i++)bookshelf.getChildAt(i).setVisibility(View.VISIBLE);
+            for(int i=0;i<bookshelf.getChildCount();i++)
+                bookshelf.getChildAt(i).setVisibility(mode==AmbientMode.MOONLIGHT?View.INVISIBLE:View.VISIBLE);
             details.removeAllViews();
             sample=null;
-            note(details,mode.description);
+            if(mode!=AmbientMode.MOONLIGHT)note(details,mode.description);
             if(mode==AmbientMode.STILLNESS)return;
             int start=atmosphereLevel(mode);
             sample=new AtmosphereLayer.Scene(atmosphereModel(mode,true),start,glowChoice(),1);
             sample.wings=prefs.getBoolean(SHOW_WINGS,true);
+            if(sample.model instanceof Moonlight moon){
+                TextView phase=text("",Design.LABEL,muted,false);
+                add(details,phase);gap(details,8);
+                sample.phaseCaption=()->{
+                    String value=ui(moon.phase.name())+"  ·  "+java.text.NumberFormat.getPercentInstance().format(moon.phase.lit)
+                        +" "+ui("illuminated");
+                    if(!value.contentEquals(phase.getText()))phase.setText(value);
+                };
+                sample.phaseCaption.run();
+            }
             preview.addView(new AtmosphereLayer(bookshelf,sample),-1,-1);
             LinearLayout label=horizontal(),controls=vertical();
             weight(label,text(ui("Intensity"),Design.BODY,ink,false));
@@ -7755,7 +7774,8 @@ public class MainActivity extends Activity {
             advanced.setVisibility(View.GONE);
             if(mode.defaultDetail>0){
                 LinearLayout row=horizontal();
-                String caption=ui(mode==AmbientMode.OLD_LIBRARY?"Dust intensity":"Twinkle intensity");
+                String caption=ui(mode==AmbientMode.OLD_LIBRARY?"Dust intensity":
+                    mode==AmbientMode.MOONLIGHT?"Breeze":"Twinkle intensity");
                 weight(row,text(caption,Design.BODY,ink,false));
                 TextView value=text(percent.format(detailLevel(mode)/100.0),Design.LABEL,muted,false);
                 row.addView(value);add(advanced,row);
@@ -7772,6 +7792,12 @@ public class MainActivity extends Activity {
                 divider(advanced);
             }
             if(sample.model instanceof OldLibrary room)lamps(advanced,room,percent);
+            if(sample.model instanceof Moonlight moon){
+                flag(advanced,"Follow lunar phases","Use the current phase. Turn off for a full moon.",Moonlight.FOLLOW,true,on->{
+                    moon.follow(on);sample.phaseCaption.run();sample.refresh();
+                });
+                divider(advanced);
+            }
             LinearLayout matching=vertical();
             flag(advanced,"Show in open books","Includes the word panel. The Read shelf stays on.",mode.reading,true,
                 on->matching.setVisibility(on?View.VISIBLE:View.GONE));
@@ -8110,7 +8136,7 @@ public class MainActivity extends Activity {
         if(names.isEmpty()){
             add(form,text("No offline voice found for "+language+". Install voice data or choose another speech engine.",14,ink,false));
             add(form,link("Install voice data",this::installVoices));
-            add(form,text("For extra offline voices, install eSpeak NG and open it once. Then return to Lingua.",14,muted,false));
+            add(form,text("For extra offline voices, install eSpeak NG and open it once. Then return to SerenReader.",14,muted,false));
             add(form,link("Get eSpeak NG",()->openUrl("https://github.com/espeak-ng/espeak-ng/releases/latest")));
             formSheet(language+" voices",form,"Done",Dialog::dismiss);return;
         }
@@ -8625,6 +8651,7 @@ public class MainActivity extends Activity {
             case GALAXY -> AtmospherePalette.GALAXY;
             case STARLIGHT -> AtmospherePalette.STARLIGHT;
             case OLD_LIBRARY -> AtmospherePalette.LIBRARY;
+            case MOONLIGHT -> AtmospherePalette.MOONLIGHT;
             default -> null;
         };
     }
@@ -8944,7 +8971,7 @@ public class MainActivity extends Activity {
             if(base instanceof android.graphics.drawable.ColorDrawable page)page.setColor(colour);
         }
         if(show)atmosphereScene.matchInk=readingPalette!=null;
-        if(show&&(mode==AmbientMode.OLD_LIBRARY||mode==AmbientMode.GALAXY&&atmosphereScene.focus>.26f)){
+        if(show&&(mode==AmbientMode.MOONLIGHT||mode==AmbientMode.OLD_LIBRARY||mode==AmbientMode.GALAXY&&atmosphereScene.focus>.26f)){
             body.setBackground(null);readerScroll.setBackground(null);
         }else{
             body.setBackgroundColor(colour);applyWallpaper(readerScroll);
@@ -9076,7 +9103,7 @@ public class MainActivity extends Activity {
     private void motionPreview(){
         LinearLayout form=studioForm();
         note(form,motion()?"Tap a confirmation to replay it. Your words and clipboard stay unchanged.":
-            "Android animations are off. Lingua shows the final check immediately.");
+            "Android animations are off. SerenReader shows the final check immediately.");
         String[] names={"Save a word","Copy research prompt","Review results"};
         CompletionMark.Kind[] kinds={CompletionMark.Kind.SAVE,CompletionMark.Kind.COPY,CompletionMark.Kind.CHECK};
         for(int i=0;i<names.length;i++){
@@ -9879,7 +9906,7 @@ public class MainActivity extends Activity {
     private void releaseSheet(List<String[]> notes,boolean install){
         ToolMenu sheet=new ToolMenu(install?"Ready to install":"What’s new");
         LinearLayout col=sheet.rows;gap(col,14);
-        add(col,text(install?"What’s new in this update":"Lingua  "+installedVersion(),13,accent,true));
+        add(col,text(install?"What’s new in this update":"SerenReader  "+installedVersion(),13,accent,true));
         for(String[] entry:notes){
             gap(col,16);add(col,text(entry[0],16,ink,true));gap(col,4);
             add(col,text(entry[1],14,muted,false));
@@ -9931,7 +9958,7 @@ public class MainActivity extends Activity {
     }
     private void verifyUpdate(File file,long expected)throws Exception{UpdateJob.verify(this,file,expected);}
     private void launchInstaller(){try{File file=updateFile();verifyUpdate(file,0);android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".updates",file);Intent intent=new Intent(Intent.ACTION_VIEW);intent.setDataAndType(uri,"application/vnd.android.package-archive");intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(intent);}catch(Exception e){toast("Cannot launch installer: "+e.getMessage());}}
-    private void starterBook(int index){BookDraft b=new BookDraft();b.title=index==0?"A walk by the river":"At the market";b.author="Lingua · original practice text";b.separator="Line break";ChapterDraft c=new ChapterDraft();c.title=b.title;if(index==0){c.original="ตอนเย็นฉันไปเดินเล่นริมแม่น้ำ\nลมพัดเบาๆ และอากาศไม่ร้อนมาก\nฉันหยุดพักใต้ต้นไม้ แล้วมองดูน้ำที่ไหลไปช้าๆ";c.translation="In the evening I go for a walk by the river.\nA gentle breeze blows, and it is not very hot.\nI stop to rest under a tree and watch the water flowing slowly.";}else{c.original="เช้าวันนี้ฉันไปตลาดกับเพื่อน\nที่ตลาดมีผักและผลไม้หลายชนิด\nฉันซื้อกล้วยหนึ่งหวี แล้วกลับบ้าน";c.translation="This morning I go to the market with a friend.\nThere are many kinds of vegetables and fruit at the market.\nI buy a bunch of bananas and then go home.";}b.chapters.add(c);b.folder=activeFolder();b.fixedLanguage=true;draft=b;changedBook();}
+    private void starterBook(int index){BookDraft b=new BookDraft();b.title=index==0?"A walk by the river":"At the market";b.author="SerenReader · original practice text";b.separator="Line break";ChapterDraft c=new ChapterDraft();c.title=b.title;if(index==0){c.original="ตอนเย็นฉันไปเดินเล่นริมแม่น้ำ\nลมพัดเบาๆ และอากาศไม่ร้อนมาก\nฉันหยุดพักใต้ต้นไม้ แล้วมองดูน้ำที่ไหลไปช้าๆ";c.translation="In the evening I go for a walk by the river.\nA gentle breeze blows, and it is not very hot.\nI stop to rest under a tree and watch the water flowing slowly.";}else{c.original="เช้าวันนี้ฉันไปตลาดกับเพื่อน\nที่ตลาดมีผักและผลไม้หลายชนิด\nฉันซื้อกล้วยหนึ่งหวี แล้วกลับบ้าน";c.translation="This morning I go to the market with a friend.\nThere are many kinds of vegetables and fruit at the market.\nI buy a bunch of bananas and then go home.";}b.chapters.add(c);b.folder=activeFolder();b.fixedLanguage=true;draft=b;changedBook();}
     // Dictionary & AI Studio: shared profiles, action-specific cache, editable entries.
     private String readSecret(String name){try{return Ai.decrypt(prefs.getString(name,""));}catch(Exception e){return "";}}
     private Ai.Config providerProfile(String provider){int n=Math.max(0,Arrays.asList(Ai.PROVIDERS).indexOf(provider));String k="profile:"+provider+":";if(prefs.contains(k+"model"))return new Ai.Config(provider,prefs.getString(k+"model",Ai.MODELS[n]),readSecret(k+"key"));for(String task:new String[]{"word","paragraph"})if(prefs.getString(task+":provider","OpenAI").equals(provider)){String key=readSecret(task+":key");if(!key.isEmpty())return new Ai.Config(provider,prefs.getString(task+":model",Ai.MODELS[n]),key);}return new Ai.Config(provider,Ai.MODELS[n],"");}
@@ -9967,7 +9994,7 @@ public class MainActivity extends Activity {
         divider(form);gap(form,14);
         boolean blocked=Ai.freeOnly.getAsBoolean()&&!sample.free();
         note(form,local?"Runs on this device. The first run may download a language model.":
-            blocked?"Free models only is on. Lingua cannot verify this account’s billing status. Direct tests are blocked.":
+            blocked?"Free models only is on. SerenReader cannot verify this account’s billing status. Direct tests are blocked.":
             sample.free()?"One free request with this sample only. No retry or saved result.":
             "One sample request. Confirm your account is on the free tier with no billing linked. Paid accounts can incur charges.");
         TextView status=text("",Design.BODY,ink,false);
@@ -12319,7 +12346,7 @@ public class MainActivity extends Activity {
         add(form,text(sense,Design.BODY,muted,false));gap(form,16);divider(form);gap(form,14);
         EditText terms=studioField(form,"Search words",restored==null?word:restored,false);
         terms.setTextLocale(locale(entry.optString("source")));
-        add(form,text("Hold a picture, tap Share image and choose Lingua. You can preview it before saving.",Design.BODY,muted,false));
+        add(form,text("Hold a picture, tap Share image and choose SerenReader. You can preview it before saving.",Design.BODY,muted,false));
         gap(form,12);
         Runnable browseImages=()->{
             try{
@@ -13310,7 +13337,7 @@ public class MainActivity extends Activity {
     private boolean portableKey(String k,Object v){if(k.startsWith("learned:"))return v instanceof Boolean;if(k.startsWith("page:")||k.startsWith("paragraph:"))return v instanceof Integer&&((Integer)v)>=0&&((Integer)v)<1_000_000;if(k.startsWith("boundary:"))return k.matches("boundary:(sample-thai|[0-9a-fA-F-]{36}):[A-Za-z0-9+/=]{44}")&&v instanceof String&&((String)v).length()<=12001;if(k.startsWith("book:folder:")||k.equals("library:folders")||k.startsWith("visited:"))return v instanceof String&&((String)v).length()<180_000;return false;}
     private JSONObject portableManifest(boolean dictionary)throws JSONException{JSONObject values=new JSONObject();for(Map.Entry<String,?> e:prefs.getAll().entrySet())if(portableKey(e.getKey(),e.getValue())&&(!dictionary||e.getKey().startsWith("learned:")))values.put(e.getKey(),e.getValue());return new JSONObject().put("format",dictionary?"lingua-dictionary":"lingua-backup").put("schema",1).put("vocab",new JSONArray(vocab.toString())).put("preferences",values);}
     private JSONObject readJsonFile(File f)throws Exception{try(InputStream in=new FileInputStream(f)){return new JSONObject(read(in,12_000_000));}}
-    private void validatePortable(JSONObject m,boolean dictionary)throws Exception{if(m.optInt("schema")!=1||!m.optString("format").equals(dictionary?"lingua-dictionary":"lingua-backup"))throw new IOException("Unsupported Lingua file");JSONArray words=m.getJSONArray("vocab");if(words.length()>50_000)throw new IOException("Too many vocabulary entries");for(int i=0;i<words.length();i++){JSONObject j=words.getJSONObject(i);for(String k:new String[]{"word","source","target","meaning"})if(!(j.opt(k) instanceof String)||j.optString(k).trim().isEmpty())throw new IOException("Invalid vocabulary entry");if(j.optString("word").length()>6000||j.toString().length()>100_000)throw new IOException("Vocabulary entry too large");}}
+    private void validatePortable(JSONObject m,boolean dictionary)throws Exception{if(m.optInt("schema")!=1||!m.optString("format").equals(dictionary?"lingua-dictionary":"lingua-backup"))throw new IOException("Unsupported SerenReader file");JSONArray words=m.getJSONArray("vocab");if(words.length()>50_000)throw new IOException("Too many vocabulary entries");for(int i=0;i<words.length();i++){JSONObject j=words.getJSONObject(i);for(String k:new String[]{"word","source","target","meaning"})if(!(j.opt(k) instanceof String)||j.optString(k).trim().isEmpty())throw new IOException("Invalid vocabulary entry");if(j.optString("word").length()>6000||j.toString().length()>100_000)throw new IOException("Vocabulary entry too large");}}
     private int mergePortable(JSONObject m,Set<String> addedBooks,boolean dictionary)throws Exception{JSONArray incoming=m.getJSONArray("vocab");HashSet<String> ids=new HashSet<>();for(int i=0;i<vocab.length();i++){JSONObject j=vocab.optJSONObject(i);if(j!=null)ids.add(identity(j));}int added=0;for(int i=0;i<incoming.length();i++){JSONObject j=incoming.getJSONObject(i);if(ids.add(identity(j))){vocab.put(j);added++;}}android.content.SharedPreferences.Editor ed=prefs.edit().putString("vocab",vocab.toString());JSONObject values=m.optJSONObject("preferences");if(values!=null){Iterator<String> keys=values.keys();while(keys.hasNext()){String k=keys.next();Object v=values.opt(k);if(!portableKey(k,v)||prefs.contains(k))continue;if(k.startsWith("learned:")){ed.putBoolean(k,(Boolean)v);continue;}if(dictionary)continue;if(k.equals("library:folders")){ed.putString(k,(String)v);continue;}String id=k.startsWith("boundary:")?k.substring("boundary:".length(),k.lastIndexOf(':')):k.substring(k.lastIndexOf(':')+1);if(!addedBooks.contains(id)&&!id.equals("sample-thai"))continue;if(v instanceof Integer)ed.putInt(k,(Integer)v);else if(v instanceof String)ed.putString(k,(String)v);}}ed.apply();visitedBook="";return added;}
     private void portableResult(int req,android.net.Uri uri){boolean dictionary=req==EXPORT_WORDS||req==IMPORT_WORDS,export=req==EXPORT_BACKUP||req==EXPORT_WORDS;JSONObject manifest=null;try{if(export)manifest=portableManifest(dictionary);}catch(Exception e){toast("Cannot prepare data");return;}final JSONObject snapshot=manifest;ProgressDialog progress=new ProgressDialog(this,R.style.LinguaDialogDark);progress.setMessage(export?"Exporting…":"Validating import…");progress.setCancelable(false);progress.show();io.execute(()->{File stage=null;try{if(export){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Cannot open destination");byte[] bytes=snapshot.toString().getBytes(StandardCharsets.UTF_8);if(bytes.length>BackupArchive.SINGLE)throw new IOException("Dictionary exceeds export limit");if(dictionary)out.write(bytes);else BackupArchive.write(out,getFilesDir(),bytes);}runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){progress.dismiss();toast("Export saved");}});return;}JSONObject m;Map<String,File> entries=Collections.emptyMap();try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open selected file");if(dictionary)m=new JSONObject(read(in,12_000_000));else{stage=new File(getCacheDir(),"restore-"+UUID.randomUUID());if(!stage.mkdir())throw new IOException("Cannot stage restore");entries=BackupArchive.extract(in,stage);m=readJsonFile(entries.get("manifest.json"));}}validatePortable(m,dictionary);ArrayList<Book> imported=new ArrayList<>();HashSet<String> addedBooks=new HashSet<>();for(Map.Entry<String,File> e:entries.entrySet()){String name=e.getKey();if(!name.startsWith("books/"))continue;Book b=Book.read(readJsonFile(e.getValue()));if(!name.equals("books/"+b.id+".json")||b.paragraphs.isEmpty()||b.source.isEmpty()||b.target.isEmpty()||!b.cover.isEmpty()&&(!BackupArchive.allowed(b.cover)||!b.cover.startsWith("cover-")))throw new IOException("Invalid book data");int previous=-1;for(int n:b.chapterStarts){if(n<=previous||n>=b.paragraphs.size())throw new IOException("Invalid chapter positions");previous=n;}if(!new File(getFilesDir(),name).exists()){imported.add(b);addedBooks.add(b.id);}}for(Map.Entry<String,File> e:entries.entrySet()){String name=e.getKey();if(!name.equals("manifest.json")&&!name.startsWith("books/"))BackupArchive.copyNew(e.getValue(),new File(getFilesDir(),name));}for(Book b:imported)BackupArchive.copyNew(entries.get("books/"+b.id+".json"),new File(getFilesDir(),"books/"+b.id+".json"));final JSONObject data=m;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();try{int n=mergePortable(data,addedBooks,dictionary);books.addAll(imported);if(current==null)selectCurrentBook();showWords();alert().setTitle("Import complete").setMessage(n+" new vocabulary entries and "+imported.size()+" new books. Existing entries were kept.").setPositiveButton("Done",null).show();}catch(Exception e){toast("Could not merge vocabulary; any copied books will appear after reopening");}});}catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){progress.dismiss();alert().setTitle("File operation failed").setMessage("Existing data was not overwritten. A partial export or some newly copied files may remain.\n"+e.getMessage()).setPositiveButton("Done",null).show();}});}finally{if(stage!=null){File[] files=stage.listFiles();if(files!=null)for(File f:files)f.delete();stage.delete();}}});}
     private void backupHelp(){
@@ -13323,7 +13350,7 @@ public class MainActivity extends Activity {
         menu.item("file-up","Import vocabulary · JSON",true,()->backupAction(3));
         menu.show();
     }
-    private void backupAction(int n){if(n==0)dataPicker(EXPORT_BACKUP,true,"application/zip","Lingua-backup.zip");if(n==1)alert().setTitle("Merge backup?").setMessage("Existing books and words are kept. New books, vocabulary and prepared offline translations are added. Provider keys and appearance settings are not restored.").setNegativeButton("Cancel",null).setPositiveButton("Choose file",(a,b)->dataPicker(IMPORT_BACKUP,false,"*/*","" )).show();if(n==2)dataPicker(EXPORT_WORDS,true,"application/json","Lingua-vocabulary.json");if(n==3)dataPicker(IMPORT_WORDS,false,"*/*","");}
+    private void backupAction(int n){if(n==0)dataPicker(EXPORT_BACKUP,true,"application/zip","SerenReader-backup.zip");if(n==1)alert().setTitle("Merge backup?").setMessage("Existing books and words are kept. New books, vocabulary and prepared offline translations are added. Provider keys and appearance settings are not restored.").setNegativeButton("Cancel",null).setPositiveButton("Choose file",(a,b)->dataPicker(IMPORT_BACKUP,false,"*/*","" )).show();if(n==2)dataPicker(EXPORT_WORDS,true,"application/json","SerenReader-vocabulary.json");if(n==3)dataPicker(IMPORT_WORDS,false,"*/*","");}
     private Bitmap smallCover(String name,boolean large){try{String path=new File(getFilesDir(),name).getAbsolutePath();BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(path,o);o.inSampleSize=1;int max=LibraryShelf.coverPixels(large,d(240));
         while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>max*2&&o.inSampleSize<1024)o.inSampleSize*=2;
         o.inJustDecodeBounds=false;

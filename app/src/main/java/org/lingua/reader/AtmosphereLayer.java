@@ -27,6 +27,7 @@ final class AtmosphereLayer extends View {
         final Atmosphere model;
         int level,palette,tabDirection;
         boolean wings=true;
+        Runnable phaseCaption;
         float focus;
         View panel;
         boolean dirty=true,reading,matchInk;
@@ -50,6 +51,7 @@ final class AtmosphereLayer extends View {
     private final Scene scene;
     private final GalaxyPlate plate;
     private final LibraryBackdrop lamp;
+    private final MoonBackdrop lake;
     private final LightBrushes brushes=new LightBrushes();
     private final InkSampler sampler;
     private final View content;
@@ -88,6 +90,7 @@ final class AtmosphereLayer extends View {
         plate=model instanceof Galaxy sky&&scene.focus>.26f?
             GalaxyPlate.install(content,sky.seed,content.getBackground() instanceof android.graphics.drawable.GradientDrawable):null;
         lamp=model instanceof OldLibrary room?LibraryBackdrop.install(content,room):null;
+        lake=model instanceof Moonlight moon?MoonBackdrop.install(content,moon):null;
         sampler=model instanceof Fireflies?new InkSampler(density):null;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(false);setClickable(false);
@@ -116,6 +119,7 @@ final class AtmosphereLayer extends View {
             AtmosphereLayer layer=scene.layers.get(i);
             if(layer.lamp!=null&&(layer==this||layer.clipBottom>layer.y0))layer.lamp.advance(changing);
             if(layer.plate!=null&&model instanceof Galaxy sky)layer.plate.pulse(sky.lightTime());
+            if(layer.lake!=null&&(layer==this||layer.clipBottom>layer.y0))layer.lake.invalidateSelf();
             if(layer==this||layer.clipBottom>(i==0?layer.content.getPaddingTop()/density:layer.edge))layer.invalidate();
         }
     }
@@ -123,14 +127,21 @@ final class AtmosphereLayer extends View {
     // pages still follow the wall clock without a running frame loop.
     private final Runnable solar=this::updateSun;
     private void updateSun(){
-        if(lamp==null||!top()||!isAttachedToWindow()||!isShown()||!hasWindowFocus()
+        if(lamp==null&&lake==null||!top()||!isAttachedToWindow()||!isShown()||!hasWindowFocus()
                 ||getWindowVisibility()!=VISIBLE||scene.level==0)return;
-        lamp.clock();
+        if(lamp!=null)lamp.clock();
+        if(model instanceof Moonlight moon){
+            moon.clock(System.currentTimeMillis());
+            if(scene.phaseCaption!=null)scene.phaseCaption.run();
+        }
         for(AtmosphereLayer layer:scene.layers){
             if(layer.lamp!=null)layer.lamp.invalidateSelf();
+            if(layer.lake!=null)layer.lake.invalidateSelf();
             layer.invalidate();
         }
-        postDelayed(solar,30000-System.currentTimeMillis()%30000);
+        if(model instanceof Moonlight moon){
+            if(moon.follow)postDelayed(solar,60000-System.currentTimeMillis()%60000);
+        }else postDelayed(solar,30000-System.currentTimeMillis()%30000);
     }
     private boolean allowed(){
         return ValueAnimator.areAnimatorsEnabled()&&(power==null||!power.isPowerSaveMode());
@@ -188,6 +199,7 @@ final class AtmosphereLayer extends View {
             plate.setAlpha(scene.level==0?0:255);
         }
         if(lamp!=null)lamp.reveal(scene.level>0,active&&top()&&((OldLibrary)model).delay()>0);
+        if(lake!=null)lake.reveal(scene.level>0,active&&top()&&((Moonlight)model).delay()>0);
         if(!top()||scene.level==0||getWidth()==0)return true;
         if(!active&&model instanceof OldLibrary room&&room.transitioning()&&!allowed()){
             room.finishTransition();lamp.invalidateSelf();
@@ -222,6 +234,7 @@ final class AtmosphereLayer extends View {
             float x=(location[0]-originX)/density,y=(location[1]-originY)/density;
             if(layer.plate!=null)layer.plate.align(main.getWidth(),main.getHeight(),x*density,y*density,scene.level,scene.focus);
             if(layer.lamp!=null)layer.lamp.align(main.getWidth(),main.getHeight(),x*density,y*density,scene.level,scene.focus);
+            if(layer.lake!=null)layer.lake.align(main.getWidth(),main.getHeight(),x*density,y*density,scene.level,scene.focus);
             if(i>0)layer.panel(page,y,h);
             layer.adjusting=false;
             layer.visibleLabels.clear();
@@ -237,6 +250,8 @@ final class AtmosphereLayer extends View {
             swarm.settle(scene.level,attention,crossing?scene.tabDirection:0);
             scene.tabDirection=0;
         }else model.settle(scene.level,attention);
+        if(lake!=null)for(AtmosphereLayer layer:scene.layers)
+            layer.lake.protect(layer==main,scene.reading,editing||scene.panel!=null||model.saturated());
         if(lamp!=null&&dirty)for(AtmosphereLayer layer:scene.layers)layer.lamp.invalidateSelf();
         // A persistent transform may require remapping, but must not itself start
         // a frame loop when Android has disabled motion.
@@ -411,12 +426,14 @@ final class AtmosphereLayer extends View {
         return found>0;
     }
     @Override protected void onDraw(Canvas c){
-        if(scene.level==0||model.saturated())return;
+        if(scene.level==0||model.saturated()&&lake==null)return;
         c.save();c.scale(density,density);c.translate(-x0,-y0);
         float lower=scene.layers.indexOf(this)>0?edge:content.getPaddingTop()/density;
         c.clipRect(x0,lower,x0+getWidth()/density,min(clipBottom,y0+getHeight()/density-content.getPaddingBottom()/density));
         int delay;
-        if(model instanceof Galaxy sky){
+        if(model instanceof Moonlight moon){
+            delay=moon.delay();
+        }else if(model instanceof Galaxy sky){
             drawStars(c,sky,lower);
             delay=sky.delay();
         }else if(model instanceof Starlight sky){
