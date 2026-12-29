@@ -17,6 +17,9 @@ final class SettingsText {
             case "Privacy, backups and updates":return "ความเป็นส่วนตัว การสำรองข้อมูล และการอัปเดต";
             case "Motion preview":return "ตัวอย่างภาพเคลื่อนไหว";
             case "Atmosphere":return "บรรยากาศ";
+            case "Show wings":return "แสดงปีก";
+            case "Follow between tabs":return "บินตามเมื่อเปลี่ยนแท็บ";
+            case "Fireflies catch up from the side you just left.":return "หิ่งห้อยจะทยอยบินตามมาจากฝั่งของแท็บก่อนหน้า";
             case "Fireflies":return "หิ่งห้อย";
             case "Galaxy":return "กาแล็กซี";
             case "Starlight":return "แสงดาว";

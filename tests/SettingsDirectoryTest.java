@@ -15,11 +15,14 @@ public class SettingsDirectoryTest {
             assert !SettingsDirectory.ICONS[id].isEmpty();
         }
         assert destinations.size()==9;
+        assert SettingsDirectory.TITLES[SettingsDirectory.ATMOSPHERE].equals("Atmosphere");
+        assert has(d,"appearance",1,"Atmosphere")&&has(d,"show wings",1,"Atmosphere");
+        assert has(d,"follow between tabs",1,"Atmosphere")&&has(d,"catch up",1,"Atmosphere");
         assert SettingsDirectory.parent(SettingsDirectory.PANEL)==SettingsDirectory.TRANSLATION;
         assert SettingsDirectory.parent(SettingsDirectory.ACTIONS)==SettingsDirectory.TRANSLATION;
         assert has(d," VoIcE ",3,"Choose voice");
         assert has(d,"Gemini",4,"Gemini on tap")&&has(d,"API keys",4,"Translation accounts & keys");
-        assert has(d,"spacing",2,"Word spacing")&&has(d,"line spacing",1,"Reader appearance");
+        assert has(d,"spacing",2,"Word spacing")&&has(d,"line spacing",2,"Reader appearance");
         assert d.find("App theme").isEmpty();
         assert has(d,"fireflies",1,"Atmosphere")&&has(d,"stillness",1,"Atmosphere");
         assert has(d,"galaxy",1,"Atmosphere")&&has(d,"stars",1,"Atmosphere");
@@ -42,6 +45,7 @@ public class SettingsDirectoryTest {
         assert SettingsText.thai("Dust intensity").equals("ปริมาณละอองฝุ่น");
         assert has(d,"show in open books",1,"Atmosphere")&&has(d,"use library intensity in read",1,"Atmosphere");
         assert has(si,"แสดงเมื่อเปิดหนังสือ",1,"Atmosphere");
+        assert has(si,"แสดงปีก",1,"Atmosphere")&&has(si,"บินตามเมื่อเปลี่ยนแท็บ",1,"Atmosphere");
         assert has(d,"twinkle",1,"Atmosphere")&&has(d,"keep library intensity",1,"Atmosphere");
         assert has(si,"ระยิบระยับ",1,"Atmosphere");
         assert SettingsText.thai("Twinkle intensity").equals("ความระยิบระยับ");

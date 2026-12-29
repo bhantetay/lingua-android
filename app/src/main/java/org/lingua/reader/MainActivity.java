@@ -455,6 +455,9 @@ public class MainActivity extends Activity {
         }
         Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.BOTTOM);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.30f);w.setWindowAnimations(motion()?R.style.LinguaSheetMotion:0);}dialog.show();if(w!=null){w.setLayout(-1,height);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}}
     private boolean showingReport;
+    private int navigationIndex(int tab){
+        return tab==READ_SHELF?1:tab==0||tab==2||tab==3?tab:-1;
+    }
     private void base(int tab){
         if(tab!=2)mainHandler.removeCallbacks(valleyClock);
         if(tab!=1)libraryOrigin="";
@@ -479,7 +482,12 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         if(Build.VERSION.SDK_INT>=35){root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets x=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(x.left,x.top,x.right,x.bottom);return insets;});}
         setContentView(root);readerLights=null;atmosphereScene=null;
-        if(tab!=1)mountAtmosphere(tab); // A book decides when its own background is ready.
+        // The chooser has its own live sample. Books choose their own background.
+        if(tab!=1&&!(tab==3&&section==SettingsDirectory.ATMOSPHERE))mountAtmosphere(tab);
+        if(atmosphereScene!=null&&atmosphereScene.model instanceof Fireflies&&prefs.getBoolean(FOLLOW_TABS,false)){
+            int origin=navigationIndex(from),destination=navigationIndex(tab);
+            if(origin>=0&&destination>=0)atmosphereScene.tabDirection=Integer.compare(destination,origin);
+        }
         body=vertical();root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         if(!coverTransition&&tab==1&&(from!=1||changedBook)&&motion()){
             body.setScaleX(.96f);body.setScaleY(.96f);body.setAlpha(.82f);
@@ -955,6 +963,7 @@ public class MainActivity extends Activity {
         button.setMinimumWidth(d(48));button.setMinimumHeight(d(48));button.setContentDescription("Add a book");
         touch(button,Color.TRANSPARENT,6,this::chooseAdd);return button;
     }
+    private static final String FOLLOW_TABS="settings:fireflyFollowTabs",SHOW_WINGS="settings:fireflyWings";
     private static final String FIREFLY_COLOUR="settings:fireflyColour",SKY_SEED="ambient:skySeed";
     private enum AmbientMode {
         STILLNESS("Stillness","No ambient lights.","",1,0),
@@ -1044,6 +1053,7 @@ public class MainActivity extends Activity {
         AmbientMode mode=atmosphereMode();
         if(mode==AmbientMode.STILLNESS)return;
         atmosphereScene=new AtmosphereLayer.Scene(atmosphereModel(mode,false),atmosphereLevel(mode),glowChoice(),atmosphereFocus(tab));
+        atmosphereScene.wings=prefs.getBoolean(SHOW_WINGS,true);
         AtmosphereLayer layer=new AtmosphereLayer(root,atmosphereScene);
         if(tab==1){
             readerLights=layer;atmosphereScene.reading=true;
@@ -7480,11 +7490,12 @@ public class MainActivity extends Activity {
         add(body,header);
         if(section==0){settingsHome(returning);return;}
         LinearLayout col=scroll();
-        if(!fromSettingsSearch)rememberScroll(col,"settings:"+pageId);
+        if(section==SettingsDirectory.ATMOSPHERE)col.setPadding(d(20),0,d(20),d(20));
+        else if(!fromSettingsSearch)rememberScroll(col,"settings:"+pageId);
         else rememberScroll(col,"settings:match:"+pageId);
         switch(section){
             case SettingsDirectory.LANGUAGES:languageOptions(col);break;
-            case SettingsDirectory.APPEARANCE:appearanceOptions(col);break;
+            case SettingsDirectory.ATMOSPHERE:new AtmosphereOptions().open(col);break;
             case SettingsDirectory.READING:readingOptions(col);break;
             case SettingsDirectory.AUDIO:speechOptions(col);break;
             case SettingsDirectory.TRANSLATION:translatorOptions(col);break;
@@ -7518,7 +7529,10 @@ public class MainActivity extends Activity {
     private String settingsSummary(int id){
         switch(id){
             case SettingsDirectory.LANGUAGES:return study.label()+" · "+ui("Download dictionaries");
-            case SettingsDirectory.APPEARANCE:return ui(atmosphereMode().label)+" · "+ui("Fonts and motion");
+            case SettingsDirectory.ATMOSPHERE:{
+                AmbientMode mode=atmosphereMode();
+                return ui(mode.label)+(mode==AmbientMode.STILLNESS?"":" · "+java.text.NumberFormat.getPercentInstance().format(atmosphereLevel(mode)/100.0));
+            }
             case SettingsDirectory.READING:return ui(continuousReading()?"Scrolling":"Page by page")+" · "+ui("Reading tools");
             case SettingsDirectory.AUDIO:return ui("Voices and playback")+" · "+speedLabel(readingSpeed);
             case SettingsDirectory.TRANSLATION:return ui(geminiOnTap()?"Gemini on tap":"Word lookup")+" · "+ui("AI actions");
@@ -7557,7 +7571,8 @@ public class MainActivity extends Activity {
                     note(col,"Try voice, Gemini, spacing or backup.");
                 }
                 for(SettingsDirectory.Item item:hits){
-                    settingsRow(col,item.page,ui(item.label),ui(PAGES[item.page]),false,()->openSetting(item));
+                    String detail=item.label.equals(PAGES[item.page])?settingsSummary(item.page):ui(PAGES[item.page]);
+                    settingsRow(col,item.page,ui(item.label),detail,false,()->openSetting(item));
                 }
             }
         };
@@ -7627,51 +7642,73 @@ public class MainActivity extends Activity {
             optionNote(col,"LEXiTRON downloads only. Auto uses the jsDelivr mirror in Asia and GitHub elsewhere.");
         }
     }
-    private void atmosphereOptions(){new AtmosphereOptions().open();}
     private final class AtmosphereOptions {
-        final LinearLayout form=studioForm(),bookshelf=horizontal(),details=vertical();
+        final LinearLayout bookshelf=horizontal(),details=vertical();
         final FrameLayout preview=new FrameLayout(MainActivity.this);
-        final TextView[] modes=new TextView[ATMOSPHERES.length];
-        final HorizontalScrollView rail=new HorizontalScrollView(MainActivity.this);
+        final LinearLayout[] rows=new LinearLayout[ATMOSPHERES.length];
+        final TextView[] labels=new TextView[ATMOSPHERES.length];
+        final Glyph[] checks=new Glyph[ATMOSPHERES.length];
         AmbientMode mode=atmosphereMode();
         AtmosphereLayer.Scene sample;
-        void open(){
-            rail.setFillViewport(true);rail.setHorizontalScrollBarEnabled(false);
-            rail.setHorizontalFadingEdgeEnabled(true);rail.setFadingEdgeLength(d(12));
-            LinearLayout types=tabStrip();
-            for(int i=0;i<modes.length;i++){
-                AmbientMode choice=ATMOSPHERES[i];
-                TextView tab=link(ui(choice.label),()->select(choice));
-                // Let all five names fit at normal phone scale. Retain the
-                // scrollable strip and full touch targets at larger text sizes.
-                tab.setPadding(i==0?0:d(4),d(6),i==modes.length-1?0:d(4),d(8));
-                modes[i]=tab;stripTab(tab,choice==mode);
-                types.addView(tab,new LinearLayout.LayoutParams(-2,-2,1));
-            }
-            rail.addView(types,-2,-2);add(form,rail);divider(form);gap(form,12);
-            rail.post(()->revealMode(false));
+        void open(LinearLayout form){
+            // The live sample replaces the window scene. Don't resume an
+            // unfinished crossing after the reader changes their preferences.
+            if(shelfLights!=null)shelfLights.finishArrivals();
+            Configuration config=getResources().getConfiguration();
+            boolean compact=config.screenHeightDp<500;
+            boolean landscape=compact&&config.screenWidthDp>=600;
+            ScrollView scroll=(ScrollView)form.getParent();
             bookshelf.setGravity(Gravity.CENTER);
-            int width=Math.min(58,Math.max(32,(getResources().getConfiguration().screenWidthDp-120)/3));
+            int width=Math.min(50,Math.max(30,(config.screenWidthDp-112)/3));
             for(String id:new String[]{"dawn","forest","tide"}){
                 BookJacket jacket=new BookJacket(MainActivity.this,id);
                 jacket.addView(new ShelfCover(MainActivity.this,id),-1,-1);
-                if(bookshelf.getChildCount()>0)space(bookshelf,20);
+                if(bookshelf.getChildCount()>0)space(bookshelf,18);
                 bookshelf.addView(jacket,d(width),d(width*1.44f));
             }
             preview.addView(bookshelf,-1,-1);
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             preview.setBackgroundColor(bg);
-            form.addView(preview,-1,d(152));gap(form,12);add(form,details);
+            // Keep a single animation visible above the controls on a phone.
+            // In a short window it scrolls away to leave room for the choices.
+            if(landscape){
+                body.removeView(scroll);
+                LinearLayout split=horizontal();
+                split.addView(preview,new LinearLayout.LayoutParams(0,-1,.41f));
+                split.addView(scroll,new LinearLayout.LayoutParams(0,-1,.59f));
+                body.addView(split,new LinearLayout.LayoutParams(-1,0,1));
+            }else if(compact)form.addView(preview,-1,d(104));
+            else body.addView(preview,body.indexOfChild(scroll),new LinearLayout.LayoutParams(-1,d(112)));
+            divider(form);
+            for(AmbientMode choice:ATMOSPHERES){
+                int i=choice.ordinal();
+                LinearLayout row=rows[i]=horizontal();
+                row.setMinimumHeight(d(53));row.setPadding(0,d(6),d(3),d(6));
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                ImageView vignette=new ImageView(MainActivity.this);
+                vignette.setImageBitmap(AtmosphereArt.draw(choice.name()));
+                vignette.setScaleType(ImageView.ScaleType.FIT_XY);
+                vignette.setBackground(shape(paper,Design.RADIUS));vignette.setClipToOutline(true);
+                vignette.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                row.addView(vignette,d(62),d(36));space(row,15);
+                labels[i]=text(ui(choice.label),Design.SECTION,ink,false);
+                weight(row,labels[i]);space(row,10);
+                checks[i]=new Glyph("check",accent);
+                row.addView(checks[i],d(19),d(19));
+                touch(row,Color.TRANSPARENT,Design.RADIUS,()->select(choice));
+                row.setContentDescription(ui(choice.label));
+                row.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+                    @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo node){
+                        super.onInitializeAccessibilityNodeInfo(host,node);
+                        node.setClassName(RadioButton.class.getName());
+                        node.setCheckable(true);node.setChecked(choice==mode);
+                    }
+                });
+                add(form,row);
+            }
+            divider(form);gap(form,12);add(form,details);
+            option(form,"Motion preview",motion()?"On":"Off in Android",MainActivity.this::motionPreview);
             render();
-            Dialog dialog=formSheet(ui("Atmosphere"),form,ui("Done"),Dialog::dismiss);
-            dialog.setOnDismissListener(d->{
-                if(!isFinishing()&&!isDestroyed()&&screen==3&&section==SettingsDirectory.APPEARANCE)showSettings();
-            });
-        }
-        void revealMode(boolean animate){
-            TextView tab=modes[mode.ordinal()];
-            int x=tab.getLeft()-(rail.getWidth()-tab.getWidth())/2;
-            if(animate&&motion())rail.smoothScrollTo(x,0);else rail.scrollTo(x,0);
         }
         void select(AmbientMode choice){
             if(choice==mode)return;
@@ -7680,42 +7717,39 @@ public class MainActivity extends Activity {
             for(AmbientMode option:ATMOSPHERES)if(option!=AmbientMode.STILLNESS)
                 edit.putBoolean(option.enabled,option==mode);
             edit.apply();
-            if(atmosphereScene!=null){atmosphereScene.level=0;atmosphereScene.refresh();}
-            for(int i=0;i<modes.length;i++)stripTab(modes[i],ATMOSPHERES[i]==mode);
-            revealMode(true);
             render();
         }
         void render(){
+            for(int i=0;i<rows.length;i++){
+                boolean selected=i==mode.ordinal();
+                rows[i].setSelected(selected);labels[i].setSelected(selected);
+                labels[i].setTextColor(selected?accent:ink);
+                labels[i].setTypeface(type().ui(labels[i].getText(),selected));
+                checks[i].setVisibility(selected?View.VISIBLE:View.INVISIBLE);
+            }
             if(preview.getChildCount()>1)preview.removeViewAt(1);
             bookshelf.setBackground(null);
             for(int i=0;i<bookshelf.getChildCount();i++)bookshelf.getChildAt(i).setVisibility(View.VISIBLE);
             details.removeAllViews();
-            boolean off=mode==AmbientMode.STILLNESS;
-            preview.getLayoutParams().height=d(152);
-            LinearLayout description=vertical();
-            note(description,mode.description);
-            add(details,description);
-            int start=atmosphereLevel(mode);
             sample=null;
-            if(!off){
-                Atmosphere model=atmosphereModel(mode,true);
-                sample=new AtmosphereLayer.Scene(model,start,glowChoice(),1);
-                preview.addView(new AtmosphereLayer(bookshelf,sample),-1,-1);
-            }
+            note(details,mode.description);
+            if(mode==AmbientMode.STILLNESS)return;
+            int start=atmosphereLevel(mode);
+            sample=new AtmosphereLayer.Scene(atmosphereModel(mode,true),start,glowChoice(),1);
+            sample.wings=prefs.getBoolean(SHOW_WINGS,true);
+            preview.addView(new AtmosphereLayer(bookshelf,sample),-1,-1);
             LinearLayout label=horizontal(),controls=vertical();
             weight(label,text(ui("Intensity"),Design.BODY,ink,false));
             java.text.NumberFormat percent=java.text.NumberFormat.getPercentInstance();
-            TextView amount=text(off?"":percent.format(start/100.0),Design.LABEL,muted,false);
+            TextView amount=text(percent.format(start/100.0),Design.LABEL,muted,false);
             label.addView(amount);add(controls,label);
-            SeekBar slider=playbackSlider(controls,ui("Intensity"),100,off?1:start,n->{
+            SeekBar slider=playbackSlider(controls,ui("Intensity"),100,start,n->{
                 if(sample==null)return;
                 amount.setText(percent.format(n/100.0));
                 sample.level=n;sample.refresh();
                 prefs.edit().putInt(mode.intensity,n).apply();
             });
-            slider.setMin(1);slider.setEnabled(!off);controls.setAlpha(off?.45f:1f);
-            add(details,controls);
-            if(off)return;
+            slider.setMin(1);add(details,controls);
             if(mode==AmbientMode.FIREFLIES)colours();
             LinearLayout advanced=vertical();
             advanced.setVisibility(View.GONE);
@@ -7732,6 +7766,11 @@ public class MainActivity extends Activity {
                     prefs.edit().putInt(mode.detail,n).apply();
                 });
             }
+            if(mode==AmbientMode.FIREFLIES){
+                flag(advanced,"Show wings","",SHOW_WINGS,true,on->{sample.wings=on;sample.redraw();});
+                flag(advanced,"Follow between tabs","Fireflies catch up from the side you just left.",FOLLOW_TABS,false);
+                divider(advanced);
+            }
             if(sample.model instanceof OldLibrary room)lamps(advanced,room,percent);
             LinearLayout matching=vertical();
             flag(advanced,"Show in open books","Includes the word panel. The Read shelf stays on.",mode.reading,true,
@@ -7745,9 +7784,6 @@ public class MainActivity extends Activity {
             expand.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);expand.setPadding(0,0,0,0);
             expand.setOnClickListener(v->{
                 boolean open=advanced.getVisibility()!=View.VISIBLE;
-                // Leave the sample and mode tabs in view while adjusting the second slider.
-                description.setVisibility(open?View.GONE:View.VISIBLE);
-                preview.getLayoutParams().height=d(open?122:152);
                 if(sample.model instanceof OldLibrary room){
                     room.nightPreview=open;
                     // The dimmer has its own night view, even in bright daylight.
@@ -7759,9 +7795,14 @@ public class MainActivity extends Activity {
                 preview.requestLayout();
                 advanced.setVisibility(open?View.VISIBLE:View.GONE);
                 expand.setText(ui("Advanced").concat(open?"  −":"  ＋"));
-                if(open&&mode!=AmbientMode.OLD_LIBRARY)advanced.post(()->advanced.requestRectangleOnScreen(new android.graphics.Rect(0,0,advanced.getWidth(),advanced.getHeight())));
+                androidx.core.view.OneShotPreDrawListener.add(details,()->{
+                    if(expand.getParent()!=details)return;
+                    ScrollView sc=(ScrollView)details.getParent().getParent();
+                    int y=open?details.getTop()+(sc.getHeight()<d(350)?expand.getTop():0)-d(8):0;
+                    if(motion())sc.smoothScrollTo(0,y);else sc.scrollTo(0,y);
+                });
             });
-            add(details,expand);add(details,advanced);
+            add(details,expand);add(details,advanced);divider(details);
             PowerManager power=getSystemService(PowerManager.class);
             if(!motion()||power!=null&&power.isPowerSaveMode())note(details,"Motion is paused by Android.");
         }
@@ -7801,11 +7842,8 @@ public class MainActivity extends Activity {
             add(details,colours);divider(details);
         }
     }
-    private void appearanceOptions(LinearLayout col){
-        category(col,"Interface");
-        option(col,"Atmosphere",atmosphereMode().label,this::atmosphereOptions);
-        option(col,"Motion preview",motion()?"On":"Off in Android",this::motionPreview);
-        category(col,"Reading");
+    private void readingAppearanceOptions(LinearLayout col){
+        category(col,"Appearance");
         if(current==null){
             option(col,"Reader appearance","Add a book to preview",this::chooseAdd);
             return;
@@ -7823,6 +7861,7 @@ public class MainActivity extends Activity {
         optionNote(col,"Preview fonts, colours and spacing in your current book.");
     }
     private void readingOptions(LinearLayout col){
+        readingAppearanceOptions(col);
         category(col,"Reading mode");LinearLayout modes=horizontal();modes.setTag("Reading mode");
         weight(modes,modeChoice(true));space(modes,12);weight(modes,modeChoice(false));add(col,modes);
         category(col,"Reading tools");
@@ -8970,7 +9009,7 @@ public class MainActivity extends Activity {
     private boolean returnAppearance;
     private void closeAppearance(){
         if(appearanceFrame==null)return;ReaderAnchor anchor=captureAnchor();root.removeView(appearanceFrame);if(atmosphereScene!=null)atmosphereScene.panel=null;appearanceFrame=null;appearanceHeader=null;appearanceContent=null;
-        if(returnAppearance){returnAppearance=false;settingsPage(SettingsDirectory.APPEARANCE);return;}
+        if(returnAppearance){returnAppearance=false;settingsPage(SettingsDirectory.READING);return;}
         if(audioBar!=null)audioBar.setVisibility(View.VISIBLE);
         // Rebuild chrome only if necessary to adopt the final palette; preserve actual reader position.
         if(readerChrome!=null)readerChrome.setVisibility(View.VISIBLE);if(readerFooter!=null)readerFooter.setVisibility(View.VISIBLE);

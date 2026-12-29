@@ -6,10 +6,10 @@ import java.util.function.Function;
 
 /** Routes use stable page numbers and untranslated labels. No private values are indexed. */
 final class SettingsDirectory {
-    static final int APPEARANCE=1,READING=2,AUDIO=3,TRANSLATION=4,PANEL=5,ACTIONS=6,
+    static final int ATMOSPHERE=1,READING=2,AUDIO=3,TRANSLATION=4,PANEL=5,ACTIONS=6,
         ABOUT=7,LANGUAGES=8,LEARNING=9,RESEARCH=10,STORAGE=11;
-    static final int[] HOME={LANGUAGES,APPEARANCE,READING,AUDIO,TRANSLATION,LEARNING,RESEARCH,STORAGE,ABOUT};
-    static final String[] TITLES={"Settings","Appearance","Reading","Audio","Translation","Word lookup","AI actions",
+    static final int[] HOME={LANGUAGES,ATMOSPHERE,READING,AUDIO,TRANSLATION,LEARNING,RESEARCH,STORAGE,ABOUT};
+    static final String[] TITLES={"Settings","Atmosphere","Reading","Audio","Translation","Word lookup","AI actions",
         "About & updates","Languages","Learning","Research & sync","Storage & backup"};
     static final String[] ICONS={"settings","sliders-horizontal","book","headphones","languages","search","pencil",
         "info","book-marked","list-checks","notebook-pen","hard-drive"};
@@ -36,9 +36,9 @@ final class SettingsDirectory {
         add(LANGUAGES,"Personal dictionary","language pair switch add");
         rows(LANGUAGES,"Translation language","Interface language");
         if(thai)rows(LANGUAGES,"Region","Server");
-        add(APPEARANCE,"Atmosphere","fireflies galaxy stars starlight the old library lamplight oil lamps lamp brightness ตะเกียงน้ำมัน ความสว่างของตะเกียง sunlight sunbeam dust intensity parchment ห้องสมุดเก่า แสงโคมไฟ ละอองฝุ่น แสงดาว night sky meteor twinkle intensity ระยิบระยับ keep library intensity show in open books use library intensity in read แสดงเมื่อเปิดหนังสือ ใช้ความเข้มเท่าคลังหนังสือในแท็บอ่าน match text to atmosphere reading colours ปรับสีข้อความตามบรรยากาศ book styles ใช้ความเข้มเท่ากับคลังหนังสือ กาแล็กซี ดวงดาว stillness ambient intensity library while reading colour color amber classic green natural mix หิ่งห้อย ความเข้ม ขณะอ่าน สีเขียว");
-        add(APPEARANCE,"Reader appearance","typography fonts text size colours colors margins line spacing background cover");
-        add(APPEARANCE,"Motion preview","animations");
+        add(ATMOSPHERE,"Atmosphere","appearance follow between tabs catch up wings show wings แสดงปีก บินตามเมื่อเปลี่ยนแท็บ fireflies galaxy stars starlight the old library lamplight oil lamps lamp brightness ตะเกียงน้ำมัน ความสว่างของตะเกียง sunlight sunbeam dust intensity parchment ห้องสมุดเก่า แสงโคมไฟ ละอองฝุ่น แสงดาว night sky meteor twinkle intensity ระยิบระยับ keep library intensity show in open books use library intensity in read แสดงเมื่อเปิดหนังสือ ใช้ความเข้มเท่าคลังหนังสือในแท็บอ่าน match text to atmosphere reading colours ปรับสีข้อความตามบรรยากาศ book styles ใช้ความเข้มเท่ากับคลังหนังสือ กาแล็กซี ดวงดาว stillness ambient intensity library while reading colour color amber classic green natural mix หิ่งห้อย ความเข้ม ขณะอ่าน สีเขียว");
+        add(READING,"Reader appearance","typography fonts text size colours colors margins line spacing background cover");
+        add(ATMOSPHERE,"Motion preview","animations");
         add(READING,"Reading mode","scrolling page by page");
         rows(READING,"Open last book on launch","Auto bookmark","Scroll with volume keys","Hide margin menus",
             "Paragraph dividers","Saved meanings in text","Bionic reading");

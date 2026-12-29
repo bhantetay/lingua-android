@@ -1,6 +1,4 @@
-Fireflies up close
-Look for small translucent wings in flight. Resting fireflies gently sway with their feet on the actual letters, covers and edges. Hovering lights drift in the air.
-Smoother shelves
-The Library reuses its rows and light shapes as the atmosphere moves. Scrolling and opening menus still stir nearby lights and dust.
-Reading controls
-Show in open books controls the book and its word panel. Use Library intensity in Read skips the usual dimming on the Read shelf and in enabled books. Your book’s own style wins.
+Atmosphere has its own place in Settings
+See all five scenes together, with a live preview as you adjust the light. Reader appearance is now in Settings → Reading.
+A little company
+Under Fireflies → Advanced, turn on Follow between tabs to let the same fireflies catch up at their own pace. Turn off Show wings for just the soft points of light.

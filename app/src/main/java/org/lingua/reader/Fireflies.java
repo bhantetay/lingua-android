@@ -16,7 +16,7 @@ final class Fireflies extends Atmosphere {
         int side,homeSide;
         int turns;
         float rx,ry,direction;
-        boolean reconsider,circling;
+        boolean reconsider,circling,arriving;
         Fly(Random r){
             depth=.50f+.50f*r.nextFloat();pace=10+r.nextFloat()*16;phase=r.nextFloat()*31;
             curiosity=r.nextFloat();nerve=r.nextFloat();rest=4+(1-curiosity)*26;
@@ -51,6 +51,7 @@ final class Fireflies extends Atmosphere {
         if(width>0&&height>0&&(width!=w||height!=h)){
             for(int i=0;i<count;i++){
                 Fly f=flies[i];
+                finishArrival(f);
                 f.x=f.toX=f.x*w/width;f.y=f.toY=f.y*h/height;f.perch=0;f.turns=0;f.circling=false;
                 f.duration=f.elapsed=f.wings=0;f.wait=rand(.2f,2);
             }
@@ -74,13 +75,19 @@ final class Fireflies extends Atmosphere {
     private float py(Area a,float x,float v,int side){
         return side==0?a.roof(x)-2.6f:side==3?a.b+2.6f:a.t+(a.b-a.t)*v;
     }
-    void settle(int level,float focus){
+    void settle(int level,float focus){settle(level,focus,0);}
+    void settle(int level,float focus,int direction){
         if(this.focus!=focus)still=0;
         this.focus=focus;
         activity=clip(level*.01f,0,1);
         if(activity==0||width<24||bottom-top<20){count=0;return;}
         int target=min(2+round(6*activity),max(2,round(width*height/19000f)+2));
         target=max(1,round(target*(.30f+.70f*focus)));
+        if(direction!=0&&!saturated()){
+            follow(direction,target);
+            step(0);
+            return;
+        }
         count=min(count,target);
         for(int i=0;i<count;i++){
             Fly f=flies[i];
@@ -110,7 +117,7 @@ final class Fireflies extends Atmosphere {
         }
         while(count<target){
             Fly f=flies[count];
-            f.perch=0;f.turns=0;f.circling=false;f.duration=f.elapsed=f.wings=f.tilt=0;
+            f.perch=0;f.turns=0;f.circling=f.arriving=false;f.duration=f.elapsed=f.wings=f.tilt=0;
             if(!openPoint(f,true))break;
             f.x=f.toX;f.y=f.toY;
             if(chance(.32f))land(f,true);
@@ -119,6 +126,69 @@ final class Fireflies extends Atmosphere {
             count++;
         }
         step(0);
+    }
+    // The old tab has slipped behind one edge. Preserve the fly's height
+    // and temperament, but look for open air on the newly measured page.
+    // A new crossing replaces any unfinished one. No delayed callbacks.
+    private void follow(int direction,int target){
+        int prior=count;
+        count=0;
+        float earliest=Float.MAX_VALUE,latest=0;
+        for(int i=0;i<target;i++){
+            Fly f=flies[i];
+            float y=f.y>top&&f.y<bottom?f.y:rand(top+9,bottom-9);
+            float behind=clip(direction>0?1-f.x/width:f.x/width,0,1);
+            float delay=rand(0,.52f)+behind*.65f+(f.perched()?rand(.3f,.85f):0)
+                +(i>=prior?.48f:0)+(26-f.pace)*.022f;
+            release(f);
+            f.reconsider=false;f.home=0;f.bumpUntil=0;
+            if(!arrivalPath(f,y,direction))break;
+            f.arriving=true;
+            f.duration=clip((float)hypot(f.toX-f.fromX,f.toY-f.fromY)/(62+f.pace*2.5f)+.42f,.9f,3.65f);
+            f.elapsed=-delay;
+            earliest=min(earliest,delay);latest=max(latest,delay);
+            count++;
+        }
+        float span=rand(.78f,1.45f)+.09f*count;
+        for(int i=0;i<count;i++){
+            Fly f=flies[i];
+            f.elapsed=-.07f-span*(-f.elapsed-earliest)/max(.001f,latest-earliest);
+        }
+        still=quiet=0;
+    }
+    private boolean arrivalPath(Fly f,float y,int direction){
+        float best=-1;
+        for(int attempt=0;attempt<18;attempt++){
+            float entry=attempt<11?clip(y+rand(-35,35),top+9,bottom-9):rand(top+9,bottom-9);
+            float target=clip(entry+rand(-68,68),top+8,bottom-8);
+            float reach=width*rand(.12f,.85f);
+            float x=direction>0?reach:width-reach;
+            if(clearance(x,target)<5||crowded(f,x,target))continue;
+            float bend=rand(-1,1)*min(24,reach*.21f);
+            float score=attempt<11?1.4f:0;
+            for(int j=0;j<count;j++)if(abs(entry-flies[j].fromY)<19)score-=2;
+            for(int j=1;j<=5;j++){
+                float t=j/6f;
+                float gap=clearance(direction>0?t*reach:width-t*reach,
+                    entry+t*(target-entry)+4*t*(1-t)*bend);
+                score+=clip(gap/7,0,1);
+            }
+            score+=rand(0,.65f);
+            if(score<=best)continue;
+            best=score;
+            f.x=f.fromX=direction>0?-2:width+2;
+            f.y=f.fromY=entry;f.toX=x;f.toY=target;f.bend=bend;
+            if(score>6.3f)break;
+        }
+        return best>=0;
+    }
+    private void finishArrival(Fly f){
+        if(!f.arriving)return;
+        f.arriving=false;f.x=f.toX;f.y=f.toY;
+        f.tilt=0;f.elapsed=f.duration;f.wait=rand(.25f,2);
+    }
+    void finishArrivals(){
+        for(int i=0;i<count;i++)finishArrival(flies[i]);
     }
     // Sample over the visible surfaces, with a fresh place on each. Distance,
     // temperament and short-term memory bias a choice without defining a route.
@@ -176,6 +246,7 @@ final class Fireflies extends Atmosphere {
         return false;
     }
     private void flight(Fly f,float boost){
+        f.arriving=false;
         f.fromX=f.x;f.fromY=f.y;f.fromTilt=f.tilt;f.elapsed=0;
         float span=(float)hypot(f.toX-f.x,f.toY-f.y);
         f.duration=max(boost>1?.38f:.9f,span/(f.pace*boost)*rand(.84f,1.22f));
@@ -283,9 +354,11 @@ final class Fireflies extends Atmosphere {
             Fly f=flies[i];
             if(f.flying()){
                 f.elapsed=min(f.duration,f.elapsed+dt);
-                float t=f.elapsed/f.duration,k=t*t*(3-2*t);
-                if(f.circling)circle(f,t);
-                else advance(f,t,k,calm);
+                if(f.elapsed>=0){
+                    float t=f.elapsed/f.duration;
+                    if(f.circling)circle(f,t);
+                    else advance(f,t,f.arriving?t*(1+t*(1-t)):t*t*(3-2*t),calm);
+                }
             }else if((f.wait-=dt)<=0&&quiet==0&&moving<1+round(activity*2*focus)){
                 if(!notice(f)){
                     if(f.perch!=0)depart(f);
@@ -332,6 +405,11 @@ final class Fireflies extends Atmosphere {
         f.x=f.fromX+(f.toX-f.fromX)*k+arc*(f.bend+sway);
         f.y=f.fromY+(f.toY-f.fromY)*k+arc*(sway*.6f-abs(f.bend)*.62f-2);
         f.tilt=arc*clip(f.toX-f.fromX,-52,52)+f.fromTilt*max(0,1-t*5);
+        if(f.arriving){
+            f.x=f.fromX+(f.toX-f.fromX)*k;
+            f.y=f.fromY+(f.toY-f.fromY)*k+arc*(f.bend+1.6f*sway);
+            f.tilt=signum(f.toX-f.fromX)*(23+15*arc)*(1-t);
+        }
         float open=f.perch==0?1:min(1,(1-t)*6);
         f.wings=(.68f+.32f*(float)sin(time*(17+4*f.drift)+f.phase))*open;
         if(f.perch!=0&&f.turns==0){
@@ -343,6 +421,7 @@ final class Fireflies extends Atmosphere {
             if(openPoint(f,false)){flight(f,1);f.reconsider=false;}
         }
         if(!f.flying()){
+            f.arriving=false;
             f.x=f.toX;f.y=f.toY;
             if(f.turns>0){
                 f.circling=true;f.elapsed=0;

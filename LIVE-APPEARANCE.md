@@ -39,7 +39,11 @@ Device checks include comparing matched and unmatched text with both Android sys
 
 ## Atmospheres and book backgrounds
 
-Settings → Appearance → Atmosphere → Advanced has separate choices for Fireflies, Galaxy, Starlight and The Old Library. Show in open books can exclude a book and its word panel. Use Library intensity in Read brings the Library strength to the Read shelf and, when reading effects are enabled, plain Classic pages. With this option off, the shelf and reader retain their quieter levels. The book's own style takes priority even at full intensity. Match book cover, wallpaper, a custom background colour or another theme suspends both the backdrop and foreground in the book. Switching back to Classic with no other background choice restores the selected atmosphere. Changing typography alone leaves it in place.
+Open Settings → Atmosphere for the five illustrated choices and one live preview. Changes save as you go. A wide phone in landscape keeps the preview beside the controls. Reader appearance now opens from Settings → Reading. Closing the preview returns to Reading.
+
+Fireflies → Advanced has two independent options. Show wings is on initially. Follow between tabs is off initially. When enabled, the same fireflies catch up from the side of the previous tab in stages, varying with their height, pace and whether they were resting. Reversing direction replaces the unfinished journey. Opening a book, navigating within a tab and opening a sheet do not start one.
+
+Settings → Atmosphere → Advanced has separate choices for Fireflies, Galaxy, Starlight and The Old Library. Show in open books can exclude a book and its word panel. Use Library intensity in Read brings the Library strength to the Read shelf and, when reading effects are enabled, plain Classic pages. With this option off, the shelf and reader retain their quieter levels. The book's own style takes priority even at full intensity. Match book cover, wallpaper, a custom background colour or another theme suspends both the backdrop and foreground in the book. Switching back to Classic with no other background choice restores the selected atmosphere. Changing typography alone leaves it in place.
 
 Check live Aa changes in both directions with the inspector mounted. Confirm position, highlights, margins, gesture targets and the book's own palette survive. Switch between differently styled books and verify the Read shelf still follows its own setting.
 
@@ -48,6 +52,6 @@ The Old Library starts at 45% intensity with Dust intensity at 60%. Set Dust int
 
 ### Reading colours for atmospheres
 
-For a plain Classic page, turn on **Match text to atmosphere** in Reading appearance or Settings → Appearance → Atmosphere → Advanced. Both switches change the same choice for the selected atmosphere. The default is off. Show in open books must be on. Selecting Stillness returns to the usual reader colours.
+For a plain Classic page, turn on **Match text to atmosphere** in Reading appearance or Settings → Atmosphere → Advanced. Both switches change the same choice for the selected atmosphere. The default is off. Show in open books must be on. Selecting Stillness returns to the usual reader colours.
 
 Fireflies uses ivory on a dark grove, with variants for Warm amber and Classic green. Galaxy pairs soft violet with indigo. Starlight uses cool silver on charcoal. The Old Library uses warm paper and brass. In each, text, translations, saved and learned words, highlighting, controls and dividers are coordinated. Ink stays constant as the light moves. Reader fonts, spacing, progress and manually chosen role colours remain independent. Cover matching, custom backgrounds, wallpaper and other book themes suspend both layers. Returning to Classic restores the saved choice.

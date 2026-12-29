@@ -25,7 +25,8 @@ final class AtmosphereLayer extends View {
     static final class Scene {
         final ArrayList<AtmosphereLayer> layers=new ArrayList<>();
         final Atmosphere model;
-        int level,palette;
+        int level,palette,tabDirection;
+        boolean wings=true;
         float focus;
         View panel;
         boolean dirty=true,reading,matchInk;
@@ -101,7 +102,10 @@ final class AtmosphereLayer extends View {
         if(!active||!top())return;
         long now=SystemClock.uptimeMillis();
         if(now>=checkPower){
-            if(!allowed()){stop();updateSun();return;}
+            if(!allowed()){
+                if(model instanceof Fireflies swarm){swarm.finishArrivals();scene.redraw();}
+                stop();updateSun();return;
+            }
             checkPower=now+1500;
         }
         boolean changing=model instanceof OldLibrary room&&room.transitioning();
@@ -226,7 +230,13 @@ final class AtmosphereLayer extends View {
         }
         boolean editing=content.findFocus() instanceof EditText;
         if(model instanceof Galaxy sky)sky.sheltered=scene.reading||scene.layers.size()>1||scene.panel!=null;
-        model.settle(scene.level,editing?.04f:scene.focus);
+        float attention=editing?.04f:scene.focus;
+        if(model instanceof Fireflies swarm){
+            boolean crossing=scene.tabDirection!=0&&scene.layers.size()==1&&!editing&&allowed();
+            if(scene.reading||editing||!active&&!allowed())swarm.finishArrivals();
+            swarm.settle(scene.level,attention,crossing?scene.tabDirection:0);
+            scene.tabDirection=0;
+        }else model.settle(scene.level,attention);
         if(lamp!=null&&dirty)for(AtmosphereLayer layer:scene.layers)layer.lamp.invalidateSelf();
         // A persistent transform may require remapping, but must not itself start
         // a frame loop when Android has disabled motion.
@@ -461,7 +471,7 @@ final class AtmosphereLayer extends View {
             }
             c.rotate(f.tilt);
             float span=f.wingSpan(space);
-            if(span>1.25f){
+            if(scene.wings&&span>1.25f){
                 float angle=18*(f.wings-1);
                 int alpha=round((135+49*f.wings)*(.64f+.36f*f.depth)*(float)sqrt(min(1,energy+.08f)));
                 c.save();c.rotate(angle);
