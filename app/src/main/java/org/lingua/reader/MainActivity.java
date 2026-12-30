@@ -8603,7 +8603,7 @@ public class MainActivity extends Activity {
         option(col,"Manage storage","Temporary files",()->confirmSheet("Delete temporary files?","Remove the downloaded installer and temporary AI results. Prepared translations, books, words and dictionaries stay on this device.","Delete",()->{
             cache.edit().clear().apply();File file=updateFile();toast(!file.exists()||file.delete()?"Temporary files cleared":"Could not remove installer");
         }));
-        option(col,"Reset settings","",()->confirmSheet("Reset settings?","Restore reading, audio, interface, action and connection defaults. Keep provider profiles, free-only safeguards, custom actions and library data.","Reset",()->{
+        option(col,"Reset settings","",()->confirmSheet("Reset settings?","Reset reading, audio, practice, interface and AI action settings for all language pairs. Keep provider profiles, free-only safeguards, custom actions and library data.","Reset",()->{
             SharedPreferences.Editor edit=prefs.edit();
             for(String key:prefs.getAll().keySet())if(SettingRules.resettable(key))edit.remove(key);
             edit.apply();parallel=true;readerSize=Design.THAI;initSpeech();settingsPage(0);
@@ -8955,7 +8955,7 @@ public class MainActivity extends Activity {
             catch(Exception e){sheetAuthError();}
             return;
         }
-        if(req>=190&&req<=196){if(result==RESULT_OK&&data!=null&&data.getData()!=null)researchResult(req,data.getData());return;}if(req>=CSV_ALL&&req<=PDF_FILTERED){if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportWords(req,data.getData());return;}if(req==DICT_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importDictionaryResult(data.getData());return;}if(req>=EXPORT_BACKUP&&req<=IMPORT_WORDS){if(result==RESULT_OK&&data!=null&&data.getData()!=null)portableResult(req,data.getData());return;}if(req==INSTALL_ACCESS){if(getPackageManager().canRequestPackageInstalls())launchInstaller();else toast("Installation permission not granted. You can still download in your browser.");return;}if(req==FULL_BOOK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importWholeBook(data.getData());return;}if(req==BOOK_TEXT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleBookFile(data.getData());return;}if(req==FONT_IMPORT||req==WALLPAPER_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importAppearance(req,data.getData());return;}if(req!=IMPORT||result!=RESULT_OK||data==null||data.getData()==null)return;android.net.Uri uri=data.getData();String title="Imported text";try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){if(cursor!=null&&cursor.moveToFirst()){int i=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)title=cursor.getString(i).replaceFirst("(?i)\\.txt$","");}}catch(Exception ignored){}final String fileTitle=title;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");String content=read(in,2_000_000).replace("\uFEFF","").trim();if(content.isEmpty())throw new IOException("File is empty");runOnUiThread(()->importDialog(fileTitle,content));}catch(Exception e){runOnUiThread(()->toast(e.getMessage()));}});}
+        if(req>=190&&req<=196){if(result==RESULT_OK&&data!=null&&data.getData()!=null)researchResult(req,data.getData());return;}if(req>=CSV_ALL&&req<=PDF_FILTERED){if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportWords(req,data.getData());return;}if(req==DICT_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importDictionaryResult(data.getData());return;}if(req>=EXPORT_BACKUP&&req<=EXPORT_PICTURES){if(result==RESULT_OK&&data!=null&&data.getData()!=null)portableResult(req,data.getData());return;}if(req==INSTALL_ACCESS){if(getPackageManager().canRequestPackageInstalls())launchInstaller();else toast("Installation permission not granted. You can still download in your browser.");return;}if(req==FULL_BOOK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importWholeBook(data.getData());return;}if(req==BOOK_TEXT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleBookFile(data.getData());return;}if(req==FONT_IMPORT||req==WALLPAPER_IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importAppearance(req,data.getData());return;}if(req!=IMPORT||result!=RESULT_OK||data==null||data.getData()==null)return;android.net.Uri uri=data.getData();String title="Imported text";try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){if(cursor!=null&&cursor.moveToFirst()){int i=cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0)title=cursor.getString(i).replaceFirst("(?i)\\.txt$","");}}catch(Exception ignored){}final String fileTitle=title;io.execute(()->{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");String content=read(in,2_000_000).replace("\uFEFF","").trim();if(content.isEmpty())throw new IOException("File is empty");runOnUiThread(()->importDialog(fileTitle,content));}catch(Exception e){runOnUiThread(()->toast(e.getMessage()));}});}
     private void importDialog(String title,String content){LinearLayout form=vertical();form.setPadding(d(20),0,d(20),d(10));EditText name=field("Book title",title),source=field("Source language (name or BCP-47 tag)",study.suggested("",content)),target=field("Translation language",study.target);add(form,name);gap(form,8);add(form,source);gap(form,8);add(form,target);alert().setTitle("Add to your library").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Import",(a,b)->{String n=name.getText().toString().trim(),s=source.getText().toString().trim(),t=target.getText().toString().trim();if(n.isEmpty()||s.isEmpty()||t.isEmpty()){toast("All fields are required");return;}ArrayList<String> p=new ArrayList<>();for(String chunk:content.split("\\r?\\n+")){String z=chunk.trim();if(!z.isEmpty())splitParagraph(p,z,locale(s));}if(p.isEmpty()){toast("No text found");return;}Book book=new Book(UUID.randomUUID().toString(),n,s,t,p);try{saveBook(book);books.add(book);if(current==null)selectCurrentBook();showLibrary();}catch(Exception e){toast("Could not save book");}}).show();}
     private void splitParagraph(ArrayList<String> out,String value,Locale loc){
         if(value.length()<=1800){out.add(value);return;}
@@ -12041,7 +12041,7 @@ public class MainActivity extends Activity {
     private void runOffline(Book b,int start,int end,Ai.Config c,int limit){stopAuto();pauseAudio();java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean(false);ProgressDialog p=new ProgressDialog(this,R.style.LinguaDialogDark);p.setTitle("Preparing offline");p.setMessage("Checking existing translations…");p.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);p.setMax(end-start);p.setCancelable(false);p.setButton(DialogInterface.BUTTON_NEGATIVE,"Cancel",(a,n)->{});p.show();p.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v->{stop.set(true);p.getButton(DialogInterface.BUTTON_NEGATIVE).setEnabled(false);p.setMessage("Stopping after the current request…");});io.execute(()->{int requests=0,done=0,missing=0;String error="";try{for(int i=start;i<end&&!stop.get()&&!Thread.currentThread().isInterrupted();i++){String value=offlineValue(b,i);if(value.isEmpty())value=providedTranslation(b,i);if(value.isEmpty()){String k=cacheKey(c,b,i,b.paragraphs.get(i),false);value=cache.getString(k,"");if(value.isEmpty()&&(prefs.contains("automatic:provider")||prefs.contains("settings:device:automatic")))value=cache.getString(cacheKey(config("paragraph"),b,i,b.paragraphs.get(i),false),"");if(value.isEmpty()&&requests<limit){requests++;value=Ai.translate(c,b.source,b.target,b.paragraphs.get(i),context(b,i),false);cache.edit().putString(k,value).apply();}if(!value.isEmpty())storeOffline(b,i,value);}if(value.isEmpty())missing++;done++;final int progress=done,used=requests;runOnUiThread(()->{if(p.isShowing()){p.setProgress(progress);if(!stop.get())p.setMessage(used+" / "+limit+" new requests used");}});}}catch(Exception ex){error=ex.getMessage()==null?"Unexpected error":ex.getMessage();}final int available=done-missing,used=requests,remaining=missing+(end-start-done);final String failure=error;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;p.dismiss();if(screen==1&&current==b)redrawReader();alert().setTitle(stop.get()?"Preparation stopped":failure.isEmpty()?"Offline preparation finished":"Preparation interrupted").setMessage(available+" / "+(end-start)+" paragraphs available in this pass.\n"+used+" new requests attempted.\n"+remaining+" still missing or unchecked."+(failure.isEmpty()?"":"\n\n"+failure)+"\n\nSaved translations are kept. Run preparation again to continue.").setPositiveButton("Done",null).show();});});}
 
     // Phase 3: local study and portable data. No network calls during review.
-    private static final int EXPORT_BACKUP=71,IMPORT_BACKUP=72,EXPORT_WORDS=73,IMPORT_WORDS=74;
+    private static final int EXPORT_BACKUP=71,IMPORT_BACKUP=72,EXPORT_WORDS=73,IMPORT_WORDS=74,EXPORT_PICTURES=75;
     private String wordFilter="All",wordQuery="";private int wordLimit=60;private Runnable wordSearchPending;
     private boolean isLearned(JSONObject j){return prefs.getBoolean("learned:"+locale(j.optString("source")).toLanguageTag()+":"+j.optString("word"),false);}
     private ReviewSchedule.State reviewState(JSONObject j){return new ReviewSchedule.State(j.optInt("reviewInterval"),j.optInt("reviewCount"),j.optInt("reviewLapses"),j.optLong("reviewDue"));}
@@ -12748,7 +12748,7 @@ public class MainActivity extends Activity {
     private String pictureTarget="",cameraName="",newPicture="";
     private SharedPreferences pictures(){return getSharedPreferences("pictures",MODE_PRIVATE);}
     private String pictureKey(JSONObject entry,String sense){
-        return PictureStore.key(entry.optString("researchId"),entry.optString("word"),sense);
+        return PictureAlbum.key(entry.optString("researchId"),entry.optString("word"),sense);
     }
     private void choosePictureSense(JSONObject entry){
         List<String> senses=ResearchFile.senses(entry);
@@ -13977,11 +13977,170 @@ public class MainActivity extends Activity {
     private void dataPicker(int req,boolean export,String mime,String name){Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType(mime);if(export)intent.putExtra(Intent.EXTRA_TITLE,name);try{startActivityForResult(intent,req);}catch(Exception e){toast("No file picker available");}}
     private String identity(JSONObject j){return personalIdentity(j.optString("source"),j.optString("target"),j.optString("word"));}
     private boolean portableKey(String k,Object v){if(k.startsWith("learned:"))return v instanceof Boolean;if(k.startsWith("page:")||k.startsWith("paragraph:"))return v instanceof Integer&&((Integer)v)>=0&&((Integer)v)<1_000_000;if(k.startsWith("boundary:"))return k.matches("boundary:(sample-thai|[0-9a-fA-F-]{36}):[A-Za-z0-9+/=]{44}")&&v instanceof String&&((String)v).length()<=12001;if(k.startsWith("book:folder:")||k.equals("library:folders")||k.startsWith("visited:"))return v instanceof String&&((String)v).length()<180_000;return false;}
-    private JSONObject portableManifest(boolean dictionary)throws JSONException{JSONObject values=new JSONObject();for(Map.Entry<String,?> e:prefs.getAll().entrySet())if(portableKey(e.getKey(),e.getValue())&&(!dictionary||e.getKey().startsWith("learned:")))values.put(e.getKey(),e.getValue());return new JSONObject().put("format",dictionary?"lingua-dictionary":"lingua-backup").put("schema",1).put("vocab",new JSONArray(vocab.toString())).put("preferences",values);}
+    private JSONObject portableManifest(boolean dictionary)throws Exception{
+        Map<String,?> snapshot=prefs.getAll();
+        JSONObject values=new JSONObject();
+        for(Map.Entry<String,?> e:snapshot.entrySet())
+            if(portableKey(e.getKey(),e.getValue())&&(!dictionary||e.getKey().startsWith("learned:")))values.put(e.getKey(),e.getValue());
+        JSONObject data=new JSONObject().put("format",dictionary?"lingua-dictionary":"lingua-backup").put("schema",1)
+            .put("vocab",new JSONArray(snapshot.containsKey("vocab")?(String)snapshot.get("vocab"):"[]")).put("preferences",values);
+        if(!dictionary&&snapshot.containsKey(ReadingBackup.MARKS)){
+            data.put("marks",new JSONArray((String)snapshot.get(ReadingBackup.MARKS)));
+            ReadingBackup.checkedMarks(data);
+        }
+        return data;
+    }
     private JSONObject readJsonFile(File f)throws Exception{try(InputStream in=new FileInputStream(f)){return new JSONObject(read(in,12_000_000));}}
     private void validatePortable(JSONObject m,boolean dictionary)throws Exception{if(m.optInt("schema")!=1||!m.optString("format").equals(dictionary?"lingua-dictionary":"lingua-backup"))throw new IOException("Unsupported SerenReader file");JSONArray words=m.getJSONArray("vocab");if(words.length()>50_000)throw new IOException("Too many vocabulary entries");for(int i=0;i<words.length();i++){JSONObject j=words.getJSONObject(i);for(String k:new String[]{"word","source","target","meaning"})if(!(j.opt(k) instanceof String)||j.optString(k).trim().isEmpty())throw new IOException("Invalid vocabulary entry");if(j.optString("word").length()>6000||j.toString().length()>100_000)throw new IOException("Vocabulary entry too large");}}
     private int mergePortable(JSONObject m,Set<String> addedBooks,boolean dictionary)throws Exception{JSONArray incoming=m.getJSONArray("vocab");HashSet<String> ids=new HashSet<>();for(int i=0;i<vocab.length();i++){JSONObject j=vocab.optJSONObject(i);if(j!=null)ids.add(identity(j));}int added=0;for(int i=0;i<incoming.length();i++){JSONObject j=incoming.getJSONObject(i);if(ids.add(identity(j))){vocab.put(j);added++;}}android.content.SharedPreferences.Editor ed=prefs.edit().putString("vocab",vocab.toString());JSONObject values=m.optJSONObject("preferences");if(values!=null){Iterator<String> keys=values.keys();while(keys.hasNext()){String k=keys.next();Object v=values.opt(k);if(!portableKey(k,v)||prefs.contains(k))continue;if(k.startsWith("learned:")){ed.putBoolean(k,(Boolean)v);continue;}if(dictionary)continue;if(k.equals("library:folders")){ed.putString(k,(String)v);continue;}String id=k.startsWith("boundary:")?k.substring("boundary:".length(),k.lastIndexOf(':')):k.substring(k.lastIndexOf(':')+1);if(!addedBooks.contains(id)&&!id.equals("sample-thai"))continue;if(v instanceof Integer)ed.putInt(k,(Integer)v);else if(v instanceof String)ed.putString(k,(String)v);}}ed.apply();visitedBook="";return added;}
-    private void portableResult(int req,android.net.Uri uri){boolean dictionary=req==EXPORT_WORDS||req==IMPORT_WORDS,export=req==EXPORT_BACKUP||req==EXPORT_WORDS;JSONObject manifest=null;try{if(export)manifest=portableManifest(dictionary);}catch(Exception e){toast("Cannot prepare data");return;}final JSONObject snapshot=manifest;ProgressDialog progress=new ProgressDialog(this,R.style.LinguaDialogDark);progress.setMessage(export?"Exporting…":"Validating import…");progress.setCancelable(false);progress.show();io.execute(()->{File stage=null;try{if(export){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Cannot open destination");byte[] bytes=snapshot.toString().getBytes(StandardCharsets.UTF_8);if(bytes.length>BackupArchive.SINGLE)throw new IOException("Dictionary exceeds export limit");if(dictionary)out.write(bytes);else BackupArchive.write(out,getFilesDir(),bytes);}runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){progress.dismiss();toast("Export saved");}});return;}JSONObject m;Map<String,File> entries=Collections.emptyMap();try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open selected file");if(dictionary)m=new JSONObject(read(in,12_000_000));else{stage=new File(getCacheDir(),"restore-"+UUID.randomUUID());if(!stage.mkdir())throw new IOException("Cannot stage restore");entries=BackupArchive.extract(in,stage);m=readJsonFile(entries.get("manifest.json"));}}validatePortable(m,dictionary);ArrayList<Book> imported=new ArrayList<>();HashSet<String> addedBooks=new HashSet<>();for(Map.Entry<String,File> e:entries.entrySet()){String name=e.getKey();if(!name.startsWith("books/"))continue;Book b=Book.read(readJsonFile(e.getValue()));if(!name.equals("books/"+b.id+".json")||b.paragraphs.isEmpty()||b.source.isEmpty()||b.target.isEmpty()||!b.cover.isEmpty()&&(!BackupArchive.allowed(b.cover)||!b.cover.startsWith("cover-")))throw new IOException("Invalid book data");int previous=-1;for(int n:b.chapterStarts){if(n<=previous||n>=b.paragraphs.size())throw new IOException("Invalid chapter positions");previous=n;}if(!new File(getFilesDir(),name).exists()){imported.add(b);addedBooks.add(b.id);}}for(Map.Entry<String,File> e:entries.entrySet()){String name=e.getKey();if(!name.equals("manifest.json")&&!name.startsWith("books/"))BackupArchive.copyNew(e.getValue(),new File(getFilesDir(),name));}for(Book b:imported)BackupArchive.copyNew(entries.get("books/"+b.id+".json"),new File(getFilesDir(),"books/"+b.id+".json"));final JSONObject data=m;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();try{int n=mergePortable(data,addedBooks,dictionary);books.addAll(imported);if(current==null)selectCurrentBook();showWords();alert().setTitle("Import complete").setMessage(n+" new vocabulary entries and "+imported.size()+" new books. Existing entries were kept.").setPositiveButton("Done",null).show();}catch(Exception e){toast("Could not merge vocabulary; any copied books will appear after reopening");}});}catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){progress.dismiss();alert().setTitle("File operation failed").setMessage("Existing data was not overwritten. A partial export or some newly copied files may remain.\n"+e.getMessage()).setPositiveButton("Done",null).show();}});}finally{if(stage!=null){File[] files=stage.listFiles();if(files!=null)for(File f:files)f.delete();stage.delete();}}});}
+    private void exportPortable(android.net.Uri uri,boolean dictionary,boolean media)throws Exception{
+        JSONObject manifest=portableManifest(dictionary);
+        Map<String,File> visuals=media?ReadingBackup.attach(manifest,pictures().getAll(),getDir("visuals",0)):Collections.emptyMap();
+        byte[] bytes=manifest.toString().getBytes(StandardCharsets.UTF_8);
+        if(bytes.length>BackupArchive.SINGLE)throw new IOException("Dictionary exceeds export limit");
+        if(media)ReadingBackup.albums(manifest,visuals);
+        try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+            if(out==null)throw new IOException("Cannot open destination");
+            if(dictionary)out.write(bytes);
+            else BackupArchive.write(out,getFilesDir(),bytes,visuals);
+        }
+    }
+    private void validatePictures(List<ReadingBackup.Album> albums)throws IOException{
+        for(ReadingBackup.Album album:albums)for(File file:album.files.values()){
+            BitmapFactory.Options info=new BitmapFactory.Options();
+            info.inJustDecodeBounds=true;
+            BitmapFactory.decodeFile(file.getPath(),info);
+            if(!"image/jpeg".equals(info.outMimeType)||info.outWidth<1||info.outHeight<1||Math.max(info.outWidth,info.outHeight)>2400)
+                throw new IOException("Invalid dictionary picture");
+        }
+    }
+    private void copyPictures(List<ReadingBackup.Album> albums,JSONArray incoming)throws Exception{
+        if(albums.isEmpty())return;
+        // Predict the same first-entry-wins merge before copying private attachments.
+        JSONArray local=new JSONArray(prefs.getString("vocab","[]"));
+        Set<String> identities=new HashSet<>();
+        for(int i=0;i<local.length();i++)identities.add(identity(local.getJSONObject(i)));
+        for(int i=0;i<incoming.length();i++){
+            JSONObject word=incoming.getJSONObject(i);
+            if(identities.add(identity(word)))local.put(word);
+        }
+        Map<String,Integer> keys=ReadingBackup.pictureKeys(local);
+        for(ReadingBackup.Album album:albums){
+            Integer index=keys.get(album.key);
+            if(index==null||pictures().contains(album.key)||
+                !identity(local.getJSONObject(index)).equals(identity(incoming.getJSONObject(album.entry))))continue;
+            boolean collision=false;
+            for(String name:album.files.keySet())if(PictureStore.file(this,name).exists()){collision=true;break;}
+            if(collision)continue;
+            for(Map.Entry<String,File> photo:album.files.entrySet())
+                BackupArchive.copyNew(photo.getValue(),PictureStore.file(this,photo.getKey()));
+            album.copied=true;
+        }
+    }
+    private int restorePictures(List<ReadingBackup.Album> albums,JSONArray incoming)throws JSONException{
+        if(albums.isEmpty())return 0;
+        Map<String,Integer> keys=ReadingBackup.pictureKeys(vocab);
+        SharedPreferences.Editor edit=pictures().edit();
+        int restored=0;
+        for(ReadingBackup.Album album:albums){
+            Integer index=keys.get(album.key);
+            if(!album.copied||pictures().contains(album.key)||index==null||
+                !identity(vocab.getJSONObject(index)).equals(identity(incoming.getJSONObject(album.entry))))continue;
+            for(Map.Entry<String,String> value:album.values.entrySet())edit.putString(value.getKey(),value.getValue());
+            restored+=album.files.size();
+        }
+        if(restored>0){edit.apply();refreshPictures();}
+        return restored;
+    }
+    private void portableResult(int req,android.net.Uri uri){
+        boolean dictionary=req==EXPORT_WORDS||req==IMPORT_WORDS;
+        boolean export=req==EXPORT_BACKUP||req==EXPORT_PICTURES||req==EXPORT_WORDS;
+        ProgressDialog progress=new ProgressDialog(this,R.style.LinguaDialogDark);
+        progress.setMessage(export?"Exporting…":"Validating import…");progress.setCancelable(false);progress.show();
+        io.execute(()->{
+            File stage=null;
+            try{
+                if(export){
+                    exportPortable(uri,dictionary,req==EXPORT_PICTURES);
+                    runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){progress.dismiss();toast("Export saved");}});
+                    return;
+                }
+                JSONObject data;
+                Map<String,File> entries=Collections.emptyMap();
+                try(InputStream in=getContentResolver().openInputStream(uri)){
+                    if(in==null)throw new IOException("Cannot open selected file");
+                    if(dictionary)data=new JSONObject(read(in,12_000_000));
+                    else{
+                        stage=new File(getCacheDir(),"restore-"+UUID.randomUUID());
+                        if(!stage.mkdir())throw new IOException("Cannot stage restore");
+                        entries=BackupArchive.extract(in,stage);
+                        data=readJsonFile(entries.get("manifest.json"));
+                    }
+                }
+                validatePortable(data,dictionary);
+                JSONArray marks=dictionary?new JSONArray():ReadingBackup.checkedMarks(data);
+                List<ReadingBackup.Album> albums=dictionary?Collections.emptyList():ReadingBackup.albums(data,entries);
+                validatePictures(albums);
+                ArrayList<Book> imported=new ArrayList<>();
+                HashSet<String> addedBooks=new HashSet<>();
+                for(Map.Entry<String,File> e:entries.entrySet()){
+                    String name=e.getKey();
+                    if(!name.startsWith("books/"))continue;
+                    Book b=Book.read(readJsonFile(e.getValue()));
+                    if(!name.equals("books/"+b.id+".json")||b.paragraphs.isEmpty()||b.source.isEmpty()||b.target.isEmpty()||
+                        !b.cover.isEmpty()&&(!BackupArchive.allowed(b.cover)||!b.cover.startsWith("cover-")))throw new IOException("Invalid book data");
+                    int previous=-1;
+                    for(int n:b.chapterStarts){
+                        if(n<=previous||n>=b.paragraphs.size())throw new IOException("Invalid chapter positions");
+                        previous=n;
+                    }
+                    if(!new File(getFilesDir(),name).exists()){imported.add(b);addedBooks.add(b.id);}
+                }
+                for(Map.Entry<String,File> e:entries.entrySet()){
+                    String name=e.getKey();
+                    if(BackupArchive.allowed(name)&&!name.equals("manifest.json")&&!name.startsWith("books/"))
+                        BackupArchive.copyNew(e.getValue(),new File(getFilesDir(),name));
+                }
+                for(Book b:imported)BackupArchive.copyNew(entries.get("books/"+b.id+".json"),new File(getFilesDir(),"books/"+b.id+".json"));
+                copyPictures(albums,data.getJSONArray("vocab"));
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    progress.dismiss();
+                    try{
+                        int n=mergePortable(data,addedBooks,dictionary);
+                        books.addAll(imported);
+                        String message=n+" new vocabulary entries and "+imported.size()+" new books.";
+                        if(marks.length()>0){
+                            Map<String,List<String>> texts=new HashMap<>();
+                            for(Book b:books)texts.put(b.id,b.paragraphs);
+                            JSONArray local=readingMarks();
+                            int count=ReadingBackup.addMarks(local,marks,texts);
+                            if(count>0)prefs.edit().putString(ReadingBackup.MARKS,local.toString()).apply();
+                            message+="\nBookmarks and highlights added · "+count+" of "+marks.length();
+                        }
+                        if(!albums.isEmpty()){
+                            int total=0;
+                            for(ReadingBackup.Album album:albums)total+=album.files.size();
+                            message+="\nDictionary pictures added · "+restorePictures(albums,data.getJSONArray("vocab"))+" of "+total;
+                        }
+                        if(current==null)selectCurrentBook();
+                        showWords();
+                        alert().setTitle("Import complete").setMessage(message+"\nExisting entries were kept.").setPositiveButton("Done",null).show();
+                    }catch(Exception e){toast("Could not merge vocabulary; any copied books will appear after reopening");}
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    progress.dismiss();
+                    String hint=export?"A partial export may remain.":"Existing data was not overwritten. Some newly copied files may remain.";
+                    if(req==EXPORT_PICTURES)hint+=" Try exporting without pictures.";
+                    alert().setTitle("File operation failed").setMessage(hint+"\n"+e.getMessage()).setPositiveButton("Done",null).show();
+                });
+            }finally{
+                if(stage!=null){File[] files=stage.listFiles();if(files!=null)for(File f:files)f.delete();stage.delete();}
+            }
+        });
+    }
     private void backupHelp(){
         ToolMenu menu=new ToolMenu("Import and backup");
         menu.group("Library");
@@ -13992,7 +14151,26 @@ public class MainActivity extends Activity {
         menu.item("file-up","Import vocabulary · JSON",true,()->backupAction(3));
         menu.show();
     }
-    private void backupAction(int n){if(n==0)dataPicker(EXPORT_BACKUP,true,"application/zip","SerenReader-backup.zip");if(n==1)alert().setTitle("Merge backup?").setMessage("Existing books and words are kept. New books, vocabulary and prepared offline translations are added. Provider keys and appearance settings are not restored.").setNegativeButton("Cancel",null).setPositiveButton("Choose file",(a,b)->dataPicker(IMPORT_BACKUP,false,"*/*","" )).show();if(n==2)dataPicker(EXPORT_WORDS,true,"application/json","SerenReader-vocabulary.json");if(n==3)dataPicker(IMPORT_WORDS,false,"*/*","");}
+    private void backupAction(int n){
+        if(n==0){
+            LinearLayout info=studioForm();
+            add(info,text(ui("Includes books, reading positions, bookmarks, highlights, vocabulary and prepared translations."),Design.BODY,ink,false));
+            gap(info,12);
+            add(info,text(ui("API keys and appearance settings stay on this device. Keep the ZIP private. Limit 64 MiB before compression."),Design.LABEL,muted,false));
+            CheckBox media=new CheckBox(this);
+            if(!pictures().getAll().isEmpty()){
+                gap(info,12);
+                media.setText(ui("Include dictionary pictures and credits"));media.setTextColor(ink);
+                media.setTextSize(Design.BODY);media.setMinHeight(d(48));add(info,media);
+                add(info,text(ui("May include personal photos. Restore with an up-to-date version of SerenReader."),Design.LABEL,muted,false));
+            }
+            formSheet(ui("Create backup"),info,ui("Choose file"),dialog->{
+                dialog.dismiss();
+                dataPicker(media.isChecked()?EXPORT_PICTURES:EXPORT_BACKUP,true,"application/zip","SerenReader-backup.zip");
+            });
+            return;
+        }
+        if(n==1)alert().setTitle("Merge backup?").setMessage("Existing books and words are kept. Add new books, vocabulary, matching bookmarks and highlights, missing picture albums and prepared translations. Existing picture albums stay unchanged. Provider keys and appearance settings are not restored.").setNegativeButton("Cancel",null).setPositiveButton("Choose file",(a,b)->dataPicker(IMPORT_BACKUP,false,"*/*","" )).show();if(n==2)dataPicker(EXPORT_WORDS,true,"application/json","SerenReader-vocabulary.json");if(n==3)dataPicker(IMPORT_WORDS,false,"*/*","");}
     private Bitmap smallCover(String name,boolean large){try{String path=new File(getFilesDir(),name).getAbsolutePath();BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(path,o);o.inSampleSize=1;int max=LibraryShelf.coverPixels(large,d(240));
         while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>max*2&&o.inSampleSize<1024)o.inSampleSize*=2;
         o.inJustDecodeBounds=false;

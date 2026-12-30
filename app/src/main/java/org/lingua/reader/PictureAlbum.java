@@ -1,9 +1,20 @@
 package org.lingua.reader;
 
 import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 /** The main image remains stable while browsing or adding alternatives. */
 final class PictureAlbum {
+    static String key(String id,String word,String meaning){
+        if(id.isEmpty())return "";
+        try{
+            byte[] digest=MessageDigest.getInstance("SHA-256").digest((id+"\n"+word+"\n"+meaning).getBytes(StandardCharsets.UTF_8));
+            StringBuilder out=new StringBuilder();
+            for(byte b:digest)out.append(Integer.toHexString(256+(b&255)).substring(1));
+            return out.toString();
+        }catch(Exception impossible){throw new AssertionError(impossible);}
+    }
     final List<String> names=new ArrayList<>();
     final String main;
     int index;

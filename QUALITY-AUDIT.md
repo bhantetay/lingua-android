@@ -122,3 +122,10 @@ Under Settings → Atmosphere, select Fireflies and open Advanced. Show wings st
 ### Occasional movement
 
 Open a list, menu, word panel, book and settings preview in each scene. Check that a pair of lights, twin stars and a passing draught only start on eligible shelves. A zero Dust, Breeze or Starlight Twinkle setting should stop its encounter. Galaxy's meteor timing follows Intensity. Verify that Stillness needs no clock. Review the text beside the controls, including the two-minute observation window and the separate capital O probability.
+
+### Backup integrity and reset across language pairs
+
+- Create backup saves passage bookmarks and highlights with the library. Existing schema 1 files remain readable. Restore checks paragraph hash and UTF-16 boundaries, skips duplicates and changed passages, and gives new marks independent IDs. It reports how many marks and pictures were added.
+- Private dictionary pictures are optional and off by default. Only linked JPEGs and their credits are included. Restore with a current app version. Existing albums take priority. A changed meaning or different entry ID prevents attachment. Vocabulary JSON, research files and Sheets do not carry the new backup data. The ZIP remains limited to 64 MiB of uncompressed data, 12 million bytes per item and 10,000 items. Picture files also have the existing 6 million byte decoding limit. Backups are private files, not encrypted archives.
+- Settings reset recognises the same audio, AI action order and practice preferences for the original Thai pair and later study profiles. Free-only, provider credentials, positions, vocabulary, review history and research prompts remain outside this change.
+- Verify on disposable data with a populated library, a prior backup and repeated imports. Check both a changed passage and a second meaning with its own photo. Do not run restore or reset against the owner's live collection as a test.

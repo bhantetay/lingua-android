@@ -9,7 +9,6 @@ import java.io.*;
 import java.net.*;
 import java.util.*;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 
 /** Local images are independent of dictionary text, research revisions and exports. */
 final class PictureStore {
@@ -18,15 +17,6 @@ final class PictureStore {
         Photo(String title,String source,String credit,String thumbnail){
             this.title=title;this.source=source;this.credit=credit;this.thumbnail=thumbnail;
         }
-    }
-    static String key(String id,String word,String meaning){
-        if(id.isEmpty())return "";
-        try{
-            byte[] digest=MessageDigest.getInstance("SHA-256").digest((id+"\n"+word+"\n"+meaning).getBytes(StandardCharsets.UTF_8));
-            StringBuilder out=new StringBuilder();
-            for(byte b:digest)out.append(Integer.toHexString(256+(b&255)).substring(1));
-            return out.toString();
-        }catch(Exception impossible){throw new AssertionError(impossible);}
     }
     static File file(Context c,String name)throws IOException{
         if(!name.matches("[a-f0-9-]{36}\\.jpg"))throw new IOException();

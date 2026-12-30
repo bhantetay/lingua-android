@@ -153,6 +153,11 @@ final class SettingsText {
             case "Crash reports":return "รายงานข้อขัดข้อง";
             case "Local diagnostics":return "ข้อมูลการวิเคราะห์ในเครื่อง";
             case "Backup & data":return "ข้อมูลและการสำรองข้อมูล";
+            case "Include dictionary pictures and credits":return "รวมรูปภาพในพจนานุกรมและเครดิต";
+            case "Includes books, reading positions, bookmarks, highlights, vocabulary and prepared translations.":return "รวมหนังสือ ตำแหน่งที่อ่าน ที่คั่นหน้า ข้อความที่ไฮไลต์ คำศัพท์ และคำแปลที่เตรียมไว้";
+            case "API keys and appearance settings stay on this device. Keep the ZIP private. Limit 64 MiB before compression.":return "คีย์ API และการตั้งค่ารูปลักษณ์จะอยู่ในอุปกรณ์นี้เท่านั้น เก็บไฟล์ ZIP เป็นส่วนตัว จำกัดขนาดก่อนบีบอัดที่ 64 MiB";
+            case "May include personal photos. Restore with an up-to-date version of SerenReader.":return "อาจมีรูปภาพส่วนตัว โปรดใช้ SerenReader เวอร์ชันล่าสุดในการกู้คืน";
+            case "Choose file":return "เลือกไฟล์";
             case "Create backup":return "สำรองข้อมูล";
             case "Import backup":return "นำเข้าข้อมูลสำรอง";
             case "Vocabulary import & export":return "นำเข้าและส่งออกคำศัพท์";

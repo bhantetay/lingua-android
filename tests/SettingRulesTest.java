@@ -8,6 +8,13 @@ public class SettingRulesTest {
                 "thai:corrections","diagnostic:last"})assert !SettingRules.resettable(key):key;
         for(String key:new String[]{"settings:engine","settings:enabled:Translation","reader:gloss","prefetch:limit",
                 "reader:dark:paper","audio:pause","theme","parallel"})assert SettingRules.resettable(key):key;
+        for(String prefix:new String[]{"","study:si:en:","study:pi:en:","study:th:de:","study:zh-Hant:en-US:"}){
+            for(String option:new String[]{"settings:speakTarget","settings:speakText","settings:speakTap","settings:order",
+                    "settings:reviewLimit","audio:speed","audio:flowSpeed","audio:pronunciation","practiceStyle","exampleRoman"})
+                assert SettingRules.resettable(prefix+option):prefix+option;
+            for(String keep:new String[]{"researchWorkbook","batchHistory","researchUndo","researchPrompt0","audio:position:b","ai:freeOnly"})
+                assert !SettingRules.resettable(prefix+keep):prefix+keep;
+        }
         assert SettingRules.mirror("Auto","Asia");
         assert !SettingRules.mirror("Auto","Other");
         assert !SettingRules.mirror("GitHub","Asia");
