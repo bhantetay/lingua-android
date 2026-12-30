@@ -5513,15 +5513,15 @@ public class MainActivity extends Activity {
         menu.item("book","Look up a word",true,()->{dictionaryTab=0;lookupQuery="";showWords();});
         menu.item("hard-drive","Offline dictionaries",true,this::dictionaryManager);
         if(study.thai())menu.item("audio","Thai pronunciation",true,this::thaiDictionaryMenu);
-        if(study.thai())menu.item("list-checks","Check pronunciations",true,()->{
+        if(study.thai()||study.dedicated())menu.item("list-checks","Check pronunciations",true,()->{
             ArrayList<JSONObject> flagged=new ArrayList<>();
             ArrayList<String> names=new ArrayList<>();
             for(int i=0;i<vocab.length();i++){
                 JSONObject entry=vocab.optJSONObject(i);
                 if(!study.includes(entry))continue;
                 String word=entry.optString("word");
-                if(!ReadingQuality.invalid(word,entry.optString("pronunciation")))continue;
-                flagged.add(entry);names.add(word+"  ·  "+learnerSound(entry));
+                if(!ReadingQuality.invalid(study.from,word,entry.optString("pronunciation")))continue;
+                flagged.add(entry);names.add(study.dedicated()?word:word+"  ·  "+learnerSound(entry));
             }
             if(names.isEmpty())toast("No malformed readings found");
             else sheetMenu("Check saved readings",names.toArray(new String[0]),n->openSaved(flagged.get(n)));
@@ -11560,10 +11560,12 @@ public class MainActivity extends Activity {
                         fields[i+1]=studioField(more,ResearchFile.LABELS[i],EntryText.researchValue(ResearchFile.SENSE[i],info.optString(ResearchFile.SENSE[i])),true);
                         if(i==2){
                             PaliUsage analysis=PaliUsage.read(original,info.optString("usage"));
-                            if(analysis!=null){
-                                fields[i+1].setText(analysis.prose);
-                                EditText form=studioField(more,ui("Pāli form & passage"),analysis.record,true);
-                                form.setTag("paliRecord");
+                            SinhalaUsage comparison=SinhalaUsage.read(original,info.optString("usage"));
+                            if(analysis!=null||comparison!=null){
+                                fields[i+1].setText(analysis!=null?analysis.prose:comparison.prose);
+                                EditText form=studioField(more,ui(analysis!=null?"Pāli form & passage":"Spoken & written Sinhala"),
+                                    analysis!=null?analysis.record:comparison.record,true);
+                                form.setTag("languageRecord");
                             }
                             usageEditor(more,fields[i+1]);
                         }
@@ -11616,13 +11618,13 @@ public class MainActivity extends Activity {
                             :row[i].getText().toString().trim();
                         if(i==3&&row[i]!=null){
                             field=UsageLabels.format(usageSelection(row[i]),field);
-                            EditText analysis=detailsView.findViewWithTag("paliRecord");
+                            EditText analysis=detailsView.findViewWithTag("languageRecord");
                             if(analysis!=null){
                                 String record=analysis.getText().toString().trim();
                                 if(!record.isEmpty()){
                                     field=(field+"\n"+record).trim();
-                                    if(PaliUsage.read(original,field)==null){
-                                        analysis.setError("Check the Pāli form and sources or clear the analysis.");
+                                    if(PaliUsage.read(original,field)==null&&SinhalaUsage.read(original,field)==null){
+                                        analysis.setError("Check the language details and sources or clear the analysis.");
                                         analysis.requestFocus();return "";
                                     }
                                 }
@@ -11634,6 +11636,26 @@ public class MainActivity extends Activity {
                             if(!name.isEmpty())field=("[Function: "+name+"] "+field).trim();
                         }
                         if(!field.isEmpty())fields.put(ResearchFile.SENSE[i-1],field);
+                    }
+                    if(detailsView!=null&&original!=null){
+                        String language=StudyProfile.code(original.optString("source"));
+                        if(ResearchEvidence.supported(language)){
+                            try{
+                                ResearchEvidence.passage(language,previous.optString("usage"),fields.optString("usage"),
+                                    previous.optString("example"),fields.optString("example"),previous.optString("exampleSource"),fields.optString("exampleSource"));
+                            }catch(IOException bad){
+                                detailsView.setVisibility(View.VISIBLE);
+                                row[3].setError(bad.getMessage());row[3].requestFocus();return "";
+                            }
+                            for(String[] group:ReviewFields.EXAMPLES){
+                                String reading=fields.optString(group[1]);
+                                if(!reading.equals(previous.optString(group[1]))&&ReadingQuality.invalid(language,original.optString("word"),reading)){
+                                    EditText input=row[Arrays.asList(ResearchFile.SENSE).indexOf(group[1])+1];
+                                    detailsView.setVisibility(View.VISIBLE);
+                                    input.setError("Use a reading in Latin letters or clear this field.");input.requestFocus();return "";
+                                }
+                            }
+                        }
                     }
                     details.put(label,fields);values.add(label);
                 }catch(JSONException e){return "";}
@@ -11674,7 +11696,7 @@ public class MainActivity extends Activity {
             add(form,left);add(form,right);
         }else{weight(row,left);space(row,10);weight(row,right);add(form,row);}
         String reading=readingFor(original,source,old);
-        EditText p=studioField(left,"Pronunciation",DictionaryFormats.first(existing,ReadingQuality.invalid(original,pronunciation)?"":pronunciation,reading),false);
+        EditText p=studioField(left,"Pronunciation",DictionaryFormats.first(existing,ReadingQuality.invalid(StudyProfile.code(source),original,pronunciation)?"":pronunciation,reading),false);
         p.setHint("Pronunciation");
         EditText cl=studioField(right,"Part of speech",DictionaryFormats.first(old==null?"":old.optString("classification"),VocabularyDetails.part(part)),false);
         cl.setHint("Choose");cl.setFocusable(false);cl.setCursorVisible(false);
@@ -11775,7 +11797,15 @@ public class MainActivity extends Activity {
         }
         CheckBox learned=new CheckBox(this);learned.setText("Learned");learned.setTextColor(ink);learned.setChecked(prefs.getBoolean("learned:"+locale(source).toLanguageTag()+":"+(old==null?word:old.optString("word")),false));add(details,learned);
         final EditText thaiManual;if(isThai(source)){String manualValue=old==null?"":old.optString("thaiReading");ThaiReading.Reading ref=thaiReference(old==null?word:old.optString("word"));thaiManual=studioField(details,"Thai reading (optional correction)",manualValue,false);if(ref!=null)add(details,text("Reference format: "+ref.manual,Design.CAPTION,muted,false));add(details,link("Choose a reference reading",()->{List<ThaiReading.Reading> readings=thaiAlternatives(w.getText().toString());if(readings.isEmpty()){ThaiReading.Reading fallback=ThaiReading.starter(w.getText().toString());if(fallback==null){toast("Listen to the word and enter a checked reading in the correction field.");return;}readings=Collections.singletonList(fallback);}final List<ThaiReading.Reading> choices=readings;String[] labels=new String[choices.size()];for(int n=0;n<labels.length;n++)labels[n]=choices.get(n).roman+" · "+choices.get(n).tones;sheetMenu("Choose reading for this context",labels,n->thaiManual.setText(choices.get(n).manual));}));add(details,text("One syllable per space, followed by :M mid, :L low, :F falling, :H high or :R rising. Double long vowels. Only enter a reading you have checked. Leave blank to use the dictionary. The separate pronunciation field is a note, not a verified reading.",Design.CAPTION,muted,false));}else thaiManual=null;
-        formSheet(old==null?"Save vocabulary":"Edit vocabulary",form,dlg->{String token=w.getText().toString().trim(),definition=meanings.collect();if(token.isEmpty()||definition.isEmpty()){toast("Word and meaning are required");return;}if(ReadingQuality.invalid(token,p.getText().toString())){p.setError("Enter a reading in letters or clear the field");return;}String manualValue=thaiManual==null?"":thaiManual.getText().toString().trim();if(thaiManual!=null&&!manualValue.isEmpty()&&ThaiReading.manual(manualValue)==null){details.setVisibility(View.VISIBLE);thaiManual.setError("Use syllable:M, :L, :F, :H or :R for each syllable");return;}if(old!=null&&!token.equals(old.optString("word"))&&thaiManual!=null&&!manualValue.isEmpty()&&manualValue.equals(old.optString("thaiReading"))){details.setVisibility(View.VISIBLE);thaiManual.setError("Check pronunciation for the changed spelling, or clear this field");return;}for(int n=0;n<vocab.length();n++){JSONObject x=vocab.optJSONObject(n);if(x!=null&&x!=old&&identity(x).equals(personalIdentity(source,target,token))&&(old==null||!identity(old).equals(personalIdentity(source,target,token)))){toast("This word already exists in your dictionary");return;}}try{JSONObject j=old==null?new JSONObject():old;
+        formSheet(old==null?"Save vocabulary":"Edit vocabulary",form,dlg->{
+            String token=w.getText().toString().trim(),definition=meanings.collect();
+            if(token.isEmpty()||definition.isEmpty()){toast("Word and meaning are required");return;}
+            String language=StudyProfile.code(source),entered=p.getText().toString();
+            boolean unchanged=old!=null&&ResearchEvidence.supported(language)&&token.equals(original)&&entered.equals(old.optString("pronunciation"));
+            if(!unchanged&&ReadingQuality.invalid(language,token,entered)){
+                p.setError("Enter a reading in letters or clear the field");return;
+            }
+            String manualValue=thaiManual==null?"":thaiManual.getText().toString().trim();if(thaiManual!=null&&!manualValue.isEmpty()&&ThaiReading.manual(manualValue)==null){details.setVisibility(View.VISIBLE);thaiManual.setError("Use syllable:M, :L, :F, :H or :R for each syllable");return;}if(old!=null&&!token.equals(old.optString("word"))&&thaiManual!=null&&!manualValue.isEmpty()&&manualValue.equals(old.optString("thaiReading"))){details.setVisibility(View.VISIBLE);thaiManual.setError("Check pronunciation for the changed spelling, or clear this field");return;}for(int n=0;n<vocab.length();n++){JSONObject x=vocab.optJSONObject(n);if(x!=null&&x!=old&&identity(x).equals(personalIdentity(source,target,token))&&(old==null||!identity(old).equals(personalIdentity(source,target,token)))){toast("This word already exists in your dictionary");return;}}try{JSONObject j=old==null?new JSONObject():old;
             if(!definition.equals(j.optString("meaning"))){
                 j.put("dictionarySource",WordSenses.mergeSources(j.optString("dictionarySource"),"Personal"));
             }
@@ -12565,8 +12595,6 @@ public class MainActivity extends Activity {
         gap(parent,14);divider(parent);
         if(EntryExtras.usage(entry,detail,shared))
             deferredSection(parent,"Usage and examples",dialog,usage->entryUsage(usage,entry,meaning,shared,detail));
-        SinhalaUsage sinhala=SinhalaUsage.read(entry,detail.optString("usage"));
-        if(sinhala!=null)deferredSection(parent,ui("Spoken & written Sinhala"),dialog,body->sinhalaDetails(body,sinhala));
         String comparison=detail.optString("breakdown");
         if(IdeaComparison.valid(comparison))
             deferredSection(parent,IdeaComparison.TITLE,dialog,body->ideaParts(body,entry,meaning,comparison));
@@ -12583,11 +12611,14 @@ public class MainActivity extends Activity {
         if(shared||detail.has("references")||EntryExtras.present(detail,"researchNotes")||EntryExtras.present(detail,"equivalence")||!meaningCredit(entry,meaning).isEmpty())
             deferredSection(parent,"Research and sources",dialog,research->entryResearch(research,entry,meaning,shared,detail));
     }
-    private void paliSection(LinearLayout parent,JSONObject entry,String meaning,Dialog[] dialog){
-        PaliUsage pali=PaliUsage.read(entry,ResearchFile.detail(entry,meaning).optString("usage"));
-        if(pali==null)return;
+    private void languageSection(LinearLayout parent,JSONObject entry,String meaning,Dialog[] dialog){
+        String usage=ResearchFile.detail(entry,meaning).optString("usage");
+        SinhalaUsage sinhala=SinhalaUsage.read(entry,usage);
+        PaliUsage pali=PaliUsage.read(entry,usage);
+        if(sinhala==null&&pali==null)return;
         gap(parent,12);divider(parent);
-        deferredSection(parent,ui("Pāli form & passage"),dialog,body->paliDetails(body,pali));
+        if(sinhala!=null)deferredSection(parent,ui("Spoken & written Sinhala"),dialog,body->sinhalaDetails(body,sinhala));
+        else deferredSection(parent,ui("Pāli form & passage"),dialog,body->paliDetails(body,pali));
     }
     private void paliDetails(LinearLayout body,PaliUsage form){
         noteHeading(body,ui("Dictionary form"));gap(body,5);
@@ -13744,7 +13775,7 @@ public class MainActivity extends Activity {
                 boolean waiting=waitingMeanings.getOrDefault(i,Collections.emptyList()).contains(meaning);
                 status.addView(new Glyph(waiting?"clock":done?"circle-check":"circle-dashed",waiting||done?accent:muted),d(15),d(15));
                 space(status,6);weight(status,text(waiting?"Awaiting results":researchState(entry,meaning),Design.LABEL,muted,false));add(form,status);
-                paliSection(form,entry,meaning,dialog);
+                languageSection(form,entry,meaning,dialog);
                 if(first){
                     gap(form,14);divider(form);
                     if(i==records.get(0)){
@@ -13758,7 +13789,7 @@ public class MainActivity extends Activity {
                             deferredSection(grammar,label,dialog,details->{
                                 savedMeaning(details,entry,use,"",Design.SECTION);
                                 senseBody(details,entry,use);
-                                paliSection(details,entry,use,dialog);
+                                languageSection(details,entry,use,dialog);
                                 pictureSection(details,entry,use,dialog);
                                 entrySections(details,entry,use,false,dialog);
                             });

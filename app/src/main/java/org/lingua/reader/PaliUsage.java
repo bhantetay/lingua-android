@@ -87,9 +87,12 @@ final class PaliUsage {
         if(at<0||entry==null||!"pi".equals(StudyProfile.code(entry.optString("source"))))return null;
         try{return new PaliUsage(raw,at);}catch(IOException malformed){return null;}
     }
-    static void validate(String value)throws IOException{
+    static PaliUsage readRecord(String value){
+        try{return validate(value);}catch(IOException malformed){return null;}
+    }
+    static PaliUsage validate(String value)throws IOException{
         int at=start(value);
-        if(at>=0)new PaliUsage(value,at);
+        return at<0?null:new PaliUsage(value,at);
     }
     // Preserve the established reading during enrichment. Only fill gaps for
     // the same passage and parse. A replacement still goes through review.

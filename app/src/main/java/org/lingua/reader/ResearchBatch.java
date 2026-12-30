@@ -49,7 +49,7 @@ final class ResearchBatch {
                 row[3]=safe(e.getString("target"));
                 row[4]=safe(meaning);
                 row[5]=safe(ResearchFile.role(e,meaning));
-                if(!ReadingQuality.invalid(e.optString("word"),e.optString("pronunciation")))row[8]=safe(e.optString("pronunciation"));
+                if(!ReadingQuality.invalid(StudyProfile.code(e.optString("source")),e.optString("word"),e.optString("pronunciation")))row[8]=safe(e.optString("pronunciation"));
                 if(context)row[14]=safe(VocabularyDetails.excerpt(e.optString("context"),e.getString("word"),e.optInt("contextOffset",-1)));
                 row[15]="Pending";
                 row[35]=safe(ResearchFile.detail(e,meaning).optString("qualifier"));
@@ -337,12 +337,10 @@ final class ResearchBatch {
                     ReviewFields.sourceHost(row.optString(fields[3])).isEmpty())
                 throw new IOException(label+" needs the original, reading, translation and direct HTTPS source. Standard requires three examples per meaning.");
             String word=row.optString("word");
-            if(EntryText.ranges(original,word,"").isEmpty()){
-                if(!original.contains(word))throw new IOException(label+" must include the original headword.");
-                // A Roman Pāli stem inside a longer inflection is not evidence for the submitted form.
-                if("pi".equals(StudyProfile.code(row.optString("source")))&&word.matches(".*[a-zA-Zāīūṅñṭḍṇḷṃṁ].*"))
-                    throw new IOException(label+" needs the complete Pāli form as a separate word or expression.");
-            }
+            String language=StudyProfile.code(row.optString("source"));
+            if(ResearchEvidence.supported(language))ResearchEvidence.checkForm(language,word,original);
+            else if(!original.contains(word)&&EntryText.ranges(original,word,"").isEmpty())
+                throw new IOException(label+" must include the original headword.");
             String normalized=PersonalLexicon.spelling(original).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]","");
             if(normalized.isEmpty()||!quotes.add(normalized))throw new IOException(label+" repeats an example. Use three different sentences.");
             if(EntryText.ranges(row.optString(fields[2]),row.optString("translation"),"").isEmpty())
@@ -398,6 +396,7 @@ final class ResearchBatch {
         for(String field:new String[]{"family","distinction","antonyms"})
             if(row.optString(field).contains("~"))WordRelations.parse(field,row.optString(field));
         String language=StudyProfile.code(entry.optString("source"));
+        if(ResearchEvidence.supported(language))ResearchEvidence.region(row.optString("region"),row.optString("regionalUsage"),row.optString("centralThai"));
         boolean full=v[0].startsWith("T")||json&&v[0].startsWith("D")&&("si".equals(language)||"pi".equals(language));
         if(full){
             requireExamples(row);

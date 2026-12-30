@@ -1,4 +1,4 @@
-Research in Pāli
-Choose Pāli for prompts that check inflection, compounds, sandhi and the exact passage. Deep research also compares textual variants and later interpretations.
-Pāli form & passage
-Expand a researched meaning to see its dictionary form, how it works in the sentence and a link to the text. Supported roots, alternative readings and commentary have their own sources.
+Richer Sinhala and Pāli research
+Standard and Deep now ask for practical patterns, contrasts and three distinct examples for each meaning. Look for spoken and written Sinhala beside the meaning.
+Evidence that stays together
+Pāli analyses stay with their quoted passage. Sinhala comparisons survive further research. New research checks word boundaries, readings and regional sources.

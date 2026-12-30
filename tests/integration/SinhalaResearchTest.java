@@ -43,7 +43,7 @@ public class SinhalaResearchTest {
             .put("contrast","Contrast").put("counterpartSource","https://example.org/b");
         m.put("meaning","home").put("usage","[Formal] A note.").put("sinhala",siInfo)
             .put("etymology","Sample history").put("originSource","https://example.org/history")
-            .put("standardEquivalent","sample").put("region","sample location");
+            .put("standardEquivalent","sample").put("region","sample location").put("regionalUsage","Sample claim https://example.org/place");
         for(int n=0;n<3;n++)m.getJSONArray("examples").getJSONObject(n).put("original","ගෙදර "+n)
             .put("translation","home "+n);
         JSONObject json=new JSONObject().put("words",new JSONArray().put(word));

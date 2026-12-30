@@ -114,7 +114,7 @@ enum ResearchLevel {
             if(!ResearchFile.role(old,sense).isEmpty())row.put("classification","");
         }
         for(String key:ResearchFile.WORD)if(!ResearchFile.evidence(old,sense,key).isEmpty()){
-            if(key.equals("pronunciation")&&ReadingQuality.invalid(old.optString("word"),old.optString(key)))continue;
+            if(key.equals("pronunciation")&&ReadingQuality.invalid(StudyProfile.code(old.optString("source")),old.optString("word"),old.optString(key)))continue;
             row.put(key,"");
         }
         if(!IdeaComparison.valid(row.optString("breakdown"))&&!detail.optString("example").isEmpty()&&!detail.optString("example").equals(row.optString("example")))
@@ -122,8 +122,17 @@ enum ResearchLevel {
         PaliUsage pali=PaliUsage.read(old,row.optString("usage"));
         String notes=detail.optString("usage");
         PaliUsage saved=PaliUsage.read(old,notes);
+        if(pali!=null&&!detail.optString("example").isEmpty()&&
+                (!detail.optString("example").equals(row.optString("example"))||
+                !detail.optString("exampleSource").isEmpty()&&!detail.optString("exampleSource").equals(pali.source))){
+            if(saved==null)throw new java.io.IOException("Analyse the saved first Pāli example, or use Replace to review the new passage and its analysis together.");
+            // An existing analysis stays with its own quotation. Never mix in notes about a different occurrence.
+            pali=null;
+        }
+        SinhalaUsage savedSi=SinhalaUsage.read(old,notes),addition=SinhalaUsage.read(old,row.optString("usage"));
         if(saved!=null)notes=saved.prose;
-        if(notes.isEmpty())notes=pali==null?row.optString("usage"):pali.prose;
+        if(savedSi!=null)notes=savedSi.prose;
+        if(notes.isEmpty())notes=EntryExtras.prose(old,row.optString("usage"));
         else if(UsageLabels.read(notes).isEmpty())notes=UsageLabels.format(UsageLabels.read(row.optString("usage")),notes);
         for(String key:ResearchFile.SENSE)if(!EntryText.researchValue(key,detail.optString(key)).isEmpty()){
             String oldValue=detail.optString(key),incoming=row.optString(key);
@@ -140,10 +149,10 @@ enum ResearchLevel {
                 row.put(key,WordRelations.enrich(key,oldValue,incoming));
             }else row.put(key,"");
         }
-        SinhalaUsage addition=SinhalaUsage.read(old,row.optString("usage"));
-        if(addition!=null&&SinhalaUsage.read(old,notes)==null)notes=notes+"\n"+addition.record;
+        notes=SinhalaUsage.enrich(notes,savedSi,addition);
         notes=PaliUsage.enrich(notes,saved,pali);
         if(!notes.equals(detail.optString("usage")))row.put("usage",notes);
+        else if(saved!=null||savedSi!=null)row.put("usage","");
         ResearchFile.validateRow(row);
         if(!detail.optString("qualifier").isEmpty())row.put("qualifier","");
         for(String[] group:new String[][]{{"example","exampleReading","exampleTranslation","exampleSource"},

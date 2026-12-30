@@ -15,7 +15,7 @@ final class SinhalaUsage {
     private SinhalaUsage(String raw,int start)throws IOException{
         prose=raw.substring(0,start).trim();
         record=raw.substring(start).trim();
-        if(!record.startsWith(PREFIX))throw invalid();
+        if(!record.startsWith(PREFIX)||record.matches("(?s).*[\\p{Cntrl}\\u2028\\u2029].*"))throw invalid();
         String[] fields=record.substring(PREFIX.length()).split("[|]",8);
         if(fields.length!=3&&fields.length!=7)throw invalid();
         for(int i=0;i<fields.length;i++){
@@ -33,7 +33,7 @@ final class SinhalaUsage {
         if(fields.length==7){
             other=fields[0].equals("spoken")?"In writing":"In conversation";
             form=fields[3];reading=fields[4];contrast=fields[5];link=fields[6];
-            if(fields[0].equals("both")||!form.matches(".*[අ-ෆ].*")||!reading.matches(".*[a-zA-ZÀ-ɏ].*")||
+            if(fields[0].equals("both")||!form.matches(".*[අ-ෆ].*")||ReadingQuality.invalid("si",form,reading)||
                     ReviewFields.sourceHost(link).isEmpty())throw invalid();
         }else other=form=reading=contrast=link="";
     }
@@ -45,6 +45,21 @@ final class SinhalaUsage {
         int start=usage.lastIndexOf(PREFIX);
         if(start>0&&usage.charAt(start-1)!='\n')return null;
         try{return new SinhalaUsage(usage,start);}catch(IOException malformed){return null;}
+    }
+    static void validate(String usage)throws IOException{
+        int at=usage.startsWith(PREFIX)?0:usage.indexOf("\n"+PREFIX)+1;
+        if(at==0&&!usage.startsWith(PREFIX))return;
+        if(usage.length()>4000)throw invalid();
+        new SinhalaUsage(usage,at);
+    }
+    static String enrich(String prose,SinhalaUsage saved,SinhalaUsage incoming)throws IOException{
+        if(saved==null&&incoming==null)return prose;
+        String record=saved==null?incoming.record:saved.record;
+        if(saved!=null&&incoming!=null&&saved.form.isEmpty()&&!incoming.form.isEmpty()&&saved.label.equals(incoming.label))
+            record+=" | "+incoming.form+" | "+incoming.reading+" | "+incoming.contrast+" | "+incoming.link;
+        String result=prose.isEmpty()?record:prose+"\n"+record;
+        validate(result);
+        return result;
     }
     static String attach(String usage,JSONObject item)throws IOException{
         if(item==null||usage.contains(PREFIX)||usage.equals("-"))throw invalid();

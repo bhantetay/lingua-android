@@ -282,18 +282,21 @@ final class DictionarySync {
         return data;
     }
     // Check at the write boundary so a malformed legacy row can still receive a repair.
-    static void checkPali(String usage,String where)throws Conflict{
-        try{PaliUsage.validate(usage);}
-        catch(java.io.IOException invalid){throw new Conflict(where+" · "+invalid.getMessage());}
+    private static void checkEvidence(String language,JSONArray before,JSONArray row,String where)throws Conflict{
+        try{ResearchEvidence.sheet(language,before,row);}
+        catch(IOException invalid){throw new Conflict(where+" · "+invalid.getMessage());}
     }
-    private static void checkReading(JSONArray row,int c)throws Exception{
-        if((c==1||c==7||c==24||c==28)&&ReadingQuality.invalid(row.optString(0),row.optString(c)))
+    private static void checkReading(String language,JSONArray row,int c)throws Exception{
+        if((c==1||c==7||c==24||c==28)&&ReadingQuality.invalid(language,row.optString(0),row.optString(c)))
             throw new Conflict("Invalid pronunciation. Check the reading in the dictionary or spreadsheet.");
     }
     static void checkNewReadings(JSONArray rows,int start)throws Exception{
+        if(rows.length()==0)return;
+        String language=StudyProfile.code(rows.getJSONArray(0).optString(0));
         for(int i=Math.max(1,start);i<rows.length();i++){
             JSONArray row=rows.getJSONArray(i);
-            for(int c:new int[]{1,7,24,28})checkReading(row,c);
+            checkEvidence(language,new JSONArray(),row,"Row "+(i+1));
+            for(int c:new int[]{1,7,24,28})checkReading(language,row,c);
         }
     }
     static JSONObject create(JSONArray rows)throws Exception{
@@ -314,6 +317,7 @@ final class DictionarySync {
             throw new Conflict("The dictionary row count changed. Check added or deleted rows and their Sense IDs.");
         if(!remote.getJSONArray(0).toString().equals(base.getJSONArray(0).toString()))
             throw new Conflict("The Dictionary column headings changed. Check row 1.");
+        String language=StudyProfile.code(base.getJSONArray(0).optString(0));
         JSONArray observed=new JSONArray(base.toString()),updates=new JSONArray();
         Map<String,JSONArray> byKey=new HashMap<>();
         Map<String,Integer> line=new HashMap<>();
@@ -331,6 +335,7 @@ final class DictionarySync {
             if(sheet==null)throw new Conflict("Missing Sense ID "+key+" in the Dictionary tab.");
             if(sheet.length()!=HEADER.length||!sheet.optString(last-1).equals(before.optString(last-1)))
                 throw new Conflict("Check the Family ID and columns in row "+line.get(key)+".");
+            JSONArray merged=ResearchEvidence.supported(language)?new JSONArray(phone.toString()):null;
             for(int c=0;c<FIELDS.length;c++){
                 String value=sheet.optString(c),old=before.getString(c);
                 if(old.equals(value))continue;
@@ -347,8 +352,8 @@ final class DictionarySync {
                     throw new Conflict(where+" changed on both sides. Compare this entry before syncing.");
                 if(value.trim().startsWith("=")||value.length()>limit(c)||!(sheet.get(c) instanceof String))
                     throw new Conflict(where+textRule(c));
-                if(c==3&&"pi".equals(StudyProfile.code(base.getJSONArray(0).optString(0))))checkPali(value,where);
-                try{checkReading(sheet,c);}catch(Conflict bad){throw new Conflict(where+" has an incomplete pronunciation.");}
+                if(merged!=null)merged.put(c,value);
+                try{checkReading(language,sheet,c);}catch(Conflict bad){throw new Conflict(where+" has an incomplete pronunciation.");}
                 if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict(where+" needs a single meaning.");
                 if(c==0&&(value.trim().isEmpty()||("Thai".equals(base.getJSONArray(0).optString(0))&&!ThaiReading.thai(value))||value.length()>180))
                     throw new Conflict(where+" needs a valid headword.");
@@ -357,6 +362,7 @@ final class DictionarySync {
                     throw new Conflict(where+" needs a secure source link.");
                 updates.put(new JSONArray().put(key).put(old).put(value).put(c));
             }
+            if(merged!=null)checkEvidence(language,phone,merged,"Row "+line.get(key));
         }
         if(updates.length()>0&&changes(base,observed,remote).getJSONArray("data").length()!=0)throw new Conflict();
         return updates;
@@ -482,8 +488,10 @@ final class DictionarySync {
             JSONArray actual=remote.getJSONArray(index);
             if(actual.toString().equals(next.toString()))continue;
             if(!actual.toString().equals(old.toString()))throw new Conflict("Row "+(index+1)+" differs in Sheets. Enable Receive edits from Sheets or review this row.");
+            String language=StudyProfile.code(base.getJSONArray(0).optString(0));
+            checkEvidence(language,old,next,"Row "+(index+1));
             for(int c=0;c<HEADER.length-1;c++)if(!next.getString(c).equals(old.getString(c))){
-                checkReading(next,c);
+                checkReading(language,next,c);
                 edits.put(new JSONObject().put("range","Dictionary!"+(c<26?"":"A")+(char)('A'+c%26)+(index+1))
                     .put("values",new JSONArray().put(new JSONArray().put(next.getString(c)))));
             }

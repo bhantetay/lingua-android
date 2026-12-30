@@ -42,7 +42,7 @@ final class SheetSenses {
         StudyProfile pair=new StudyProfile(observed.getJSONArray(0).getString(0),observed.getJSONArray(0).getString(2));
         Set<String> words=new HashSet<>();
         for(JSONObject item:entries.values())if(pair.includes(item))words.add(PersonalLexicon.spelling(item.optString("word")));
-        JSONArray checks=new JSONArray().put("");
+        JSONArray checks=new JSONArray().put(observed.getJSONArray(0));
         for(JSONArray row:rows)checks.put(row);
         DictionarySync.checkNewReadings(checks,1);
         for(JSONArray r:rows){
@@ -87,7 +87,6 @@ final class SheetSenses {
                 if(!(r.get(c) instanceof String)||value.trim().startsWith("=")||value.length()>DictionarySync.limit(c)||
                         (!value.isEmpty()&&field.toLowerCase(Locale.ROOT).contains("source")&&!value.startsWith("https://")))
                     throw new DictionarySync.Conflict(where+"check "+DictionarySync.HEADER[c]+".");
-                if(c==3&&pair.pali())DictionarySync.checkPali(value,where+DictionarySync.HEADER[c]);
                 if(c==1&&slot>1){
                     // A different sense may have its own pronunciation. Keep the
                     // original headword reading and any manual override intact.

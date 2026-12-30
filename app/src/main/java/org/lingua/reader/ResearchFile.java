@@ -101,7 +101,7 @@ final class ResearchFile {
                 for(String key:new String[]{"word","source","target","context"})row.put(key,e.optString(key));
                 for(String key:WORD)row.put(key,key.equals("classification")?role(e,translation):evidence(e,translation,key));
                 for(String key:SENSE)row.put(key,detail(e,translation).optString(key));
-                for(String field:READINGS)if(ReadingQuality.invalid(e.optString("word"),row.optString(field)))row.put(field,"");
+                for(String field:READINGS)if(ReadingQuality.invalid(StudyProfile.code(e.optString("source")),e.optString("word"),row.optString(field)))row.put(field,"");
                 row.put("qualifier",detail(e,translation).optString("qualifier"));
                 if(++size>5000||n>100)throw new IOException("Too many senses. Filter the list first.");
                 for(String key:COLUMNS){
@@ -258,13 +258,18 @@ final class ResearchFile {
     }
     private static final String[] READINGS={"pronunciation","exampleReading","reading2","reading3"};
     static void validateRow(JSONObject row)throws Exception{
-        if("pi".equals(StudyProfile.code(row.optString("source"))))PaliUsage.validate(row.optString("usage"));
-        for(String key:READINGS)
-            if(ReadingQuality.invalid(row.optString("word"),row.optString(key)))throw new IOException("Use a pronunciation written in letters for "+key+".");
         for(String key:COLUMNS){
             if(optional(key)&&!row.has(key))row.put(key,"");
             Object value=row.opt(key);
             if(!(value instanceof String)||((String)value).length()>(key.equals("context")?200000:8000))throw new IOException("Invalid field.");
+        }
+        String language=StudyProfile.code(row.optString("source"));
+        for(String key:READINGS)
+            if(ReadingQuality.invalid(language,row.optString("word"),row.optString(key)))throw new IOException("Use a pronunciation written in letters for "+key+".");
+        if(ResearchEvidence.supported(language))for(String key:new String[]{"family","distinction","antonyms"}){
+            String raw=row.optString(key);
+            if(raw.contains("~"))for(WordRelations relation:WordRelations.parse(key,raw))
+                if(ReadingQuality.invalid(language,relation.word,relation.reading))throw new IOException("Check the reading for "+relation.word+".");
         }
         row.put("literalMeaning",EntryText.literal(row.optString("literalMeaning")));
     }
@@ -358,6 +363,7 @@ final class ResearchFile {
         }
         next.put("senseDetails",details).put("meaning",String.join("\n",remaining)).put("preferredMeaning",remaining.get(0));
         if(revision(next).equals(rev))return null;
+        ResearchEvidence.proposal(old,next,senses(old),order);
         ResearchProgress.complete(old,next,completed);
         return new Proposal(index,old,next,reasons);
     }
