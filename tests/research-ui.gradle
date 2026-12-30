@@ -1,0 +1,23 @@
+// Optional Android host checks. Run from the repository root with
+// gradle -I tests/research-ui.gradle :app:testDebugUnitTest --tests '*ResearchScreenTest*'
+allprojects { project ->
+    project.plugins.withId("com.android.application") {
+        project.android.testOptions.unitTests.includeAndroidResources = true
+        project.android.sourceSets.test.java.srcDir(project.rootProject.file("tests/android"))
+        project.dependencies {
+            testImplementation "junit:junit:4.13.2"
+            testImplementation "org.robolectric:robolectric:4.14.1"
+        }
+        project.tasks.withType(Test).configureEach {
+            maxHeapSize = "500m"
+            jvmArgs("-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:ActiveProcessorCount=2")
+            def output = project.layout.buildDirectory.dir("research-screens").get().asFile
+            def temp = project.layout.buildDirectory.dir("nativeTmp").get().asFile
+            doFirst { temp.mkdirs() }
+            systemProperty "java.io.tmpdir", temp.absolutePath
+            systemProperty "robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2"
+            systemProperty "probe", output.absolutePath
+            testLogging.exceptionFormat "full"
+        }
+    }
+}

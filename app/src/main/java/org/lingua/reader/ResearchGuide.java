@@ -68,7 +68,7 @@ final class ResearchGuide {
         return "SerenReader research · "+p.label()+"\nWrite learner explanations, definitions and translations in "+p.target+
             ". Keep original forms in "+p.source+".\n\n"+INDEPENDENT+evidence+MEANING+"\n"+TranslationFidelity.PRINCIPLE+" "+TranslationFidelity.RESEARCH+
             "\n"+ResearchStandard.IMAGERY+"\n\n"+profile+"\n"+ReadingQuality.RULES+
-            "\n"+UsageLabels.RULES+"\n\n"+GlossContrast.RULES+"\n\n"+full+"\n"+PRACTICE+"\n"+(p.pali()?PALI_PRACTICE:SINHALA_PRACTICE)+"\n"+ResearchStandard.LITERAL+"\n"+(p.pali()?PaliResearch.HISTORY:HISTORY)+
+            "\n"+UsageLabels.RULES+"\n\n"+GlossContrast.RULES+"\n\n"+full+"\n"+PRACTICE+"\n"+(p.pali()?PALI_PRACTICE:p.sinhala()?SINHALA_PRACTICE:"")+"\n"+ResearchStandard.LITERAL+"\n"+(p.pali()?PaliResearch.HISTORY:HISTORY)+
             "\nFinal check\nRead each entry with the notes closed. Check visible distinctions, ordinary senses, grammatical functions, example alignment, readings, sources, history and locality. Keep evidence attached to the correct meaning. Preserve IDs and all unrequested personal data.";
     }
     static String editorial(StudyProfile pair,String stored){

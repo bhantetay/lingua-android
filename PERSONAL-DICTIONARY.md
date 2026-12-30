@@ -378,7 +378,11 @@ The entry viewer prepares the two neighbouring pages while idle and loads closed
 
 ## Research and dictionary sync · polish phase 8
 
-**Research** shows the active language pair, the dictionary connection, any review waiting on this phone and the next research actions. History keeps the outcome separate from the action that started the batch. A prompt copied from History is the complete original when available, including any words already processed. The batch picker sets aside words waiting for a dictionary decision in the default Not researched scope. Researched and All still support deliberate repeat research.
+**Dictionary → Research** opens all dictionaries. Counts group records by headword within one source and target pair. A partly researched word counts once. Words in an open batch are shown separately from the remaining queue. A cached reply and a sync decision have separate counts. Only the active pair syncs, so other dictionaries show their last local status.
+
+Up to three dictionaries open out into full rows. Pairs with work come first, then names sort alphabetically. While the page is open, counts update in place. **More dictionaries** flags work below the first three and preserves the expanded state. Lists longer than twelve offer search by language or pair code. **Add dictionary** uses the normal language picker. It can open an empty dictionary without adding sample data.
+
+Choose a pair to open its workspace. **All dictionaries** and system Back return to the dashboard. The clock and **Scheduled AI research**, **Create batch**, **Your words**, **Import results**, **Recent batches** and **Research tools** offer a pair chooser when necessary. The workspace keeps the pairing selector, history, tools and current filters. Use Your words for status groups, awaiting lists and selection, Import results for paste, file or the separate inbox, and Recent batches for review, recopy, reopen or clearing a wait. The picker still supports marked words, sorting, sizes, manual selection and optional excerpts. Preparation retains levels, focus, saved meanings, comparison and delivery. Review includes incomplete results and corrections. Shared translations, research standards, specialist prompts, export and available undo remain accessible.
 
 The linked dictionary uses the **Dictionary** tab. A prompt with direct delivery enabled returns through **Research results** in that workbook. Sending or importing rows uses **Research inbox** in the separately chosen research workbook. The latter may be a different file. Lingua shows the end of each linked file ID and provides a way to open the file. Linking one never implicitly links the other.
 
@@ -439,9 +443,18 @@ The history is saved research prose. Preserve the original form, reading, meanin
 
 ## Scheduled AI research
 
-Find the guide under Dictionary → Research → Research tools or Settings → Research & sync. A compatible external assistant needs its own private workbook access and scheduling support. Copy trial instructions to try one word. Copy recurring instructions to check a small queue and revisit older examples or sources when the queue is empty. Supply the editorial standard and set the interval in the external service. Both examples request read-only reporting. Copying instructions includes no workbook identifier, saved words or credentials.
+Open the clock in **Dictionary → Research**, select **Scheduled AI research** in a workspace, or open Settings → Research & sync. Use Dictionary sync to check the existing linked workbook or create the pair’s private sheet. Finish the legacy five-word Thai test and link the full dictionary before scheduling. The app never creates an external task or changes sharing.
 
-If you separately authorise edits, limit them to agreed existing Dictionary fields, protect the row identities and verify each change. With Receive changes on, routine details can arrive automatically. Review new meanings, replacements and removals in Research. A batch sent to Research results has its own review flow. Stopping sync does not cancel a schedule in another service.
+1. Preview and copy the one-entry read-only trial. Select the same private workbook in an external service with Sheets access. Check its permissions, fees and schedule support. Compare the returned pair, workbook ID, headword, Family ID, Sense ID and evidence with the actual sheet. Confirm that check on the phone.
+2. Choose the maximum senses per run, interval and level. Not researched always comes first. Only opt into polishing if you want researched rows revisited when the entire queue is empty. Approve any external writes separately.
+3. Read the full instructions before copying. The prompt contains the private sheet link and current editorial standard. Check any custom rules for sensitive text. The app inserts no book excerpts or credentials. The task reads applicable numbered Research prompt sections when present. It must skip ambiguous or concurrently edited rows.
+4. Paste the instructions and set the interval in the external service. Check the first real result. Confirmation in SerenReader is a local note. Updating the draft, disconnecting, clearing confirmation or closing the app cannot cancel or modify an external task. Manage permissions and scheduling in that service.
+
+The recurring prompt authorizes the eligible synced senses at copy time. Stable physical Sense IDs are paired with revision-specific import keys. Rows under review, unsynced edits and outstanding batch keys are excluded. Sync and refresh the prompt after additions, edits, approvals that change revisions or editorial changes. The app cannot grant a pasted prompt future access to arbitrary entries.
+
+- **Manual import** defaults to read-only. Paste the complete keyed reply in Import results.
+- **Research results** allows append-only delivery in the linked workbook. Each listed sense has a one-use batch ID. Collect old replies before replacing the instructions. With Receive changes on, Sync now or automatic sync checks up to ten matching replies per pass. Actual returns enter the existing review flow. Invalid, duplicated or stale deliveries cannot silently replace meanings. Recover through the original JSON or refresh the task after resolving conflicting changes.
+- **Dictionary** permits filling only the listed empty supporting fields. Quick has a narrower definition and grammar scope. Existing content, identifiers, translations, research flags and removals stay protected. Routine details can sync automatically with Receive changes. Review remaining keyed proposals manually. Prompt instructions do not enforce access control in a third-party service. Keep permissions as narrow as possible.
 
 ## Sinhala research and evidence by meaning
 

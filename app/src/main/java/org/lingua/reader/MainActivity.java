@@ -118,6 +118,11 @@ public class MainActivity extends Activity {
                 }
             }
         }else if(restore==READ_SHELF)showReadShelf();else if(restore==2||restore==6){
+            researchDetail=b.getBoolean("researchDetail");moreResearch=b.getBoolean("moreResearch");
+            if(researchDetail&&getLastNonConfigurationInstance() instanceof BatchDraft draft&&draft.pair.equals(study.id)){
+                batchScope=draft.scope;restoredBatch=draft;
+            }
+            scheduleOpen=b.getBoolean("scheduleOpen");scheduleFromSettings=b.getBoolean("scheduleFromSettings");
             dictionaryTab=b.getInt("dictionaryTab",1);cardsOpen=b.getBoolean("cardsOpen");lookupQuery=b.getString("lookupQuery","");
             collectionFilter=b.getString("collectionFilter","");researchFilter=b.getString("researchFilter","");
             usageFilter=b.getString("usageFilter","");entryFilter=b.getString("entryFilter","");
@@ -143,6 +148,8 @@ public class MainActivity extends Activity {
         state.putBoolean("lingua:showAllFolders",showAllFolders);
         state.putInt("lingua:readSection",readSection);
         state.putInt("lingua:shelfStatus",shelfStatus);
+        state.putBoolean("researchDetail",researchDetail);state.putBoolean("moreResearch",moreResearch);
+        state.putBoolean("scheduleOpen",scheduleOpen);state.putBoolean("scheduleFromSettings",scheduleFromSettings);
         state.putString("lingua:query",wordQuery);state.putString("lingua:filter",wordFilter);state.putInt("dictionaryTab",dictionaryTab);state.putBoolean("cardsOpen",cardsOpen);state.putString("lookupQuery",lookupQuery);
         state.putString("collectionFilter",collectionFilter);state.putString("researchFilter",researchFilter);
         state.putString("usageFilter",usageFilter);state.putString("entryFilter",entryFilter);
@@ -464,6 +471,8 @@ public class MainActivity extends Activity {
         return tab==READ_SHELF?1:tab==0||tab==2||tab==3?tab:-1;
     }
     private void base(int tab){
+        dashboard=null;
+        if(tab!=2){researchDetail=false;scheduleOpen=false;researchTarget="";batchScope=-1;}
         if(tab!=2)mainHandler.removeCallbacks(valleyClock);
         if(tab!=1)libraryOrigin="";
         if(screen==3){
@@ -540,9 +549,11 @@ public class MainActivity extends Activity {
         if(screen==0&&browseFolders){browseFolders=false;showLibrary();return;}
         if(screen==0&&shelfFiltered()){resetShelf();return;}
         if(screen==LETTERS&&alphabet!=null){alphabet.back();return;}
+        if(screen==2&&scheduleOpen){closeSchedule();return;}
+        if(screen==2&&dictionaryTab==3&&researchDetail&&batchScope<0&&!showingReport){allResearch();return;}
         if(screen==2&&dictionaryTab==2&&cardsOpen){cardsOpen=false;showWords(-1);return;}
         if(screen==2&&dictionaryTab==0&&lookupQuery.isEmpty()){dictionaryTab=1;showWords();return;}
-        if(screen==READ_SHELF&&searchingBooks){searchingBooks=false;readQuery="";showReadShelf();return;}if(showingReport){showWords();return;}if(screen==2&&dictionaryTab==3&&batchScope>=0){batchScope=-1;showWords();return;}if(screen==3&&(section!=0||!settingsQuery.isEmpty())){settingsBack();return;}if(dictionaryFrame!=null){closeDictionary();return;}if(appearanceFrame!=null){if(appearancePage.isEmpty())closeAppearance();else changeAppearance(appearanceParent());return;}if(screen==2&&dictionaryTab==0&&!lookupQuery.isEmpty()){lookupQuery="";showWords();return;}if(screen==7){backFromStats();return;}if(screen==6){showWords();return;}if(screen==1){if(immersive)focusReading();else leaveBook();return;}if(screen==4){cancelDraft();}else if(screen!=0){auto=false;showLibrary();}else super.onBackPressed();}
+        if(screen==READ_SHELF&&searchingBooks){searchingBooks=false;readQuery="";showReadShelf();return;}if(showingReport){scheduleOpen=false;showWords();return;}if(screen==2&&dictionaryTab==3&&batchScope>=0){batchScope=-1;showWords();return;}if(screen==3&&(section!=0||!settingsQuery.isEmpty())){settingsBack();return;}if(dictionaryFrame!=null){closeDictionary();return;}if(appearanceFrame!=null){if(appearancePage.isEmpty())closeAppearance();else changeAppearance(appearanceParent());return;}if(screen==2&&dictionaryTab==0&&!lookupQuery.isEmpty()){lookupQuery="";showWords();return;}if(screen==7){backFromStats();return;}if(screen==6){showWords();return;}if(screen==1){if(immersive)focusReading();else leaveBook();return;}if(screen==4){cancelDraft();}else if(screen!=0){auto=false;showLibrary();}else super.onBackPressed();}
     
     private LinearLayout scroll(){return scroll(new ScrollView(this));}
     private final ScreenState pagePositions=new ScreenState();
@@ -2640,14 +2651,15 @@ public class MainActivity extends Activity {
 
     private void useDictionary(String source,String target){
         if(study.matches(source,target))return;
+        StudyProfile previous=study;
         StudyProfile next=new StudyProfile(source,target);
         study=next;
         loadPlaybackRates();
         Set<String> pairs=new LinkedHashSet<>(prefs.getStringSet("studyPairs",Collections.emptySet()));
-        pairs.add(next.id);
+        pairs.add(previous.id);pairs.add(next.id);
         prefs.edit().putStringSet("studyPairs",pairs).putString("studySource",next.source)
             .putString("studyTarget",next.target).apply();
-        clearWordFilters();batchScope=-1;lookupQuery="";currentResearchKeys=null;
+        clearWordFilters();currentBatch=null;restoredBatch=null;batchScope=-1;lookupQuery="";currentResearchKeys=null;
         waitingMeanings=Collections.emptyMap();
         mainHandler.removeCallbacks(autoPilot);
         requestSync(false);
@@ -2703,7 +2715,8 @@ public class MainActivity extends Activity {
     private void showWords(int slide){
         if(screen!=2)requestSync(false);
         if(screen!=2||dictionaryTab!=3||batchScope<0)currentBatch=null;
-        overviewPanel=null;
+        overviewPanel=null;dashboard=null;
+        if(dictionaryTab!=3){researchDetail=false;scheduleOpen=false;researchTarget="";}
         if(dictionaryTab!=2)cardsOpen=false;
         if(slide!=0&&screen==2&&!showingReport){
             // Retain the window, insets and navigation bar. Retire callbacks from the old body.
@@ -2714,6 +2727,11 @@ public class MainActivity extends Activity {
         }else base(2);
         if(atmosphereScene!=null){atmosphereScene.focus=atmosphereFocus(2);atmosphereScene.redraw();}
         warmDictionary();
+        if(scheduleOpen){scheduledResearchPage();return;}
+        if(batchScope<0)restoredBatch=null;
+        if(dictionaryTab==3&&researchDetail&&batchScope>=0&&getResources().getConfiguration().screenHeightDp<540){
+            currentResearchKeys=null;requestIndex(body,0);return;
+        }
         LinearLayout top=vertical();
         top.setPadding(d(Design.INSET),d(8),d(Design.INSET),0);
         LinearLayout title=horizontal();
@@ -2725,8 +2743,16 @@ public class MainActivity extends Activity {
             title.addView(iconButton("download","Export dictionary",this::exportMenu));
         }
         if(dictionaryTab==3){
-            title.addView(iconButton("history","Research history",()->researchHistory(currentResearchKeys)));
-            title.addView(iconButton("more","Research tools",this::researchMenu));
+            if(researchDetail){
+                title.addView(iconButton("history","Research history",()->researchHistory(currentResearchKeys)));
+                title.addView(iconButton("more","Research tools",this::researchMenu));
+            }else{
+                title.addView(iconButton("clock",ui("Scheduled AI research"),()->{
+                    if(dashboard!=null&&!dashboard.cards.isEmpty())dashboard.choose("Scheduled AI research");
+                    else toast("Loading dictionaries…");
+                }));
+                title.addView(iconButton("plus","Add dictionary",this::addResearchDictionary));
+            }
         }else title.addView(iconButton("more","Dictionary tools",this::personalTools));
         add(top,title);
         TextView languages=link(study.label()+"  ▾",this::chooseDictionary);
@@ -2744,13 +2770,14 @@ public class MainActivity extends Activity {
             touch(swap,Color.TRANSPARENT,Design.RADIUS,()->switchDictionary(study.target,study.source));
             pair.addView(swap,new LinearLayout.LayoutParams(d(48),d(48)));
         }
-        add(top,pair);
+        if(dictionaryTab!=3||researchDetail)add(top,pair);
         SharedMotion.Tabs tabs=new SharedMotion.Tabs(this,accent,dictionaryFrom);
         String[] names={"Look up","Personal","Study","Research"};
         for(int i:new int[]{1,3,2}){
             final int index=i;
             TextView tab=link(names[i],()->{
-                if(dictionaryTab!=index||index==3&&batchScope>=0||index==2&&cardsOpen){
+                if(dictionaryTab!=index||index==3&&researchDetail||index==2&&cardsOpen){
+                    if(index==3&&batchScope<0)researchDetail=false;
                     cardsOpen=false;
                     int previous=dictionaryTab;
                     batchScope=-1;dictionaryTab=index;
@@ -2853,11 +2880,65 @@ public class MainActivity extends Activity {
             });
         });
     }
+    private void scheduledReplies(SharedPreferences state,String book,String tickets,JSONArray rows)throws Exception{
+        StudyProfile pair=study;
+        if(state!=pilotPrefs(pair)||!book.equals(state.getString("id","")))return;
+        String snapshot=prefs.getString("vocab","[]"),events=prefs.getString(pair.key("batchHistory"),"[]");
+        JSONArray history=new JSONArray(events);
+        Set<String> held=state.getStringSet("heldWords",Collections.emptySet());
+        ScheduledResearch.Incoming received=ScheduledResearch.collect(pair,book,tickets,rows,new JSONArray(snapshot),history,held);
+        if(received.events.isEmpty()&&received.errors==state.getInt("scheduleErrors",0))return;
+        JSONObject remaining=new JSONObject(tickets);
+        // A scheduled arrival must never evict a user's open batch or an archived prompt.
+        for(Iterator<JSONObject> it=received.events.iterator();it.hasNext();){
+            JSONObject event=it.next();
+            if(history.length()>=100){
+                int discard=-1;
+                for(int i=0;i<history.length();i++){
+                    JSONObject prior=history.optJSONObject(i);
+                    if(prior!=null&&!prior.has("promptKey")&&(prior.optBoolean("closed")||prior.optBoolean("imported")||!prior.has("keys"))){
+                        discard=i;break;
+                    }
+                }
+                if(discard<0){
+                    it.remove();received.replies.remove(event.getString("delivery"));received.errors++;continue;
+                }
+                history.remove(discard);
+            }
+            remaining.remove(event.getString("delivery"));
+            history.put(event);
+        }
+        String updated=history.toString(),next=remaining.toString();
+        runOnUiThread(()->{
+            if(!foreground||isDestroyed()||isFinishing()||pair!=study||state!=pilotPrefs()||!state.getBoolean("notes",false)
+                ||!book.equals(state.getString("id",""))||!tickets.equals(state.getString("scheduleTickets",""))
+                ||!held.equals(state.getStringSet("heldWords",Collections.emptySet()))||!researchCurrent(snapshot)
+                ||!events.equals(prefs.getString(pair.key("batchHistory"),"[]")))return;
+            SharedPreferences.Editor edit=state.edit().putInt("scheduleErrors",received.errors);
+            for(Map.Entry<String,String> reply:received.replies.entrySet())edit.putString("reply."+reply.getKey(),reply.getValue());
+            edit.putString("scheduleTickets",next).apply();
+            if(!received.events.isEmpty()){
+                prefs.edit().putString(pair.key("batchHistory"),updated).apply();
+                toast("Scheduled results ready for review");
+            }else toast("Check the scheduled replies in Research results");
+            if(dashboard!=null)dashboard.refresh();
+            else if(dashboard!=null)dashboard.refresh();
+                            else if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)showWords();
+        });
+    }
     private void receiveDelivery(String token,String id,SharedPreferences state){
         if(state!=pilotPrefs()||!state.getBoolean("notes",false)||!fullSync())return;
         try{
             JSONArray requests=new JSONArray(prefs.getString(study.key("batchHistory"),"[]"));
             JSONArray inbox=null;
+            String tickets=state.getString("scheduleTickets","{}");
+            if(!tickets.equals("{}")){
+                inbox=ResearchSheets.delivery(token,id);
+                try{scheduledReplies(state,id,tickets,inbox);}
+                catch(Exception error){
+                    runOnUiThread(()->{if(foreground&&!isDestroyed()&&state==pilotPrefs())toast("Check scheduled replies in Research results");});
+                }
+            }
             for(int i=requests.length()-1;i>=0;i--){
                 JSONObject event=requests.getJSONObject(i);
                 if(event.optBoolean("closed")||event.optBoolean("imported")||!id.equals(event.optString("workbook"))||event.optBoolean("received"))continue;
@@ -2891,7 +2972,8 @@ public class MainActivity extends Activity {
                             prefs.edit().putString(study.key("batchHistory"),history.toString()).apply();
                             updateResearchTab();
                             toast("Research received from Google Sheets · Open Research");
-                            if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)showWords();
+                            if(dashboard!=null)dashboard.refresh();
+                            else if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)showWords();
                         }catch(JSONException ignored){toast("Check research history");}
                         return;
                     }
@@ -3100,6 +3182,7 @@ public class MainActivity extends Activity {
             loading.setIndeterminate(true);
             loading.setContentDescription("Loading vocabulary");
             loading.setIndeterminateTintList(ColorStateList.valueOf(accent));
+            loading.setTag("research:loading");
             origin.addView(loading,-1,d(4));
         }
         statusIo.execute(()->{
@@ -3115,7 +3198,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     if(pair!=study||body!=origin||isFinishing()||isDestroyed())return;
-                    if(origin.getChildCount()>2)origin.removeViewAt(2);
+                    View loading=origin.findViewWithTag("research:loading");if(loading!=null)origin.removeView(loading);
                     if(!researchCurrent(snapshot)||!events.equals(prefs.getString(study.key("batchHistory"),"[]"))){
                         requestIndex(origin,slide);return;
                     }
@@ -3124,8 +3207,9 @@ public class MainActivity extends Activity {
             }catch(Exception e){
                 if(origin!=null)runOnUiThread(()->{
                     if(body!=origin||isFinishing()||isDestroyed())return;
-                    if(origin.getChildCount()>2)origin.removeViewAt(2);
+                    View loading=origin.findViewWithTag("research:loading");if(loading!=null)origin.removeView(loading);
                     if(dictionaryTab==1)showSaved();
+                    else if(!researchDetail){dashboard=new Dashboard(0);dashboard.refresh();}
                     else add(origin,link("Retry loading research",this::showWords));
                     toast("Could not read research history");
                 });
@@ -3140,7 +3224,22 @@ public class MainActivity extends Activity {
         }else{
             currentResearchKeys=index.active;currentReceipts=index.receipts;
             if(batchScope>=0){new BatchSheet(index.byScope,index.pending).open();return;}
-            researchOverview(index);
+            if(!researchDetail){
+                dashboard=new Dashboard(index.total);dashboard.refresh();
+            }else{
+                String target=researchTarget;researchTarget="";
+                researchOverview(index);
+                switch(target){
+                    case "Create batch":
+                        if(index.total==0){toast("Save a word first");break;}
+                        startResearch();return;
+                    case "Your words":researchWords(index);return;
+                    case "Scheduled AI research":scheduledResearchGuide();return;
+                    case "Import results":importResults();break;
+                    case "Recent batches":researchHistory(index.active);break;
+                    case "Research tools":researchMenu();break;
+                }
+            }
         }
         revealTab(slide);
     }
@@ -3168,7 +3267,9 @@ public class MainActivity extends Activity {
             }).show();
     }
     private void startResearch(){
-        batchScope=ResearchProgress.NEW;
+        ResearchIndex index=lastIndex;
+        batchScope=index!=null&&index.profile==study&&index.byScope.get(ResearchProgress.NEW).isEmpty()
+            &&!index.byScope.get(ResearchProgress.DONE).isEmpty()?ResearchProgress.DONE:ResearchProgress.NEW;
         showWords();
     }
     private void researchMenu(){
@@ -3205,6 +3306,199 @@ public class MainActivity extends Activity {
         row.addView(new Glyph("next",muted),d(16),d(16));
         touch(row,Color.TRANSPARENT,Design.RADIUS,action);add(col,row);
     }
+    private boolean researchDetail,moreResearch,scheduleOpen;
+    private String researchTarget="";
+    private Dashboard dashboard;
+
+    private void allResearch(){
+        researchDetail=false;scheduleOpen=false;batchScope=-1;researchTarget="";
+        showWords();
+    }
+    private void openResearch(StudyProfile pair,String target){
+        useDictionary(pair.source,pair.target);
+        dictionaryTab=3;researchDetail=true;scheduleOpen=false;batchScope=-1;
+        researchTarget=target;showWords();
+    }
+    private void addResearchDictionary(){
+        pickLanguage("Language you’re learning",from->pickLanguage("Translate into",to->
+            openResearch(new StudyProfile(from,to),"")));
+    }
+    private ResearchDashboard.State dashboardState(StudyProfile pair){
+        ResearchDashboard.State s=new ResearchDashboard.State();
+        SharedPreferences sync=pilotPrefs(pair);
+        s.history=prefs.getString(pair.key("batchHistory"),"[]");
+        s.book=sync.getString("id","");
+        s.sync="Sheets not linked";
+        if(!s.book.isEmpty()){
+            s.sync=sync.getString("status","Check both copies");
+            s.deliveryErrors=sync.getInt("scheduleErrors",0);
+            if(pair.original()&&!fullSync(pair))s.sync="Five-word test · "+s.sync;
+            s.sync+=sync.getBoolean("auto",false)?" · Auto":" · Manual";
+            if(pair.id.equals(sync.getString("queuePair",""))&&s.book.equals(sync.getString("queueBook","")))
+                s.decisions=sync.getInt("changes",0);
+            try{
+                JSONArray events=new JSONArray(s.history);
+                for(int i=0;i<events.length();i++){
+                    JSONObject event=events.optJSONObject(i);if(event==null)continue;
+                    String id=event.optString("delivery");if(id.isEmpty())continue;
+                    if(sync.contains("reply."+id))s.replies.add(id);
+                    if(sync.getBoolean("warned."+id,false))s.warnings.add(id);
+                }
+            }catch(JSONException ignored){/* The card shows unreadable history. */}
+        }
+        s.schedule=scheduleStatus(sync);
+        return s;
+    }
+    private final class Dashboard {
+        final LinearLayout origin=body,page=scroll(),col=vertical(),rows=vertical();
+        final TextView totals=text("",13,accent,true);
+        final Map<String,Integer> order=new HashMap<>();
+        List<ResearchDashboard.Card> cards=Collections.emptyList();
+        volatile int revision;
+        boolean syncing;
+        Dashboard(int activeWords){
+            int side=researchInset();page.setPadding(side,0,side,0);
+            add(page,new ThaiLandscape(MainActivity.this,activeWords));
+            col.setPadding(d(20),d(14),d(20),d(20));add(page,col);
+            add(col,eyebrow("Research overview"));gap(col,6);
+            TextView title=sectionTitle("Your dictionaries");title.setTextSize(20);add(col,title);gap(col,4);
+            add(col,text("Choose a dictionary to research words and review results.",13,muted,false));
+            gap(col,10);add(col,totals);gap(col,10);add(col,rows);
+            totals.setText(R.string.research_loading);
+        }
+        void refresh(){
+            int token=++revision;
+            String snapshot=prefs.getString("vocab","[]");
+            StudyProfile current=study;
+            Set<String> pairs=prefs.getStringSet("studyPairs",Collections.emptySet());
+            statusIo.execute(()->{
+                if(token!=revision)return;
+                try{
+                    List<ResearchDashboard.Card> fresh=ResearchDashboard.load(snapshot,pairs,current,
+                        MainActivity.this::dashboardState,MainActivity.this::identity);
+                    runOnUiThread(()->{
+                        if(!valid(token)||current!=study)return;
+                        if(!researchCurrent(snapshot)){refresh();return;}
+                        // While this page is open, update badges without moving the row under a finger.
+                        for(ResearchDashboard.Card card:fresh)order.putIfAbsent(card.pair.id,order.size());
+                        fresh.sort(Comparator.comparingInt(c->order.get(c.pair.id)));
+                        boolean first=cards.isEmpty();cards=fresh;render();
+                        if(first)rememberScroll(page,"research:all");
+                    });
+                }catch(Exception failure){
+                    runOnUiThread(()->{
+                        if(!valid(token))return;
+                        totals.setText(R.string.research_unavailable);rows.removeAllViews();
+                        add(rows,link("Try again",this::refresh));
+                    });
+                }
+            });
+        }
+        boolean valid(int token){return dashboard==this&&body==origin&&revision==token&&!isDestroyed()&&!isFinishing();}
+        void render(){
+            syncing=pilotBusy;
+            int left=0,awaiting=0,moreWork=0;
+            boolean unknown=false;
+            for(int i=0;i<cards.size();i++){
+                ResearchDashboard.Card card=cards.get(i);
+                left+=card.pending;awaiting+=card.waiting;unknown|=card.unreadable;
+                if(i>=ResearchDashboard.EXPANDED&&card.work())moreWork++;
+            }
+            totals.setText(getString(R.string.research_overview_total,unit(cards.size(),"dictionary","dictionaries"),unknown?"Check history":unit(left,"word","words")+" left"));
+            rows.removeAllViews();
+            for(int i=0;i<Math.min(cards.size(),ResearchDashboard.EXPANDED);i++)card(rows,cards.get(i),false);
+            int n=cards.size()-ResearchDashboard.EXPANDED;
+            if(n>0){
+                divider(rows);LinearLayout extra=vertical();
+                TextView toggle=link("",()->{});
+                String label="More dictionaries ("+n+")"+(moreWork==0?"":"  ·  "+moreWork+" with work");
+                Runnable expand=()->{
+                    toggle.setText(getString(R.string.research_more,label,moreResearch?"▴":"▾"));
+                    toggle.setContentDescription(label+(moreResearch?", expanded":", collapsed"));
+                    if(moreResearch&&extra.getChildCount()==0)
+                        pairList(extra,ResearchDashboard.EXPANDED,(list,item)->card(list,item,true));
+                    SharedMotion.fold(extra,null,moreResearch);
+                };
+                toggle.setOnClickListener(v->{moreResearch=!moreResearch;expand.run();});
+                expand.run();add(rows,toggle);add(rows,extra);
+            }
+            divider(rows);add(rows,link("＋ Add dictionary",MainActivity.this::addResearchDictionary));
+            gap(rows,12);add(rows,eyebrow("Background research"));gap(rows,6);
+            actionRow("clock","Scheduled AI research","Try one word, then set up a task in your AI service.");
+            gap(rows,18);add(rows,eyebrow("Research actions"));gap(rows,6);
+            actionRow("plus","Create batch","Choose words and a research level.");
+            actionRow("book-marked","Your words","See progress and outstanding words.");
+            actionRow("clipboard-paste","Import results",awaiting>0?unit(awaiting,"word","words")+" awaiting results":"Paste a reply, choose a file or check the inbox.");
+            actionRow("history","Recent batches","Reopen a batch or review a reply.");
+            actionRow("sliders-horizontal","Research tools","Sync, prompts, shared translations and exports.");
+            gap(rows,14);add(rows,text("Only the active dictionary syncs. Schedules run in your external AI service.",13,muted,false));
+        }
+        void card(LinearLayout parent,ResearchDashboard.Card card,boolean compact){
+            String sync=pilotBusy&&pilotPrefs(card.pair)==syncState?"Syncing…":card.state.sync;
+            if(!compact){
+                divider(parent);
+                LinearLayout row=horizontal(),copy=vertical(),name=horizontal();
+                row.setMinimumHeight(d(68));row.setPadding(0,d(9),0,d(9));
+                row.addView(new Glyph("book",accent),d(20),d(20));space(row,12);
+                boolean beside=card.pending>0&&getResources().getConfiguration().fontScale<=1.25f
+                    &&getResources().getConfiguration().screenWidthDp>=350;
+                weight(name,text(card.pair.label(),15,ink,false));
+                if(beside){space(name,6);name.addView(text(card.pending+" left",13,accent,true));}
+                add(copy,name);gap(copy,4);
+                String progress=card.progress(beside);
+                if(!progress.isEmpty())add(copy,text(progress,13,card.work()?accent:muted,false));
+                add(copy,text(sync+" · "+card.state.schedule,13,muted,false));
+                weight(row,copy);space(row,8);row.addView(new Glyph("next",muted),d(16),d(16));
+                touch(row,Color.TRANSPARENT,Design.RADIUS,()->openResearch(card.pair,""));add(parent,row);
+                return;
+            }
+            divider(parent);
+            LinearLayout row=horizontal(),copy=vertical();
+            row.setMinimumHeight(d(52));row.setPadding(0,d(6),0,d(6));
+            add(copy,text(card.pair.label(),14,ink,false));
+            add(copy,text(card.progress()+" · "+sync,12,muted,false));
+            weight(row,copy);space(row,8);row.addView(new Glyph("next",muted),d(16),d(16));
+            touch(row,Color.TRANSPARENT,Design.RADIUS,()->openResearch(card.pair,""));add(parent,row);
+        }
+        void actionRow(String icon,String title,String hint){
+            researchRow(rows,icon,title,hint,()->choose(title));
+        }
+        void choose(String title){
+            if(cards.size()==1){openResearch(cards.get(0).pair,title);return;}
+            ToolMenu menu=new ToolMenu(title);
+            menu.group("Choose a dictionary");
+            pairList(menu.rows,0,(list,c)->researchRow(list,"book",c.pair.label(),
+                c.progress()+" · "+(title.equals("Scheduled AI research")?c.state.schedule:c.state.sync),
+                ()->{menu.dialog.dismiss();openResearch(c.pair,title);}));
+            menu.show();
+        }
+        void pairList(LinearLayout parent,int start,java.util.function.BiConsumer<LinearLayout,ResearchDashboard.Card> bind){
+            if(cards.size()-start<=12){
+                for(int i=start;i<cards.size();i++)bind.accept(parent,cards.get(i));
+                return;
+            }
+            EditText filter=field("Search languages","");
+            add(parent,filter);
+            LinearLayout list=vertical();add(parent,list);
+            class Matches implements Runnable {
+                int limit=20;
+                public void run(){
+                    list.removeAllViews();
+                    String query=filter.getText().toString().trim().toLowerCase(Locale.ROOT);
+                    int shown=0;
+                    for(int i=start;i<cards.size();i++){
+                        ResearchDashboard.Card item=cards.get(i);
+                        if(!(item.pair.label()+" "+item.pair.id).toLowerCase(Locale.ROOT).contains(query))continue;
+                        if(shown++==limit){add(list,link("Show more",()->{limit+=20;run();}));break;}
+                        bind.accept(list,item);
+                    }
+                    if(shown==0)scheduleHint(list,"No matching dictionaries");
+                }
+            }
+            Matches matches=new Matches();
+            watchField(filter,value->{matches.limit=20;matches.run();});matches.run();
+        }
+    }
     private void researchOverview(ResearchIndex index){
         LinearLayout page=scroll();rememberScroll(page,"research:"+study.id);
         // Keep the original panorama aspect and a comfortable line length in landscape.
@@ -3212,12 +3506,23 @@ public class MainActivity extends Activity {
         page.setPadding(side,0,side,0);
         add(page,new ThaiLandscape(this,index.total));
         LinearLayout col=vertical();col.setPadding(d(20),d(14),d(20),d(4));add(page,col);
+        TextView back=link("‹  All dictionaries",this::allResearch);
+        back.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);back.setPadding(0,0,0,0);add(col,back);
         overviewPanel=new SyncPanel(true);add(col,overviewPanel.box);
         overviewPanel.home=new ResearchLead(index,overviewPanel.box);
         overviewPanel.render();
         researchRow(col,"book-marked","Your words",overviewPanel.home.complete+" of "+index.total+" researched",()->researchWords(index));
-        researchRow(col,"clipboard-paste","Import results","",this::importResults);
-        researchRow(col,"history","Recent batches","",()->researchHistory(index.active));
+        if(pilotPrefs().getInt("scheduleErrors",0)>0)
+            researchRow(col,"table-2","Scheduled replies need attention","Check for stale keys, duplicate rows or a full batch history.",this::dictionarySync);
+        researchRow(col,"clipboard-paste","Import results","Paste, file or Research inbox",this::importResults);
+        researchRow(col,"history","Recent batches",index.history.length()==0?"No history yet":"",()->researchHistory(index.active));
+        researchRow(col,"clock","Scheduled AI research",scheduleStatus(pilotPrefs()),this::scheduledResearchGuide);
+        gap(col,18);add(col,eyebrow("Research tools"));gap(col,6);
+        if(index.total>0)researchRow(col,"plus","Create batch","Select words or revisit research",this::startResearch);
+        researchRow(col,"notebook-pen","Research prompts",researchStandard().equals(study.editorial(study.standard()))?"Built-in standard":"Custom standard",this::researchStandardSettings);
+        researchRow(col,"search","Shared translations","Compare matching glosses",this::checkGlosses);
+        if(index.total>0)researchRow(col,"file-up","Export research","",this::researchTools);
+        if(prefs.contains(study.key("researchUndo")))researchRow(col,"undo-2","Undo last research import","",this::undoResearch);
     }
     private List<ResearchSessions.Batch> openBatches(JSONArray history,ResearchIndex index){
         SharedPreferences state=pilotPrefs();
@@ -3311,6 +3616,19 @@ public class MainActivity extends Activity {
         strip.addView(track,-1,d(3));add(parent,strip);
         if(animate)track.post(()->track.setProgress((step+1)*25,motion()));
     }
+    // Retain only data across rotation. Never attach old views or reuse indices after a vocabulary edit.
+    private static final class BatchDraft {
+        final String pair,snapshot;
+        final int scope,limit,sorting;
+        final boolean context,marked,manual;
+        final Set<Integer> chosen;
+        BatchDraft(String pair,BatchSheet batch){
+            this.pair=pair;snapshot=batch.snapshot;scope=batch.activeScope;
+            limit=batch.limit;sorting=batch.sorting;marked=batch.marked;manual=batch.manual;
+            context=batch.context.isChecked();chosen=new LinkedHashSet<>(batch.chosen);
+        }
+    }
+    private BatchDraft restoredBatch;
     private final class BatchSheet {
         List<Map<Integer,List<String>>> byScope;
         Set<String> pending;
@@ -3349,11 +3667,12 @@ public class MainActivity extends Activity {
         boolean marked=false;
         TextView prepare;
         void open(){
-            BatchSheet prior=currentBatch;
-            boolean resume=prior!=null&&prior.activeScope==batchScope&&prior.snapshot.equals(snapshot);
+            BatchDraft prior=currentBatch==null?restoredBatch:new BatchDraft(study.id,currentBatch);
+            restoredBatch=null;
+            boolean resume=prior!=null&&prior.pair.equals(study.id)&&prior.scope==batchScope&&prior.snapshot.equals(snapshot);
             if(resume){
                 limit=prior.limit;sorting=prior.sorting;marked=prior.marked;manual=prior.manual;
-                context.setChecked(prior.context.isChecked());
+                context.setChecked(prior.context);
                 if(manual)chosen.addAll(prior.chosen);
             }
             currentBatch=this;
@@ -3505,7 +3824,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void externalResearch(){dictionaryTab=3;showWords();}
+    private void externalResearch(){dictionaryTab=3;researchDetail=true;showWords();}
     private void prepareBatch(ArrayList<Integer> indices,boolean context,int scope,Set<String> pending){
         LinearLayout origin=body;
         if(!ensureResearchIds())return;
@@ -4003,8 +4322,12 @@ public class MainActivity extends Activity {
     private StudyProfile syncStudy;
     private SharedPreferences syncState;
     private static final int SYNC_AUTH=6104;
-    private boolean fullSync(){return !study.original()||prefs.getBoolean("fullSync",false);}
-    private SharedPreferences pilotPrefs(){return getSharedPreferences(android.net.Uri.encode(study.key(fullSync()?"fullDictionary":"expandedPilot")),MODE_PRIVATE);}
+    private boolean fullSync(){return fullSync(study);}
+    private boolean fullSync(StudyProfile pair){return !pair.original()||prefs.getBoolean("fullSync",false);}
+    private SharedPreferences pilotPrefs(){return pilotPrefs(study);}
+    private SharedPreferences pilotPrefs(StudyProfile pair){
+        return getSharedPreferences(android.net.Uri.encode(pair.key(fullSync(pair)?"fullDictionary":"expandedPilot")),MODE_PRIVATE);
+    }
     private final ExecutorService syncIo=Executors.newSingleThreadExecutor();
     private String validating="",syncPhase="";
     private long startedCheck;
@@ -4045,6 +4368,10 @@ public class MainActivity extends Activity {
     private BatchSheet currentBatch;
     private void refreshSyncStatus(String message){
         syncPhase=message;
+        if(dashboard!=null&&dashboard.origin==body){
+            if(!pilotBusy)dashboard.refresh();
+            else if(!dashboard.cards.isEmpty()&&!dashboard.syncing){dashboard.syncing=true;dashboard.render();}
+        }
         if(syncPanel!=null)syncPanel.render();
         if(overviewPanel!=null&&overviewPanel.box.isAttachedToWindow())overviewPanel.render();
     }
@@ -4232,7 +4559,8 @@ public class MainActivity extends Activity {
         });
     }
     private void refreshSyncedWords(){
-        if(screen==2&&!showingReport&&batchScope<0&&dictionaryTab==3)showWords();
+        if(screen==2&&dashboard!=null)dashboard.refresh();
+        else if(screen==2&&(scheduleOpen||!showingReport&&batchScope<0&&dictionaryTab==3))showWords();
         else{
             requestIndex(null,0);
             if(screen==2&&dictionaryTab==1&&visibleWordRows!=null&&visibleWordCount!=null)
@@ -8124,7 +8452,7 @@ public class MainActivity extends Activity {
         category(col,study.label());
         option(col,"Dictionary sync",syncLabel(),this::dictionarySync);
         option(col,"Research prompts",researchStandard().equals(study.editorial(study.standard()))?"Built-in":"Custom",this::researchStandardSettings);
-        option(col,"Scheduled AI research","How it works",this::scheduledResearchGuide);
+        option(col,"Scheduled AI research",scheduleStatus(pilotPrefs()),this::scheduledResearchGuide);
         category(col,"New batches");
         flag(col,"Compare with dictionary","Check for related entries after translating. Requires a linked spreadsheet.",study.key("compareDictionary"),true);
         option(col,"Results delivery","",()->{
@@ -8134,46 +8462,146 @@ public class MainActivity extends Activity {
         });
     }
 
+    private String scheduleStatus(SharedPreferences state){
+        if(!ScheduledResearch.valid(state.getString("id","")))return "Schedule not set up";
+        if(state.getBoolean("scheduleConfirmed",false))return "Schedule confirmed by you";
+        if(state.contains("scheduleCopied"))return "Instructions copied · unconfirmed";
+        return state.getBoolean("trialVerified",false)?"Trial checked":"Schedule not set up";
+    }
+    private boolean scheduleFromSettings;
     private void scheduledResearchGuide(){
-        LinearLayout form=studioForm();
-        boolean thai="ไทย".equals(prefs.getString("settings:language","English"));
-        add(form,text(thai?
-            "บริการ AI ที่ตั้งเวลาและเข้าถึง Google ชีตได้สามารถค้นคว้าคำศัพท์ขณะปิด SerenReader คุณตั้งเวลา หยุดงาน และจัดการสิทธิ์ในบริการนั้น":
-            "An external AI that supports scheduled tasks and Google Sheets can research words while SerenReader is closed. Set the schedule, pause it and manage access in that service.",Design.BODY,ink,false));
-        noteHeading(form,thai?"เริ่มจากการอ่านอย่างเดียว":"Start with read-only access");gap(form,6);
-        add(form,text(thai?
-            "เชื่อมชีตผ่านการซิงค์พจนานุกรม แล้วเลือกไฟล์ส่วนตัวในบริการ AI ตรวจสอบสิทธิ์และค่าใช้จ่าย ทดลองกับคำเดียวก่อน":
-            "Link your sheet in Dictionary sync. In the AI service, select the private workbook and check its permissions and costs. Try one word first.",Design.BODY,muted,false));
-        String checks=thai?" ตรวจสอบที่มาของคำและการใช้ในแต่ละถิ่นแยกกันทุกความหมาย อ้างแหล่งข้อมูลโดยตรง อย่าเดา":
-            " For every sense check word origin and regional usage separately. Cite historical evidence for the original form, reading, meaning and route. Cite local usage for regional meanings, pronunciation and equivalents. Leave unsupported details blank.";
-        if(study.pali())checks=thai?" ตรวจรูปคำบาลีและหน้าที่ในประโยคจากต้นฉบับ ระบุคัมภีร์ ตำแหน่ง และแหล่งอ้างอิง แยกอรรถกถาจากพระไตรปิฎก ตรวจที่มาและหลักฐานท้องถิ่นโดยไม่เดาจากอักษร":
-            " For each Pāli sense identify the lemma, parse and function in an attested clause. Link the exact work and passage. Check compounds, sandhi and roots where relevant. Distinguish canonical evidence from later commentary. Check origins and regional evidence independently of script.";
-        else if(study.sinhala())checks+=thai?" แยกภาษาสิงหลพูดและเขียนโดยใช้หลักฐาน":" Check spoken and written Sinhala separately with evidence for any counterpart.";
-        else if(study.thai())checks+=thai?" เปรียบเทียบภาษากลาง อีสาน เหนือ ใต้ และคำที่ใช้ร่วมกัน":" Compare Central Thai, Isan, Northern, Southern and shared usage where supported.";
-        String trial=(thai?
-            "อ่านแท็บ Dictionary ในไฟล์ที่ฉันเลือกเพียงครั้งเดียว เลือกหนึ่งคำที่มีสถานะ Not researched ถ้าไม่มีให้หยุด ตรวจสอบความหมายจากการใช้จริงและให้ลิงก์แหล่งข้อมูลโดยตรง รายงานความไม่แน่ใจในแชต ห้ามแก้ไขชีตหรือตั้งเวลางาน":
-            "Read the Dictionary tab of my selected workbook once. Choose one entry marked Not researched. Stop if none is waiting. Check its meaning against authentic usage, link the original sources and flag uncertainty here in chat. Do not edit the sheet or create a schedule.")+checks;
-        gap(form,10);add(form,text(trial,Design.BODY,ink,false));
-        add(form,link(thai?"คัดลอกตัวอย่าง":"Copy trial instructions",()->copyBatch(trial,thai?"คัดลอกแล้ว":"Trial instructions copied")));
-        noteHeading(form,thai?"ตั้งงานซ้ำเพียงงานเดียว":"Set one recurring task");
-        gap(form,6);add(form,text(thai?
-            "หากผลลัพธ์ตรงใจ ให้สร้างงานซ้ำในบริการ AI เลือกเวลา แล้วใส่เกณฑ์การค้นคว้าและคำสั่งนี้":
-            "If the trial looks good, create a recurring task in the AI service. Pick a time and include your research rules with these instructions.",Design.BODY,muted,false));
-        String routine=(thai?
-            "แต่ละครั้งให้อ่านแท็บ Dictionary ในไฟล์ที่เลือก ตรวจไม่เกิน 5 รายการที่มีสถานะ Not researched ก่อน เมื่อไม่มีรายการค้างจึงตรวจรายการเก่าไม่เกิน 5 รายการที่ขาดตัวอย่าง แหล่งอ้างอิง หรือยังไม่ได้ตรวจที่มาและการใช้ในแต่ละถิ่น ส่งข้อเสนอพร้อมลิงก์แหล่งข้อมูลในแชต ห้ามแก้ไขไฟล์หรือสร้างงานเพิ่ม":
-            "Each run, read the Dictionary tab of my selected workbook. Check up to five entries marked Not researched. Only if none are waiting, revisit up to five older entries with missing examples, unchecked origin or regional usage, or weak sources. Report suggestions here with direct links. Do not edit the file or create additional tasks.")+checks;
-        gap(form,10);add(form,text(routine,Design.BODY,ink,false));
-        add(form,link(thai?"คัดลอกคำสั่งสำหรับงานซ้ำ":"Copy recurring instructions",()->copyBatch(routine,thai?"คัดลอกแล้ว":"Recurring instructions copied")));
-        noteHeading(form,thai?"หากอนุญาตให้แก้ไข":"If you allow edits");gap(form,6);
-        add(form,text(thai?
-            "จำกัดการแก้ไขเฉพาะช่องที่อนุญาตในแถวเดิม ตรวจอีกครั้งก่อนและหลังบันทึก ห้ามเพิ่มหรือลบแถว เปลี่ยนรหัส หรือเขียนทับสิ่งที่คุณแก้เอง":
-            "Limit edits to agreed fields in existing Dictionary rows. Have the AI recheck each row before saving and verify it afterwards. Preserve IDs and personal edits. Never add or delete rows.",Design.BODY,ink,false));
-        gap(form,8);add(form,text(thai?
-            "เมื่อเปิดรับการเปลี่ยนแปลง รายละเอียดทั่วไปอาจซิงค์อัตโนมัติ ตรวจความหมายใหม่ การแทนที่ และการลบในหน้าค้นคว้า การปิดซิงค์ไม่ได้หยุดงานภายนอก":
-            "With Receive changes on, routine details can sync automatically. Review new meanings, replacements and removals in Research. Turning off sync does not stop the external task.",Design.BODY,muted,false));
-        Dialog[] guide=new Dialog[1];
-        add(form,link(ui("Dictionary sync"),()->{guide[0].dismiss();dictionarySync();}));
-        guide[0]=formSheet(ui("Scheduled AI research"),form,ui("Done"),Dialog::dismiss);
+        scheduleFromSettings=screen==3;
+        dictionaryTab=3;researchDetail=true;scheduleOpen=true;batchScope=-1;showWords();
+    }
+    private void closeSchedule(){
+        scheduleOpen=false;
+        if(scheduleFromSettings)settingsPage(SettingsDirectory.RESEARCH);else showWords();
+    }
+    private void scheduledResearchPage(){
+        showingReport=true;
+        LinearLayout col=scroll();rememberScroll(col,"scheduled:"+study.id);
+        topTitle(col,ui("Scheduled AI research"),"Back",this::closeSchedule);
+        add(col,eyebrow(study.label()));gap(col,8);
+        add(col,sectionTitle("Set up background research"));gap(col,6);
+        scheduleHint(col,"ไทย".equals(prefs.getString("settings:language","English"))?
+            "บริการ AI ภายนอกทำงานได้แม้ปิด SerenReader ตรวจสอบค่าใช้จ่าย ให้สิทธิ์เฉพาะไฟล์นี้ และลองอ่านคำเดียวก่อนอนุญาตให้แก้ไข ตั้งเวลา หยุดงาน และยกเลิกในบริการนั้น":
+            "Your AI service runs the task, even when SerenReader is closed. Check its costs and give it access only to this workbook.");
+        SharedPreferences state=pilotPrefs();
+        String id=state.getString("id","");
+        boolean linked=ScheduledResearch.valid(id),full=linked&&fullSync();
+        noteHeading(col,"1 · Check the spreadsheet");
+        researchRow(col,"table-2",linked?"Dictionary · "+bookLabel(id):"Connect Google Sheets",
+            linked?state.getString("status","Check both copies"):"Open Dictionary sync to create a private sheet.",this::dictionarySync);
+        if(!full){
+            scheduleHint(col,linked?"Finish the five-word test, then choose Sync whole Thai dictionary in Dictionary sync.":
+                dictionarySize()==0?"Save your first word in "+study.label()+" before connecting. You can create manual batches without Sheets.":
+                fullSync()?"Link this dictionary before copying prompts. The separate Research inbox isn’t used here.":"Start with five distinct saved Thai words. Verify the test sheet and then sync the whole dictionary.");
+            add(col,link(scheduleFromSettings?"Back to Settings":"Back to "+study.label(),this::closeSchedule));return;
+        }
+        add(col,link("Open linked workbook",()->openUrl("https://docs.google.com/spreadsheets/d/"+id+"/edit")));
+        ScheduledResearch draft=ScheduledResearch.parse(state.getString("scheduleDraft",""));
+        noteHeading(col,"2 · Try one word");
+        scheduleHint(col,"Copy a one-time "+draft.level.label+" test into your AI. Check the workbook ID, languages, headword and both IDs against the Dictionary row. Inspect the evidence before continuing.");
+        add(col,action("Read-only trial prompt",true,()->schedulePreview(state,id,draft,true)));
+        boolean checked=state.getBoolean("trialVerified",false);
+        CheckBox verified=studyCheck("I checked the trial against this sheet",checked);
+        verified.setOnCheckedChangeListener((v,on)->{
+            state.edit().putBoolean("trialVerified",on).apply();showWords();
+        });
+        add(col,verified);
+        noteHeading(col,"3 · Choose recurring research");
+        scheduleHint(col,"Not researched always comes first. One entry means one sense. Awaiting results, unresolved sync decisions and unsynced edits are excluded.");
+        scheduleChoice(col,"Batch size",ScheduledResearch.SIZES,draft.size,i->saveSchedule(state,new ScheduledResearch(i,draft.frequency,draft.level,draft.polish,draft.mode)));
+        scheduleChoice(col,"Check frequency",ScheduledResearch.FREQUENCIES,draft.frequency,i->saveSchedule(state,new ScheduledResearch(draft.size,i,draft.level,draft.polish,draft.mode)));
+        scheduleChoice(col,"Research depth",new String[]{"Quick","Standard","Deep"},draft.level.ordinal(),i->saveSchedule(state,new ScheduledResearch(draft.size,draft.frequency,ResearchLevel.values()[i],draft.polish,draft.mode)));
+        scheduleHint(col,draft.level.summary);
+        CheckBox polish=studyCheck("Polish older entries when the queue is empty",draft.polish);
+        polish.setOnCheckedChangeListener((v,on)->saveSchedule(state,new ScheduledResearch(draft.size,draft.frequency,draft.level,on,draft.mode)));
+        add(col,polish);
+        scheduleChoice(col,"Delivery and permission",ScheduledResearch.MODES,draft.mode,i->{
+            Runnable save=()->saveSchedule(state,new ScheduledResearch(draft.size,draft.frequency,draft.level,draft.polish,i));
+            if(i==ScheduledResearch.MANUAL||i==draft.mode)save.run();
+            else confirmSheet("Allow external writes?",schedulePermission(i)+" Grant access separately in your AI service.","Use this scope",save);
+        });
+        scheduleHint(col,schedulePermission(draft.mode));
+        if(draft.mode==ScheduledResearch.DIRECT&&draft.level==ResearchLevel.QUICK)
+            scheduleHint(col,"Quick limits direct edits to blank definitions and grammar for grammatical functions.");
+        if(draft.mode==ScheduledResearch.RESULTS&&!state.getBoolean("notes",false))
+            scheduleHint(col,"Receive changes is off. Turn it on in Dictionary sync to collect replies.");
+        researchRow(col,"notebook-pen","Research prompts",study.label()+" · current editorial standard",this::researchStandardSettings);
+        scheduleHint(col,"Includes your private workbook link, editorial rules and eligible synced IDs. Review custom instructions for private information. Refresh the task after changes to words or rules.");
+        TextView preview=action("Preview recurring instructions",true,()->schedulePreview(state,id,draft,false));
+        preview.setEnabled(checked);preview.setAlpha(checked?1f:.45f);add(col,preview);
+        if(!checked)scheduleHint(col,"Check the read-only trial above to unlock recurring instructions.");
+        noteHeading(col,"4 · Set the schedule externally");
+        scheduleHint(col,"Paste the instructions into a service with Sheets access and recurring tasks. Choose the same interval and check the first result. Closing SerenReader, changing these options or turning off sync won’t stop an existing task. Edit or cancel it in that service.");
+        add(col,text(scheduleStatus(state),14,accent,true));
+        if(state.contains("scheduleCopied")&&!draft.settings().equals(state.getString("scheduleCopied","")))
+            scheduleHint(col,"These choices differ from the last copy. Replace the instructions in your service to use them.");
+        if(state.getBoolean("scheduleConfirmed",false))
+            add(col,link("Clear my confirmation",()->{state.edit().remove("scheduleConfirmed").apply();showWords();}));
+        else if(checked&&draft.settings().equals(state.getString("scheduleCopied","")))
+            add(col,link("I set this up in my AI service",()->confirmSheet("Confirm external setup?","This records your confirmation on this phone. SerenReader cannot check whether the service is running.","Confirm",()->{
+                state.edit().putBoolean("scheduleConfirmed",true).apply();showWords();
+            })));
+        gap(col,24);
+    }
+    private String schedulePermission(int mode){
+        if(mode==ScheduledResearch.RESULTS)return "Append only to Research results. Sync and review before saving. Each authorized sense has a one-use batch ID. Copying replaces the list for future replies. Collect earlier results first.";
+        if(mode==ScheduledResearch.DIRECT)return "Fill blank usage, definition, grammar, research notes and complete example groups in existing Dictionary rows only. Routine details may sync automatically. Meanings, identifiers, removals and research status stay protected.";
+        return "Read only. Paste the JSON reply in Import results and review it before saving.";
+    }
+    private void scheduleHint(LinearLayout col,String hint){
+        gap(col,6);add(col,text(hint,13,muted,false));gap(col,10);
+    }
+    private void scheduleChoice(LinearLayout col,String label,String[] items,int current,java.util.function.IntConsumer choice){
+        researchRow(col,"sliders-horizontal",label,items[current],()->sheetMenu(label,items,current,choice));
+    }
+    private void saveSchedule(SharedPreferences state,ScheduledResearch value){
+        if(state!=pilotPrefs())return;
+        state.edit().putString("scheduleDraft",value.settings()).apply();showWords();
+    }
+    private void schedulePreview(SharedPreferences state,String id,ScheduledResearch draft,boolean trial){
+        StudyProfile pair=study;
+        if(!fullSync()||state!=pilotPrefs()||!id.equals(state.getString("id",""))||(!trial&&!state.getBoolean("trialVerified",false))){
+            showWords();return;
+        }
+        String snapshot=prefs.getString("vocab","[]"),history=prefs.getString(pair.key("batchHistory"),"[]");
+        String standard=researchStandard(),base=state.getString("base","[]"),ids=state.getString("ids","[]");
+        String tickets=state.getString("scheduleTickets","{}");
+        Set<String> held=currentQueue(state)?state.getStringSet("heldWords",Collections.emptySet()):Collections.emptySet();
+        LinearLayout origin=body;int token=generation;
+        Dialog busy=bookBusy("Preparing instructions…");busy.setCancelable(true);
+        java.util.function.BooleanSupplier current=()->!isDestroyed()&&!isFinishing()&&origin==body&&pair==study&&state==pilotPrefs()
+            &&id.equals(state.getString("id",""))&&researchCurrent(snapshot)&&base.equals(state.getString("base","[]"))
+            &&tickets.equals(state.getString("scheduleTickets","{}"))
+            &&ids.equals(state.getString("ids","[]"))&&standard.equals(researchStandard())&&history.equals(prefs.getString(pair.key("batchHistory"),"[]"))
+            &&held.equals(currentQueue(state)?state.getStringSet("heldWords",Collections.emptySet()):Collections.emptySet());
+        io.execute(()->{
+            try{
+                ScheduledResearch.Plan plan=draft.build(pair,id,standard,trial,snapshot,base,ids,history,held,tickets);
+                runOnUiThread(()->{
+                    if(!activeImport(busy,token))return;
+                    if(!current.getAsBoolean()){toast("Dictionary changed · Reopen the prompt");return;}
+                    LinearLayout form=studioForm();
+                    add(form,text(pair.label()+" · "+bookLabel(id),14,accent,true));
+                    scheduleHint(form,trial?"One entry · Read only":schedulePermission(draft.mode));
+                    TextView rules=text(plan.instructions,13,ink,false);rules.setTextIsSelectable(true);add(form,rules);
+                    formSheet(trial?"Read-only trial":"Recurring instructions",form,trial?"Copy trial prompt":"Copy instructions",d->{
+                        if(!current.getAsBoolean()){d.dismiss();toast("Dictionary changed · Reopen the prompt");return;}
+                        if(!copyBatch(plan.instructions,trial?"Trial prompt copied":"Instructions copied"))return;
+                        d.dismiss();
+                        if(!trial){
+                            SharedPreferences.Editor edit=state.edit().putString("scheduleCopied",draft.settings()).remove("scheduleConfirmed");
+                            if(draft.mode==ScheduledResearch.RESULTS)edit.putString("scheduleTickets",plan.tickets.toString()).remove("scheduleErrors");
+                            edit.apply();showWords();
+                        }
+                    });
+                });
+            }catch(Exception failure){
+                runOnUiThread(()->{if(activeImport(busy,token))toast(failure instanceof IOException?failure.getMessage():"Check Dictionary sync before preparing instructions.");});
+            }
+        });
     }
     private void category(LinearLayout col,String name){
         gap(col,col.getChildCount()==0?8:22);
@@ -12086,6 +12514,7 @@ public class MainActivity extends Activity {
     }
     private Cards reviewing;
     @Override public Object onRetainNonConfigurationInstance(){
+        if(screen==2&&dictionaryTab==3&&batchScope>=0&&currentBatch!=null)return new BatchDraft(study.id,currentBatch);
         return screen==6?(playing!=null?playing:reviewing):null;
     }
     private void restorePractice(){

@@ -72,16 +72,15 @@ final class StudyProfile {
             case "ja":return "Give contextual kana and learner romanization. Distinguish kanji readings, particles, inflection and politeness.";
             case "es":return "Check gender, number, verb conjugation, stressed syllable, regional differences and register.";
             case "en":return "Distinguish register, stress, inflections, phrasal verbs and regional usage.";
-            default:return "Use language-appropriate pronunciation, grammatical forms, register and regional evidence. Skip irrelevant categories.";
+            default:return "First establish which variety of "+source+" the sources actually use. Identify the writing system, word boundaries, citation form and pronunciation convention. Test which features distinguish meanings in this language, such as length, pitch, stress or vowel patterns. Check inflection, agreement, particles, classifiers, social register and regional variation only where relevant. Show the attested construction and explain what must be expressed differently in "+target+". Never impose another language’s grammatical categories.";
         }
     }
     String editorial(String stored){
         return dedicated()?ResearchGuide.editorial(this,stored):ResearchStandard.withQualifiers(stored);
     }
     String standard(){
-        if(dedicated())return ResearchGuide.standard(this);
-        return original()?ResearchStandard.OFFLINE:
-            "Research "+label()+". "+guidance()+" Use original primary sources from several independent settings. Verify the precise sense, grammatical role, normal range and contrasts. Never use dictionaries, snippets or invented examples. Cite direct sources. For Deep research verify origins separately from literal composition and modern usage.";
+        if(!thai())return ResearchGuide.standard(this);
+        return original()?ResearchStandard.OFFLINE:adapt(ResearchStandard.OFFLINE);
     }
     String[] wordLabels(){
         if(thai())return ResearchFile.NAMES;

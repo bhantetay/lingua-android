@@ -7,4 +7,8 @@
     <string name="review_count">Selected  %1$d / %2$d</string>
     <string name="review_gloss">%1$s  ·  %2$s</string>
     <string name="review_more">%1$s  +%2$d</string>
+    <string name="research_loading">Loading dictionaries…</string>
+    <string name="research_unavailable">Couldn’t load dictionaries</string>
+    <string name="research_overview_total">%1$s  ·  %2$s</string>
+    <string name="research_more">%1$s\u0020\u0020%2$s</string>
 </resources>

@@ -1,6 +1,6 @@
-Take your place with you
-Library backups include bookmarks and highlights. On restore, SerenReader checks each passage and keeps your existing marks.
-Your choice of pictures
-Include dictionary pictures and credits when creating a backup. Personal photos stay on your device unless you select this option.
-Consistent settings reset
-Reset settings now covers language-specific reading, audio and practice controls. Your progress, credentials and free-only safeguard stay in place.
+All your dictionaries in Research
+See which dictionaries have words waiting, replies to review or sync changes. Open More dictionaries to find the rest.
+Scheduled AI research
+Tap the clock in Research to try one word, choose what your external AI may do and copy the instructions. Set the schedule in your AI service.
+Research in your language
+Manual and scheduled research share your dictionary’s editorial rules, including Sinhala spoken and written forms and Pāli passage analysis.

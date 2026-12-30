@@ -24,9 +24,13 @@ final class ResearchIndex {
     }
 
     ResearchIndex(String snapshot,String events,Function<JSONObject,String> identity,StudyProfile profile)throws Exception{
+        this(snapshot,events,identity,profile,new JSONArray(snapshot));
+    }
+    // Dashboard partitions have local indices and must never be used to edit the full vocabulary.
+    ResearchIndex(String snapshot,String events,Function<JSONObject,String> identity,StudyProfile profile,JSONArray entries)throws Exception{
         this.profile=profile;
         this.snapshot=snapshot;this.events=events;
-        JSONArray entries=new JSONArray(snapshot);
+
         history=new JSONArray(events);
         pending=ResearchProgress.pending(history);
         Map<String,ResearchProgress.Word> words=new LinkedHashMap<>();

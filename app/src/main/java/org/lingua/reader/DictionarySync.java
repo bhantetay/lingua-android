@@ -93,6 +93,12 @@ final class DictionarySync {
         }
         return names;
     }
+    static String[] header(StudyProfile pair){
+        String[] header=HEADER.clone();
+        header[0]=pair.source;header[2]=pair.target;
+        if(!pair.thai())header[20]="Standard equivalent";
+        return header;
+    }
     static JSONArray rows(JSONArray vocab,JSONArray ids)throws Exception{return rows(vocab,ids,StudyProfile.THAI);}
     static JSONArray rows(JSONArray vocab,JSONArray ids,StudyProfile pair)throws Exception{
         if(ids.length()<1)throw new Conflict();
@@ -106,9 +112,7 @@ final class DictionarySync {
             String id=e.optString("researchId");
             if(selected.containsKey(id)&&(selected.put(id,e)!=null||!pair.includes(e)))throw new Conflict();
         }
-        String[] header=HEADER.clone();
-        header[0]=pair.source;header[2]=pair.target;
-        if(!pair.thai())header[20]="Standard equivalent";
+        String[] header=header(pair);
         JSONArray out=new JSONArray().put(new JSONArray(Arrays.asList(header)));
         List<JSONObject> entries=new ArrayList<>(selected.values());
         for(int i=0;i<ids.length();i++)if(vacant(ids,i))entries.set(i,new JSONObject());
