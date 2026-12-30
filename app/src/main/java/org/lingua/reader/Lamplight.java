@@ -24,6 +24,16 @@ final class Lamplight {
         return near+.76f*far+.38f*soft((u-.52f)*1.1f)*soft((v-.57f)*1.34f);
     }
 
+    // Smooth, independent draughts. The wick moves more quickly than the pool on the shelf.
+    static float heat(double seconds,boolean far){
+        double t=far?seconds*.83+17:seconds;
+        double flutter=t*4.8+1.75*sin(t*.81)+.6*sin(t*1.67);
+        return (float)(.38*sin(t*1.12)+.24*sin(t*2.13+1.2)+.23*sin(flutter)+.15*sin(7.17*t+.7*sin(t)));
+    }
+    static float lean(double seconds,boolean far){
+        double t=far?seconds*.91+29:seconds;
+        return (float)(.55*sin(t*1.32)+.30*sin(t*2.42+.7)+.15*sin(5.73*t+.8*sin(t)));
+    }
     // Soft-focus leather and worn gilt at the back of the room. Render the
     // lettering bands and raised cords before defocusing the entire shelf.
     private void shelf(float[] values,Random random,int base,int extent,int breadth){
@@ -74,7 +84,7 @@ final class Lamplight {
         shelf(books,random,410/scale,322/scale,47/scale);
         shelf(books,random,765/scale,335/scale,56/scale);
         shelf(books,random,1095/scale,308/scale,57/scale);
-        for(int i=0;i<3;i++){
+        for(int i=0;i<2;i++){
             blur(books,temp,height,width,4/scale);
             blur(temp,books,width,height,4/scale);
         }
@@ -87,14 +97,16 @@ final class Lamplight {
 
                 float bounce=soft((u-.18f)*1.32f)*soft((v-.77f)*2.7f);
                 int row=max(0,min(height-1,round(y+(u-.5f)*27)));
-                float stacks=books[row*width+x]*(.26f+soft((v-.67f)*2.9f))*(.48f+.52f*soft((u-.77f)*1.55f));
+                // Retain the upper shelf even in low morning light. Let the
+                // lamplit ends carry a little more detail than the centre.
+                float stacks=books[row*width+x]*(.81f+.31f*light(u,v));
                 // Fine, stationary tooth keeps the dark falloff from banding.
                 float grain=(random.nextFloat()+random.nextFloat()-1)*(3.8f);
-                float reflected=16*stacks+6*bounce+grain;
-                int r=round(19+reflected);
-                int g=round(19+.64f*reflected);
-                int b=round(23+.43f*reflected+2*soft(u*1.7f));
-                pixels[i]=0xff000000|(min(39,r)<<16)|(min(32,g)<<8)|min(31,b);
+                float reflected=42*stacks+9*bounce+grain;
+                int r=round(29+reflected);
+                int g=round(22+.58f*reflected);
+                int b=round(23+.30f*reflected+3*soft(u*1.7f));
+                pixels[i]=0xff000000|(max(9,min(75,r))<<16)|(max(9,min(47,g))<<8)|max(12,min(37,b));
             }
         }
         return pixels;

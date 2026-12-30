@@ -40,6 +40,8 @@ final class SettingsText {
             case "Waning crescent":return "จันทร์เสี้ยวข้างแรม";
             case "Sunlight by day, warm lamplight after dusk.":return "แสงแดดยามวันและแสงโคมไฟอุ่น ๆ ยามค่ำ";
             case "Oil lamps":return "ตะเกียงน้ำมัน";
+            case "Day preview":return "ตัวอย่างยามกลางวัน";
+            case "Sunbeam brightness":return "ความสว่างของแสงแดด";
             case "Night preview":return "ตัวอย่างยามค่ำคืน";
             case "Lamp brightness":return "ความสว่างของตะเกียง";
             case "Dust intensity":return "ปริมาณละอองฝุ่น";

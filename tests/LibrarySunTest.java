@@ -55,6 +55,21 @@ public class LibrarySunTest {
         assert room.sun.day==midway;
         for(int i=0;i<38;i++)room.step(.1f);
         assert room.sun.day==1&&!room.transitioning()&&room.delay()==0;
+        room.sunbeam(250);assert room.beam==1;
+        room.sunbeam(-1);assert room.beam==0;
+        room.sunbeam(53);assert abs(room.beam-.53f)<.001f;
+        OldLibrary preview=new OldLibrary(2);
+        preview.previewLight(false);assert preview.sun.day==1&&!preview.previewNight();
+        preview.previewLight(true);assert preview.sun.day==0&&preview.previewNight();
+        assert room.sun.day==1&&room.preview==null;
+        for(int y=0;y<=100;y++){
+            float v=y*.01f;
+            assert LibrarySun.beam(-.7f,v)==0&&LibrarySun.beam(.697f,v)==0;
+            for(int x=0;x<=200;x++){
+                float value=LibrarySun.beam(x*.007f-.7f,v);
+                assert value>=0&&value<=1;
+            }
+        }
         room.lighting(86,false);
         assert room.fire()==0&&abs(room.brightness-.86f)<.001f;
         room.lighting(86,true);
@@ -63,6 +78,8 @@ public class LibrarySunTest {
         assert room.sun.day==0&&!room.transitioning()&&room.delay()>0;
         double before=room.seconds();room.step(.12f);
         assert room.size()==0&&room.seconds()>before;
+        room.lighting(0,true);assert room.delay()==0&&room.fire()==0;
+        room.lighting(180,true);assert room.delay()>0&&room.fire()==1;
         room.lighting(86,false);
         assert room.delay()==0;
         // On a busy page there may be no dust frames. A solar tick still finishes the dissolve.

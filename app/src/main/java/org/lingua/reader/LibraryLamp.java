@@ -31,18 +31,22 @@ final class LibraryLamp {
     }
     void draw(Canvas c,float x,float y,float scale,float wide,float alpha,float clearance,double time,boolean far){
         if(alpha<.01f)return;
-        double t=far?time*.77+14:time;
-        float lean=(float)(.68*sin(t*.83)+.29*sin(t*1.47+2.1));
-        float heat=(float)(.48*sin(t*.61+1.4)+.28*sin(t*1.18)+.21*sin(t*2.07));
+        float lean=Lamplight.lean(time,far),heat=Lamplight.heat(time,far);
         c.save();c.translate(x,y);c.scale(scale,scale);
-        c.save();c.translate(lean*1.4f,-36-heat);
-        c.scale(wide*(1+.055f*heat),wide*.77f);
-        paint.setShader(glow);paint.setStyle(Paint.Style.FILL);paint.setAlpha(round(alpha*(10+clearance*(25+4*heat))));
+        // The broad pool still moves when a passing title hides the wick.
+        c.save();c.translate(-lean*2,-36-heat);
+        c.scale(wide*(1+.09f*heat),wide*(.79f+.035f*heat));
+        paint.setShader(glow);paint.setStyle(Paint.Style.FILL);
+        paint.setAlpha(round(alpha*(30+24*clearance)*(1+.23f*heat)));
+        c.drawCircle(0,0,1,paint);
+        c.scale(.37f,.48f);
+        paint.setAlpha(round(alpha*clearance*(34+12*heat)));
         c.drawCircle(0,0,1,paint);c.restore();
-        alpha*=.025f+.975f*clearance;
+        alpha*=clearance;
+        if(alpha<.01f){c.restore();return;}
         // Foot, stem, oil reservoir, wick and the rim of the chimney.
         fill(0xff1a110e,alpha*149);c.drawOval(-25,-3,25,2,paint);
-        paint.setShader(brass);paint.setAlpha(round(alpha*79));
+        paint.setShader(brass);paint.setAlpha(round(alpha*(91+11*heat)));
         c.drawOval(-14,-6,14,0,paint);
         c.drawRect(-3,-13,3,-4,paint);
         c.drawOval(-12,-21,12,-10,paint);
@@ -54,8 +58,10 @@ final class LibraryLamp {
         c.drawLine(-8,-39,-6,-47,paint);
         fill(0xff251715,alpha*150);c.drawRect(-2,-32,2,-25,paint);
         c.translate(0,-29);
-        c.skew(.21f*lean,0);c.scale(1-.14f*heat,1+.21f*heat);
-        paint.setShader(fire);paint.setAlpha(round(alpha*(133+18*heat)));
+        c.skew(.24f*lean,0);c.scale(1-.14f*heat,1+.26f*heat);
+        paint.setShader(fire);paint.setAlpha(min(255,round(alpha*(145+29*heat))));
+        c.drawPath(flame,paint);
+        c.scale(.48f,.62f);fill(0xfffff6c7,alpha*(110+28*heat));
         c.drawPath(flame,paint);
         c.restore();
     }

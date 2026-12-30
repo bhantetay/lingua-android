@@ -6,7 +6,8 @@ import static java.lang.Math.*;
 /** Dust suspended at different depths. Coordinates follow the room across
  * layout changes. Velocities, the reach of a draught and clearances use dp. */
 final class OldLibrary extends Atmosphere {
-    static final int DEFAULT_LEVEL=45,DEFAULT_DUST=60,DEFAULT_LAMP=70;
+    static final int DEFAULT_LEVEL=45,DEFAULT_DUST=60,DEFAULT_LAMP=70,DEFAULT_SUN=85;
+    static final String SUNBEAM="settings:oldLibrarySunbeam";
     static final String LAMPS="settings:oldLibraryLamps",BRIGHTNESS="settings:oldLibraryBrightness";
     private static final int LIMIT=140;
     static final class Mote {
@@ -45,7 +46,18 @@ final class OldLibrary extends Atmosphere {
         if(destination!=null&&started>=0)progress(max(0,(now-started)*.001f-elapsed));
     }
     float brightness=DEFAULT_LAMP*.01f;
-    boolean lamps=true,nightPreview;
+    float beam=DEFAULT_SUN*.01f;
+    boolean lamps=true;
+    LibrarySun preview;
+    void sunbeam(int percent){beam=clip(percent,0,100)*.01f;}
+    boolean previewNight(){return preview!=null&&preview.day==0;}
+    void previewLight(boolean night){
+        preview=new LibrarySun();
+        if(!night){
+            preview.day=1;preview.source=.12f;preview.slope=.63f;preview.warmth=.72f;
+        }
+        sunlight(preview);
+    }
     float fire(){return lamps?brightness:0;}
     void lighting(int percent,boolean enabled){
         brightness=clip(percent,0,100)*.01f;
@@ -100,7 +112,7 @@ final class OldLibrary extends Atmosphere {
         if(gap<=0){p.alpha=0;return;}
         float edge=min(1,gap/7);
         float lift=sun==null?Lamplight.light(p.u,p.v):sun.light(p.u,p.v);
-        if(sun!=null)lift*=sun.day+(1-sun.day)*(.15f+1.15f*fire());
+        if(sun!=null)lift*=sun.day*beam+(1-sun.day)*(.15f+1.15f*fire());
         float turn=(float)sin(time*p.roll+p.phase+.45*sin(time*.37+p.drift*4));
         p.angle=turn*61+17*p.drift;
         float light=(.16f+.84f*min(1,lift*1.48f))*(.56f+.44f*turn*turn);

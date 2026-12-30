@@ -49,6 +49,37 @@ final class LibraryBackdrop extends Drawable {
     private final RectF window=new RectF();
     private final Path border=new Path();
     private final LibraryLamp lamp=new LibraryLamp();
+    // A small feathered veil under the text. Reuse it while only flames or
+    // dust move. Overlapping lines share the strongest shade, never stack.
+    private Bitmap shade;
+    private int[] opacity;
+    void protect(){
+        int cols=min(256,max(1,round(model.width/5))),rows=min(256,max(1,round(model.height/5)));
+        if(shade==null||shade.getWidth()!=cols||shade.getHeight()!=rows){
+            shade=Bitmap.createBitmap(cols,rows,Bitmap.Config.ARGB_8888);
+            opacity=new int[cols*rows];
+        }
+        java.util.Arrays.fill(opacity,model.saturated()?0xff15171a:0);
+        float dx=model.width/cols,dy=model.height/rows;
+        for(int i=0;i<model.areas()&&!model.saturated();i++){
+            Atmosphere.Area a=model.bounds(i);
+            if(a.kind==Atmosphere.BOOK||a.kind==Atmosphere.CAPITAL_O||a.b-a.t<2)continue;
+            int left=max(0,(int)((a.l-81)/dx)),right=min(cols,1+(int)((a.r+81)/dx));
+            int top=max(0,(int)((a.t-62)/dy)),bottom=min(rows,1+(int)((a.b+62)/dy));
+            for(int y=top;y<bottom;y++){
+                float v=(y+.5f)*dy;
+                float fy=Lamplight.soft(max(0,max(a.t-v,v-a.b)-2)/60);
+                for(int x=left;x<right;x++){
+                    float u=(x+.5f)*dx;
+                    int n=round(255*fy*Lamplight.soft(max(0,max(a.l-u,u-a.r)-2)/79));
+                    int index=y*cols+x;
+                    if(n>(opacity[index]>>>24))opacity[index]=(n<<24)|0x15171a;
+                }
+            }
+        }
+        shade.setPixels(opacity,0,cols,0,0,cols,rows);
+        invalidateSelf();
+    }
     private final float corner;
     private final OldLibrary model;
     private final AssetManager assets;
@@ -94,12 +125,12 @@ final class LibraryBackdrop extends Drawable {
     void clock(){
         if(image==null)return;
         ZonedDateTime now=ZonedDateTime.now();
-        model.clock(model.nightPreview?new LibrarySun():new LibrarySun(now,image.zones.get(now.getZone().getId())),
+        model.clock(model.preview!=null?model.preview:new LibrarySun(now,image.zones.get(now.getZone().getId())),
             SystemClock.elapsedRealtime(),android.animation.ValueAnimator.areAnimatorsEnabled());
         invalidateSelf();
     }
     void advance(boolean changing){
-        if(!changing&&(model.sun==null||model.sun.day>=1||model.fire()==0||model.seconds()-lastTime<.16))return;
+        if(!changing&&(model.sun==null||model.sun.day>=1||model.fire()==0||model.seconds()-lastTime<.09))return;
         lastTime=model.seconds();invalidateSelf();
     }
     void reveal(boolean enabled,boolean moving){
@@ -142,30 +173,37 @@ final class LibraryBackdrop extends Drawable {
         c.drawBitmap(image.shelves,null,window,paint);
         float night=amount*(1-sun.day)*model.fire();
         if(night>0){
-            paint.setColor(0xfff79644);paint.setAlpha(round(night*49));
+            paint.setColor(0xfff79644);paint.setAlpha(round(night*88));
             c.drawBitmap(image.amber,null,window,paint);
         }
-        c.translate(window.left,window.top);
-        if(sun.day>0){
+        c.save();c.translate(window.left,window.top);
+        if(sun.day>0&&model.beam>0){
             c.save();
             c.scale(w,h);
             c.translate(sun.source,0);c.skew(sun.slope,0);c.translate(-.7f,0);
             c.scale(1.4f/image.beam.getWidth(),1f/image.beam.getHeight());
-            paint.setColor(ValleyLight.mix(0xffffe1a9,0xffff963f,sun.warmth));
-            paint.setAlpha(round(amount*sun.day*(40+14*sun.warmth)));
+            paint.setColor(ValleyLight.mix(0xffffda91,0xffff9e46,sun.warmth));
+            paint.setAlpha(round(amount*sun.day*model.beam*(80+28*sun.warmth)));
             c.drawBitmap(image.beam,0,0,paint);c.restore();
         }
         if(night>0){
             float dp=min(1.32f,min(model.width/360,model.height/625));
             float size=dp*w/model.width;
-            if(model.nightPreview){
+            if(model.previewNight()){
                 dp=min(1,model.height/125);
                 size=dp*w/model.width;
             }
-            night*=1.37f;
-            float top=model.nightPreview?.69f:.444f;
-            lamp.draw(c,.90f*w,top*h,size,114,night,clearance(.90f,top,dp),lastTime,false);
-            lamp.draw(c,.16f*w,.856f*h,size*.77f,122,night*.86f,clearance(.16f,.856f,dp*.77f),lastTime,true);
+            float wick=night*1.60f;
+            float top=model.previewNight()?.69f:.444f;
+            lamp.draw(c,.90f*w,top*h,size,114,wick,clearance(.90f,top,dp),lastTime,false);
+            lamp.draw(c,.16f*w,.856f*h,size*.77f,122,wick*.86f,clearance(.16f,.856f,dp*.77f),lastTime,true);
+        }
+        c.restore();
+        // Base the veil on the diffuse room light, excluding the wick.
+        float light=night*.58f+amount*sun.day*model.beam*.53f;
+        if(shade!=null&&light>0){
+            paint.setAlpha(round(255*light));
+            c.drawBitmap(shade,null,window,paint);
         }
         c.restore();
     }

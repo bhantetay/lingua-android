@@ -1048,8 +1048,10 @@ public class MainActivity extends Activity {
             case STILLNESS -> null;
         };
         if(mode.defaultDetail>0)applyDetail(model,detailLevel(mode));
-        if(model instanceof OldLibrary room)
+        if(model instanceof OldLibrary room){
             room.lighting(prefs.getInt(OldLibrary.BRIGHTNESS,OldLibrary.DEFAULT_LAMP),prefs.getBoolean(OldLibrary.LAMPS,true));
+            room.sunbeam(prefs.getInt(OldLibrary.SUNBEAM,OldLibrary.DEFAULT_SUN));
+        }
         if(model instanceof Moonlight moon)moon.follow(prefs.getBoolean(Moonlight.FOLLOW,true));
         return model;
     }
@@ -7964,9 +7966,8 @@ public class MainActivity extends Activity {
             expand.setOnClickListener(v->{
                 boolean open=advanced.getVisibility()!=View.VISIBLE;
                 if(sample.model instanceof OldLibrary room){
-                    room.nightPreview=open;
-                    // The dimmer has its own night view, even in bright daylight.
-                    if(open)room.sunlight(new LibrarySun());
+                    if(open)previewLight(room,room.sun!=null&&room.sun.day<.5f);
+                    else room.preview=null;
                     for(int i=0;i<bookshelf.getChildCount();i++)
                         bookshelf.getChildAt(i).setVisibility(open?View.INVISIBLE:View.VISIBLE);
                     sample.refresh();
@@ -7985,7 +7986,27 @@ public class MainActivity extends Activity {
             PowerManager power=getSystemService(PowerManager.class);
             if(!motion()||power!=null&&power.isPowerSaveMode())note(details,"Motion is paused by Android.");
         }
+        TextView dayTab,nightTab;
+        void previewLight(OldLibrary room,boolean night){
+            room.previewLight(night);
+            stripTab(dayTab,!night);stripTab(nightTab,night);
+            sample.refresh();
+        }
         void lamps(LinearLayout advanced,OldLibrary room,java.text.NumberFormat percent){
+            LinearLayout tabs=tabStrip(),sun=horizontal();
+            dayTab=link(ui("Day preview"),()->previewLight(room,false));
+            nightTab=link(ui("Night preview"),()->previewLight(room,true));
+            weight(tabs,dayTab);weight(tabs,nightTab);add(advanced,tabs);gap(advanced,12);
+            String sunlight=ui("Sunbeam brightness");
+            weight(sun,text(sunlight,Design.BODY,ink,false));
+            TextView amount=text(percent.format(room.beam),Design.LABEL,muted,false);
+            sun.addView(amount);add(advanced,sun);
+            playbackSlider(advanced,sunlight,100,Math.round(room.beam*100),n->{
+                room.sunbeam(n);
+                amount.setText(percent.format(n/100.0));
+                prefs.edit().putInt(OldLibrary.SUNBEAM,n).apply();
+                if(room.previewNight())previewLight(room,false);else sample.redraw();
+            });
             LinearLayout dimmer=vertical(),row=horizontal();
             String caption=ui("Lamp brightness");
             weight(row,text(caption,Design.BODY,ink,false));
@@ -7995,11 +8016,10 @@ public class MainActivity extends Activity {
                 room.lighting(n,room.lamps);
                 value.setText(percent.format(n/100.0));
                 prefs.edit().putInt(OldLibrary.BRIGHTNESS,n).apply();
-                sample.redraw();
+                if(!room.previewNight())previewLight(room,true);else sample.redraw();
             });
-            slider.setMin(1);
-            flag(advanced,"Oil lamps","Night preview",OldLibrary.LAMPS,true,on->{
-                room.lamps=on;slider.setEnabled(on);dimmer.setAlpha(on?1:.45f);sample.redraw();
+            flag(advanced,"Oil lamps","",OldLibrary.LAMPS,true,on->{
+                room.lamps=on;slider.setEnabled(on);dimmer.setAlpha(on?1:.45f);previewLight(room,true);
             });
             slider.setEnabled(room.lamps);dimmer.setAlpha(room.lamps?1:.45f);
             add(advanced,dimmer);

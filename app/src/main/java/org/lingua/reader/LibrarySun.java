@@ -63,9 +63,10 @@ final class LibrarySun {
     }
     // Bands of light separated by window bars, softening toward the floor.
     static float beam(float distance,float v){
-        float t=distance/(.29f+.17f*v);
-        float rays=.38f*Lamplight.soft(t*.71f)+.46f*Lamplight.soft((t+.21f)*1.68f)
-            +.32f*Lamplight.soft((t-.48f)*3.3f)+.19f*Lamplight.soft((t+.73f)*5.3f);
-        return rays*Lamplight.soft((v-.06f)*.79f);
+        float t=distance/(.30f+.17f*v);
+        // A broad penumbra and three panes. Keep the mask transparent at its edges.
+        float rays=.32f*Lamplight.soft(t*.72f)+.62f*Lamplight.soft((t+.17f)*1.98f)
+            +.46f*Lamplight.soft((t-.47f)*3.1f)+.30f*Lamplight.soft((t+.72f)*4.3f);
+        return rays*Lamplight.soft((v-.09f)*.71f);
     }
 }

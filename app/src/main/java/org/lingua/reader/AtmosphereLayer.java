@@ -264,7 +264,7 @@ final class AtmosphereLayer extends View {
         }else model.settle(scene.level,attention);
         if(lake!=null)for(AtmosphereLayer layer:scene.layers)
             layer.lake.protect(layer==main,scene.reading,editing||scene.panel!=null||model.saturated());
-        if(lamp!=null&&dirty)for(AtmosphereLayer layer:scene.layers)layer.lamp.invalidateSelf();
+        if(lamp!=null)for(AtmosphereLayer layer:scene.layers)layer.lamp.protect();
         // A persistent transform may require remapping, but must not itself start
         // a frame loop when Android has disabled motion.
         if(dirty||wasAdjusting&&!adjusting)invalidate();
