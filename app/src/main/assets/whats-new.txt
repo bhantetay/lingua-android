@@ -1,6 +1,6 @@
-All your dictionaries in Research
-See which dictionaries have words waiting, replies to review or sync changes. Open More dictionaries to find the rest.
-Scheduled AI research
-Tap the clock in Research to try one word, choose what your external AI may do and copy the instructions. Set the schedule in your AI service.
-Research in your language
-Manual and scheduled research share your dictionary’s editorial rules, including Sinhala spoken and written forms and Pāli passage analysis.
+Your dictionaries, in your order
+In Research, tap Reorder, drag the handles and tap Done. New results and sync updates keep your order.
+A tidier Research list
+Long-press a dictionary to hide it. Open More dictionaries to use it or tap Show again to restore it. Your words, sync and schedules stay intact.
+Find your active dictionary
+Look for ACTIVE beside the selected language pair. Returning from a workspace keeps that pair selected, even when hidden.

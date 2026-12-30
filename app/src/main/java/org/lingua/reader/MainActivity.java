@@ -471,7 +471,7 @@ public class MainActivity extends Activity {
         return tab==READ_SHELF?1:tab==0||tab==2||tab==3?tab:-1;
     }
     private void base(int tab){
-        dashboard=null;
+        retireDictionary();
         if(tab!=2){researchDetail=false;scheduleOpen=false;researchTarget="";batchScope=-1;}
         if(tab!=2)mainHandler.removeCallbacks(valleyClock);
         if(tab!=1)libraryOrigin="";
@@ -2605,6 +2605,16 @@ public class MainActivity extends Activity {
         super.onResume();
         if(atmosphereScene!=null&&atmosphereScene.model instanceof OldLibrary)atmosphereScene.refresh();
         warmDictionary();
+        // First construction of the recycler and search control dominates the first tap.
+        // Prepare just the empty controls after Library settles, never rows or user data.
+        if(screen==0&&dictionaryTab==1&&savedControls==null){
+            int token=generation;
+            mainHandler.postDelayed(()->Looper.myQueue().addIdleHandler(()->{
+                if(token==generation&&foreground&&screen==0&&savedControls==null&&hasWindowFocus()
+                        &&!isFinishing()&&!isDestroyed())savedControls=new SavedControls();
+                return false;
+            }),450);
+        }
     }
     @Override protected void onStop(){mainHandler.removeCallbacks(valleyClock);flushDraft();mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();
         try{getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(syncNetwork);}catch(RuntimeException ignored){}
@@ -2670,6 +2680,10 @@ public class MainActivity extends Activity {
         if(screen==3)showSettings();else showWords();
     }
 
+    private boolean hasDictionaryWords(){
+        for(int i=0;i<vocab.length();i++)if(study.includes(vocab.optJSONObject(i)))return true;
+        return false;
+    }
     private int dictionarySize(){
         int count=0;
         for(int i=0;i<vocab.length();i++)if(study.includes(vocab.optJSONObject(i)))count++;
@@ -2715,10 +2729,10 @@ public class MainActivity extends Activity {
     private void showWords(int slide){
         if(screen!=2)requestSync(false);
         if(screen!=2||dictionaryTab!=3||batchScope<0)currentBatch=null;
-        overviewPanel=null;dashboard=null;
+        overviewPanel=null;retireDictionary();
         if(dictionaryTab!=3){researchDetail=false;scheduleOpen=false;researchTarget="";}
         if(dictionaryTab!=2)cardsOpen=false;
-        if(slide!=0&&screen==2&&!showingReport){
+        if(screen==2&&!showingReport&&(slide!=0||dictionaryTab==1||dictionaryTab==3)){
             // Retain the window, insets and navigation bar. Retire callbacks from the old body.
             generation++;readingBindings.clear();visibleWordRows=null;visibleWordCount=null;
             waitingMeanings=Collections.emptyMap();
@@ -2726,7 +2740,11 @@ public class MainActivity extends Activity {
             root.addView(body,0,new LinearLayout.LayoutParams(-1,0,1));
         }else base(2);
         if(atmosphereScene!=null){atmosphereScene.focus=atmosphereFocus(2);atmosphereScene.redraw();}
-        warmDictionary();
+        // Saved and Research already request the same snapshot below.
+        if(!scheduleOpen&&(dictionaryTab==1||dictionaryTab==3)){
+            mainHandler.removeCallbacks(valleyClock);
+            if(foreground)mainHandler.postDelayed(valleyClock,60020-System.currentTimeMillis()%60000);
+        }else warmDictionary();
         if(scheduleOpen){scheduledResearchPage();return;}
         if(batchScope<0)restoredBatch=null;
         if(dictionaryTab==3&&researchDetail&&batchScope>=0&&getResources().getConfiguration().screenHeightDp<540){
@@ -2737,7 +2755,7 @@ public class MainActivity extends Activity {
         LinearLayout title=horizontal();
         weight(title,heading(dictionaryTab==2?"Study":dictionaryTab==3?"Research":dictionaryTab==1?"Personal dictionary":"Dictionary"));
         searchShortcut=null;
-        if(dictionaryTab==1&&dictionarySize()>0){
+        if(dictionaryTab==1&&hasDictionaryWords()){
             searchShortcut=iconButton("search","Search personal dictionary",()->{});
             searchShortcut.setVisibility(View.GONE);
             title.addView(iconButton("download","Export dictionary",this::exportMenu));
@@ -2922,8 +2940,7 @@ public class MainActivity extends Activity {
                 toast("Scheduled results ready for review");
             }else toast("Check the scheduled replies in Research results");
             if(dashboard!=null)dashboard.refresh();
-            else if(dashboard!=null)dashboard.refresh();
-                            else if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)showWords();
+            else if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)refreshSyncedWords();
         });
     }
     private void receiveDelivery(String token,String id,SharedPreferences state){
@@ -2973,7 +2990,7 @@ public class MainActivity extends Activity {
                             updateResearchTab();
                             toast("Research received from Google Sheets · Open Research");
                             if(dashboard!=null)dashboard.refresh();
-                            else if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)showWords();
+                            else if(screen==2&&dictionaryTab==3&&batchScope<0&&!showingReport)refreshSyncedWords();
                         }catch(JSONException ignored){toast("Check research history");}
                         return;
                     }
@@ -3116,7 +3133,7 @@ public class MainActivity extends Activity {
         JSONArray history=batchHistory();LinearLayout form=studioForm();Dialog[] dialog=new Dialog[1];
         ResearchIndex index=lastIndex;
         Map<JSONObject,ResearchSessions.Batch> openBatches=new IdentityHashMap<>();
-        if(index!=null&&index.profile==study&&pending==index.active){
+        if(index!=null&&index.profile.id.equals(study.id)&&pending==index.active){
             for(ResearchSessions.Batch b:openBatches(history,index))openBatches.put(b.event,b);
         }
         if(history.length()==0)add(form,text("Create your first batch in Research to see its history here.",Design.BODY,muted,false));
@@ -3159,23 +3176,40 @@ public class MainActivity extends Activity {
     private Set<String> currentResearchKeys=null,currentReceipts=Collections.emptySet();
     private Map<Integer,List<String>> waitingMeanings=Collections.emptyMap();
     private final ExecutorService statusIo=Executors.newSingleThreadExecutor();
-    private volatile ResearchIndex lastIndex;
+    private ResearchIndex lastIndex;
+    // Small LRU of complete global-index snapshots. Never reuse dashboard partitions for edits.
+    private final LinkedHashMap<String,ResearchIndex> indexes=new LinkedHashMap<>(4,.75f,true);
+    private synchronized ResearchIndex cachedIndex(StudyProfile pair,String snapshot,String events){
+        ResearchIndex cached=indexes.get(pair.id);
+        return cached!=null&&cached.matches(snapshot,events)?cached:null;
+    }
+    private synchronized void rememberIndex(ResearchIndex index){
+        indexes.values().removeIf(old->!old.snapshot.equals(index.snapshot));
+        indexes.put(index.profile.id,index);
+        if(indexes.size()>3)indexes.remove(indexes.keySet().iterator().next());
+    }
 
     private int researchInset(){
         return d(Math.max(0,(getResources().getConfiguration().screenWidthDp-530)/2));
     }
     private void prepareValley(ResearchIndex index){
-        if(!foreground||isFinishing()||isDestroyed()||study!=index.profile)return;
+        if(!foreground||isFinishing()||isDestroyed()||!study.id.equals(index.profile.id))return;
         int width=body!=null&&body.getWidth()>0?body.getWidth():getResources().getDisplayMetrics().widthPixels;
         ThaiLandscape.warm(width-2*researchInset(),index.total);
     }
     private void requestIndex(LinearLayout origin,int slide){
         StudyProfile pair=study;
         String snapshot=prefs.getString("vocab","[]"),events=prefs.getString(study.key("batchHistory"),"[]");
-        ResearchIndex ready=lastIndex;
-        if(ready!=null&&ready.profile==pair&&ready.matches(snapshot,events)){
+        ResearchIndex ready=cachedIndex(pair,snapshot,events);
+        if(ready!=null){
+            lastIndex=ready;
             if(origin!=null)displayIndex(ready,slide);else prepareValley(ready);
             return;
+        }
+        // With no history there cannot be waiting badges. Personal can bind the live
+        // vocabulary immediately while the worker prepares Research for a later tap.
+        if(origin!=null&&dictionaryTab==1&&"[]".equals(events)){
+            showSaved();revealTab(slide);requestIndex(null,0);return;
         }
         if(origin!=null){
             ProgressBar loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
@@ -3188,25 +3222,39 @@ public class MainActivity extends Activity {
         statusIo.execute(()->{
             try{
                 // A rapid switch may already have queued the exact same work.
-                ResearchIndex cached=lastIndex;
-                if(cached==null||cached.profile!=pair||!cached.matches(snapshot,events))
-                    lastIndex=new ResearchIndex(snapshot,events,this::identity,pair);
-                ResearchIndex result=lastIndex;
+                if(pair!=study)return;
+                ResearchIndex cached=cachedIndex(pair,snapshot,events);
+                if(cached==null){
+                    if(!snapshot.equals(prefs.getString("vocab","[]"))&&origin==null)return;
+                    cached=new ResearchIndex(snapshot,events,this::identity,pair);
+                    rememberIndex(cached);
+                }
+                ResearchIndex result=cached;
                 runOnUiThread(()->{
+                    if(pair!=study||isFinishing()||isDestroyed())return;
                     if(origin==null){
-                        if(result==lastIndex&&snapshot.equals(prefs.getString("vocab","[]")))prepareValley(result);
+                        if(result.matches(prefs.getString("vocab","[]"),prefs.getString(pair.key("batchHistory"),"[]"))){
+                            lastIndex=result;prepareValley(result);
+                            if(screen==2&&dictionaryTab==1&&visibleWordRows!=null&&waitingMeanings!=result.byScope.get(ResearchProgress.WAITING)){
+                                Map<Integer,List<String>> next=result.byScope.get(ResearchProgress.WAITING);
+                                if(!waitingMeanings.isEmpty()||!next.isEmpty()){
+                                    waitingMeanings=next;
+                                    visibleWordRows.notifyItemRangeChanged(1,visibleWordRows.indices.size());
+                                }
+                            }
+                        }
                         return;
                     }
-                    if(pair!=study||body!=origin||isFinishing()||isDestroyed())return;
+                    if(body!=origin)return;
                     View loading=origin.findViewWithTag("research:loading");if(loading!=null)origin.removeView(loading);
                     if(!researchCurrent(snapshot)||!events.equals(prefs.getString(study.key("batchHistory"),"[]"))){
                         requestIndex(origin,slide);return;
                     }
-                    displayIndex(result,slide);
+                    lastIndex=result;displayIndex(result,slide);
                 });
             }catch(Exception e){
                 if(origin!=null)runOnUiThread(()->{
-                    if(body!=origin||isFinishing()||isDestroyed())return;
+                    if(pair!=study||body!=origin||isFinishing()||isDestroyed())return;
                     View loading=origin.findViewWithTag("research:loading");if(loading!=null)origin.removeView(loading);
                     if(dictionaryTab==1)showSaved();
                     else if(!researchDetail){dashboard=new Dashboard(0);dashboard.refresh();}
@@ -3268,7 +3316,7 @@ public class MainActivity extends Activity {
     }
     private void startResearch(){
         ResearchIndex index=lastIndex;
-        batchScope=index!=null&&index.profile==study&&index.byScope.get(ResearchProgress.NEW).isEmpty()
+        batchScope=index!=null&&index.profile.id.equals(study.id)&&index.byScope.get(ResearchProgress.NEW).isEmpty()
             &&!index.byScope.get(ResearchProgress.DONE).isEmpty()?ResearchProgress.DONE:ResearchProgress.NEW;
         showWords();
     }
@@ -3349,79 +3397,23 @@ public class MainActivity extends Activity {
         s.schedule=scheduleStatus(sync);
         return s;
     }
-    private final class Dashboard {
-        final LinearLayout origin=body,page=scroll(),col=vertical(),rows=vertical();
-        final TextView totals=text("",13,accent,true);
-        final Map<String,Integer> order=new HashMap<>();
-        List<ResearchDashboard.Card> cards=Collections.emptyList();
-        volatile int revision;
-        boolean syncing;
-        Dashboard(int activeWords){
-            int side=researchInset();page.setPadding(side,0,side,0);
-            add(page,new ThaiLandscape(MainActivity.this,activeWords));
-            col.setPadding(d(20),d(14),d(20),d(20));add(page,col);
-            add(col,eyebrow("Research overview"));gap(col,6);
-            TextView title=sectionTitle("Your dictionaries");title.setTextSize(20);add(col,title);gap(col,4);
-            add(col,text("Choose a dictionary to research words and review results.",13,muted,false));
-            gap(col,10);add(col,totals);gap(col,10);add(col,rows);
-            totals.setText(R.string.research_loading);
+    private final ResearchDashboard.Cache dashboardCache=new ResearchDashboard.Cache();
+    private DashboardActions dashboardActions;
+    private SavedControls savedControls;
+    private void retireDictionary(){
+        if(dashboard!=null){
+            dashboard.revision++;
+            if(dashboardActions!=null)dashboard.rows.removeView(dashboardActions.rows);
+            dashboard=null;
         }
-        void refresh(){
-            int token=++revision;
-            String snapshot=prefs.getString("vocab","[]");
-            StudyProfile current=study;
-            Set<String> pairs=prefs.getStringSet("studyPairs",Collections.emptySet());
-            statusIo.execute(()->{
-                if(token!=revision)return;
-                try{
-                    List<ResearchDashboard.Card> fresh=ResearchDashboard.load(snapshot,pairs,current,
-                        MainActivity.this::dashboardState,MainActivity.this::identity);
-                    runOnUiThread(()->{
-                        if(!valid(token)||current!=study)return;
-                        if(!researchCurrent(snapshot)){refresh();return;}
-                        // While this page is open, update badges without moving the row under a finger.
-                        for(ResearchDashboard.Card card:fresh)order.putIfAbsent(card.pair.id,order.size());
-                        fresh.sort(Comparator.comparingInt(c->order.get(c.pair.id)));
-                        boolean first=cards.isEmpty();cards=fresh;render();
-                        if(first)rememberScroll(page,"research:all");
-                    });
-                }catch(Exception failure){
-                    runOnUiThread(()->{
-                        if(!valid(token))return;
-                        totals.setText(R.string.research_unavailable);rows.removeAllViews();
-                        add(rows,link("Try again",this::refresh));
-                    });
-                }
-            });
-        }
-        boolean valid(int token){return dashboard==this&&body==origin&&revision==token&&!isDestroyed()&&!isFinishing();}
-        void render(){
-            syncing=pilotBusy;
-            int left=0,awaiting=0,moreWork=0;
-            boolean unknown=false;
-            for(int i=0;i<cards.size();i++){
-                ResearchDashboard.Card card=cards.get(i);
-                left+=card.pending;awaiting+=card.waiting;unknown|=card.unreadable;
-                if(i>=ResearchDashboard.EXPANDED&&card.work())moreWork++;
-            }
-            totals.setText(getString(R.string.research_overview_total,unit(cards.size(),"dictionary","dictionaries"),unknown?"Check history":unit(left,"word","words")+" left"));
-            rows.removeAllViews();
-            for(int i=0;i<Math.min(cards.size(),ResearchDashboard.EXPANDED);i++)card(rows,cards.get(i),false);
-            int n=cards.size()-ResearchDashboard.EXPANDED;
-            if(n>0){
-                divider(rows);LinearLayout extra=vertical();
-                TextView toggle=link("",()->{});
-                String label="More dictionaries ("+n+")"+(moreWork==0?"":"  ·  "+moreWork+" with work");
-                Runnable expand=()->{
-                    toggle.setText(getString(R.string.research_more,label,moreResearch?"▴":"▾"));
-                    toggle.setContentDescription(label+(moreResearch?", expanded":", collapsed"));
-                    if(moreResearch&&extra.getChildCount()==0)
-                        pairList(extra,ResearchDashboard.EXPANDED,(list,item)->card(list,item,true));
-                    SharedMotion.fold(extra,null,moreResearch);
-                };
-                toggle.setOnClickListener(v->{moreResearch=!moreResearch;expand.run();});
-                expand.run();add(rows,toggle);add(rows,extra);
-            }
+        if(savedControls!=null&&savedControls.viewport.getParent()!=null)savedControls.detach();
+    }
+    // The action list is identical across pairs. Bind the chooser to the current dashboard on tap.
+    private final class DashboardActions {
+        final LinearLayout rows=vertical();
+        final int awaiting;
+        DashboardActions(int awaiting){
+            this.awaiting=awaiting;
             divider(rows);add(rows,link("＋ Add dictionary",MainActivity.this::addResearchDictionary));
             gap(rows,12);add(rows,eyebrow("Background research"));gap(rows,6);
             actionRow("clock","Scheduled AI research","Try one word, then set up a task in your AI service.");
@@ -3433,48 +3425,214 @@ public class MainActivity extends Activity {
             actionRow("sliders-horizontal","Research tools","Sync, prompts, shared translations and exports.");
             gap(rows,14);add(rows,text("Only the active dictionary syncs. Schedules run in your external AI service.",13,muted,false));
         }
-        void card(LinearLayout parent,ResearchDashboard.Card card,boolean compact){
+        void actionRow(String icon,String title,String hint){
+            researchRow(rows,icon,title,hint,()->{if(dashboard!=null)dashboard.choose(title);});
+        }
+    }
+    private final class Dashboard {
+        final LinearLayout origin=body,page=scroll(),col=vertical(),rows=vertical();
+        final TextView totals=text("",13,accent,true);
+        final DictionaryOrder order=new DictionaryOrder(prefs.getString(DictionaryOrder.ORDER,""),
+            prefs.getStringSet(DictionaryOrder.HIDDEN,Collections.emptySet()));
+        final LinearLayout pairs=vertical();
+        final Map<String,TextView> statuses=new HashMap<>();
+        final Map<String,ResearchDashboard.Card> byId=new HashMap<>();
+        List<ResearchDashboard.Card> cards=Collections.emptyList(),source;
+        DictionaryDrag drag;
+        volatile int revision;
+        boolean syncing,reordering,deferred;
+        Dashboard(int activeWords){
+            int side=researchInset();page.setPadding(side,0,side,0);
+            add(page,new ThaiLandscape(MainActivity.this,activeWords));
+            col.setPadding(d(20),d(14),d(20),d(20));add(page,col);
+            add(col,eyebrow("Research overview"));gap(col,6);
+            TextView title=sectionTitle("Your dictionaries");title.setTextSize(20);add(col,title);gap(col,4);
+            add(col,text("Choose a dictionary to research words and review results.",13,muted,false));
+            gap(col,10);add(col,totals);gap(col,10);add(col,pairs);add(col,rows);
+            totals.setText(R.string.research_loading);
+        }
+        void refresh(){
+            int token=++revision;
+            String snapshot=prefs.getString("vocab","[]");
+            StudyProfile current=study;
+            Set<String> saved=prefs.getStringSet("studyPairs",Collections.emptySet());
+            statusIo.execute(()->{
+                if(token!=revision)return;
+                try{
+                    List<ResearchDashboard.Card> fresh=dashboardCache.load(snapshot,saved,current,
+                        MainActivity.this::dashboardState,MainActivity.this::identity);
+                    runOnUiThread(()->{
+                        if(!valid(token)||current!=study)return;
+                        if(!researchCurrent(snapshot)||!saved.equals(prefs.getStringSet("studyPairs",Collections.emptySet()))){refresh();return;}
+                        if(drag!=null&&drag.active()){deferred=true;return;}
+                        present(fresh);
+                    });
+                }catch(Exception failure){
+                    runOnUiThread(()->{
+                        if(!valid(token))return;
+                        totals.setText(R.string.research_unavailable);
+                        if(cards.isEmpty()){rows.removeAllViews();add(rows,link("Try again",this::refresh));}
+                    });
+                }
+            });
+        }
+        boolean valid(int token){return dashboard==this&&body==origin&&revision==token&&!isDestroyed()&&!isFinishing();}
+        void save(){
+            prefs.edit().putString(DictionaryOrder.ORDER,order.saved()).putStringSet(DictionaryOrder.HIDDEN,order.hidden()).apply();
+        }
+        void sort(){cards.sort(Comparator.comparingInt(c->order.position(c.pair.id)));}
+        void present(List<ResearchDashboard.Card> fresh){
+            if(source==fresh){updateStatus();return;}
+            // Sync labels may change several times during one check. Preserve scroll, focus and search.
+            boolean labelsOnly=fresh.size()==byId.size();
+            for(ResearchDashboard.Card item:fresh){
+                ResearchDashboard.Card previous=byId.get(item.pair.id);
+                if(previous==null||previous.total!=item.total||!previous.progress().equals(item.progress())
+                    ||previous.unreadable!=item.unreadable)labelsOnly=false;
+            }
+            byId.clear();
+            for(ResearchDashboard.Card item:fresh)byId.put(item.pair.id,item);
+            boolean first=source==null;
+            source=fresh;cards=new ArrayList<>(fresh);
+            List<String> ids=new ArrayList<>();
+            boolean initial=order.saved().isEmpty();
+            if(initial)ids.add(study.id);
+            for(ResearchDashboard.Card c:cards)if(!initial||!study.id.equals(c.pair.id))ids.add(c.pair.id);
+            if(order.reconcile(ids))save();
+            sort();
+            if(labelsOnly){updateStatus();return;}
+            if(first&&order.hidden(study.id))moreResearch=true;
+            int left=0,awaiting=0;
+            boolean unknown=false;
+            for(ResearchDashboard.Card card:cards){
+                left+=card.pending;awaiting+=card.waiting;unknown|=card.unreadable;
+            }
+            totals.setText(getString(R.string.research_overview_total,unit(cards.size(),"dictionary","dictionaries"),unknown?"Check history":unit(left,"word","words")+" left"));
+            render();
+            if(first)rememberScroll(page,"research:all");
+            rows.removeAllViews();
+            if(dashboardActions==null||dashboardActions.awaiting!=awaiting)dashboardActions=new DashboardActions(awaiting);
+            add(rows,dashboardActions.rows);
+        }
+        void changeVisibility(ResearchDashboard.Card item,boolean hide){
+            order.hide(item.pair.id,hide);save();
+            if(hide)moreResearch=true;
+            render();
+            pairs.announceForAccessibility(item.pair.label()+(hide?" moved to More dictionaries":" shown again"));
+        }
+        void reorder(boolean on){reordering=on;render();}
+        void options(ResearchDashboard.Card item){
+            ToolMenu menu=new ToolMenu(item.pair.label());
+            if(drag!=null)menu.item("sliders-horizontal","Reorder dictionaries",false,()->reorder(true));
+            menu.item("more","Hide in More dictionaries",false,()->changeVisibility(item,true));
+            add(menu.rows,text("Only changes this list. Words, sync and schedules stay as they are.",13,muted,false));
+            menu.show();
+        }
+        void render(){
+            pairs.removeAllViews();statuses.clear();syncing=pilotBusy;
+            List<ResearchDashboard.Card> hidden=new ArrayList<>();
+            for(ResearchDashboard.Card c:cards)if(order.hidden(c.pair.id))hidden.add(c);
+            int visible=cards.size()-hidden.size();
+            if(visible<2)reordering=false;
+            LinearLayout list=vertical();
+            drag=null;
+            if(visible>1){
+                LinearLayout tools=horizontal();
+                weight(tools,text(reordering?"Drag the handles to reorder":"Your order · stays fixed",12,muted,false));
+                TextView edit=link(reordering?"Done":"Reorder",()->reorder(!reordering));
+                edit.setTextSize(13);tools.addView(edit);add(pairs,tools);
+                drag=new DictionaryDrag(list,(ScrollView)page.getParent(),(id,target)->{
+                    if(!id.equals(target)){order.move(id,target);save();sort();}
+                    if(deferred){deferred=false;refresh();}
+                });
+            }
+            for(ResearchDashboard.Card c:cards)if(!order.hidden(c.pair.id))card(list,c,false);
+            add(pairs,list);
+            if(visible==0)add(pairs,text("Use Show again to bring a dictionary back here.",13,muted,false));
+            if(!hidden.isEmpty()){
+                LinearLayout toggle=horizontal(),extra=vertical();
+                toggle.setMinimumHeight(d(48));
+                String label=getString(R.string.research_more,"More dictionaries",Integer.toString(hidden.size()));
+                toggle.addView(text(label,13,muted,false));space(toggle,6);
+                Glyph arrow=new Glyph("next",muted);toggle.addView(arrow,d(14),d(14));
+                Runnable expand=()->{
+                    toggle.setContentDescription(label+(moreResearch?", expanded":", collapsed"));
+                    if(moreResearch&&extra.getChildCount()==0)
+                        pairList(extra,hidden,(parent,item)->card(parent,byId.get(item.pair.id),true));
+                    SharedMotion.fold(extra,arrow,moreResearch);
+                };
+                touch(toggle,Color.TRANSPARENT,Design.RADIUS,()->{moreResearch=!moreResearch;expand.run();});
+                add(pairs,toggle);add(pairs,extra);expand.run();
+            }
+        }
+        TextView pairTitle(StudyProfile pair,int size){
+            TextView view=text(pair.label(),size,ink,false);
+            if(study.id.equals(pair.id)){
+                SpannableString value=new SpannableString(pair.label()+"  ACTIVE");
+                int start=value.length()-6;
+                value.setSpan(new android.text.style.RelativeSizeSpan(10f/size),start,value.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                value.setSpan(new android.text.style.ForegroundColorSpan(accent),start,value.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                view.setText(value);
+            }
+            return view;
+        }
+        String status(ResearchDashboard.Card card){
             String sync=pilotBusy&&pilotPrefs(card.pair)==syncState?"Syncing…":card.state.sync;
+            return order.hidden(card.pair.id)?card.progress()+" · "+sync:sync+" · "+card.state.schedule;
+        }
+        void updateStatus(){
+            syncing=pilotBusy;
+            for(ResearchDashboard.Card c:cards){
+                TextView view=statuses.get(c.pair.id);
+                if(view!=null&&!TextUtils.equals(view.getText(),status(c)))view.setText(status(c));
+            }
+        }
+        void card(LinearLayout parent,ResearchDashboard.Card card,boolean compact){
+            LinearLayout slot=vertical(),row=horizontal(),open=horizontal(),copy=vertical();
+            slot.setTag(card.pair.id);
+            if(!compact)divider(slot);
+            if(reordering&&!compact)slot.setBackgroundColor(bg);
+            open.setMinimumHeight(d(compact?52:68));int pad=d(compact?6:9);open.setPadding(0,pad,0,pad);
             if(!compact){
-                divider(parent);
-                LinearLayout row=horizontal(),copy=vertical(),name=horizontal();
-                row.setMinimumHeight(d(68));row.setPadding(0,d(9),0,d(9));
-                row.addView(new Glyph("book",accent),d(20),d(20));space(row,12);
+                if(reordering)row.addView(drag.handle(slot,card.pair.label(),muted),d(48),d(52));
+                else{open.addView(new Glyph("book",accent),d(20),d(20));space(open,12);}
+                LinearLayout name=horizontal();
                 boolean beside=card.pending>0&&getResources().getConfiguration().fontScale<=1.25f
                     &&getResources().getConfiguration().screenWidthDp>=350;
-                weight(name,text(card.pair.label(),15,ink,false));
+                weight(name,pairTitle(card.pair,15));
                 if(beside){space(name,6);name.addView(text(card.pending+" left",13,accent,true));}
                 add(copy,name);gap(copy,4);
                 String progress=card.progress(beside);
                 if(!progress.isEmpty())add(copy,text(progress,13,card.work()?accent:muted,false));
-                add(copy,text(sync+" · "+card.state.schedule,13,muted,false));
-                weight(row,copy);space(row,8);row.addView(new Glyph("next",muted),d(16),d(16));
-                touch(row,Color.TRANSPARENT,Design.RADIUS,()->openResearch(card.pair,""));add(parent,row);
-                return;
+            }else add(copy,pairTitle(card.pair,14));
+            TextView secondary=text(status(card),compact?12:13,muted,false);
+            if(Build.VERSION.SDK_INT>=29)secondary.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
+            statuses.put(card.pair.id,secondary);add(copy,secondary);
+            weight(open,copy);space(open,6);open.addView(new Glyph("next",muted),d(16),d(16));
+            touch(open,Color.TRANSPARENT,Design.RADIUS,()->openResearch(card.pair,""));
+            weight(row,open);
+            if(compact){
+                TextView restore=link("Show again",()->changeVisibility(card,false));
+                restore.setTextSize(12);restore.setMaxWidth(d(100));restore.setContentDescription("Show "+card.pair.label()+" again");
+                row.addView(restore);
+            }else if(!reordering){
+                open.setOnLongClickListener(v->{changeVisibility(card,true);return true;});
+                row.addView(iconButton("more","Options for "+card.pair.label(),()->options(card)));
             }
-            divider(parent);
-            LinearLayout row=horizontal(),copy=vertical();
-            row.setMinimumHeight(d(52));row.setPadding(0,d(6),0,d(6));
-            add(copy,text(card.pair.label(),14,ink,false));
-            add(copy,text(card.progress()+" · "+sync,12,muted,false));
-            weight(row,copy);space(row,8);row.addView(new Glyph("next",muted),d(16),d(16));
-            touch(row,Color.TRANSPARENT,Design.RADIUS,()->openResearch(card.pair,""));add(parent,row);
-        }
-        void actionRow(String icon,String title,String hint){
-            researchRow(rows,icon,title,hint,()->choose(title));
+            add(slot,row);add(parent,slot);
         }
         void choose(String title){
             if(cards.size()==1){openResearch(cards.get(0).pair,title);return;}
             ToolMenu menu=new ToolMenu(title);
             menu.group("Choose a dictionary");
-            pairList(menu.rows,0,(list,c)->researchRow(list,"book",c.pair.label(),
+            pairList(menu.rows,cards,(list,c)->researchRow(list,"book",c.pair.label(),
                 c.progress()+" · "+(title.equals("Scheduled AI research")?c.state.schedule:c.state.sync),
                 ()->{menu.dialog.dismiss();openResearch(c.pair,title);}));
             menu.show();
         }
-        void pairList(LinearLayout parent,int start,java.util.function.BiConsumer<LinearLayout,ResearchDashboard.Card> bind){
-            if(cards.size()-start<=12){
-                for(int i=start;i<cards.size();i++)bind.accept(parent,cards.get(i));
+        void pairList(LinearLayout parent,List<ResearchDashboard.Card> cards,java.util.function.BiConsumer<LinearLayout,ResearchDashboard.Card> bind){
+            if(cards.size()<=12){
+                for(int i=0;i<cards.size();i++)bind.accept(parent,cards.get(i));
                 return;
             }
             EditText filter=field("Search languages","");
@@ -3486,7 +3644,7 @@ public class MainActivity extends Activity {
                     list.removeAllViews();
                     String query=filter.getText().toString().trim().toLowerCase(Locale.ROOT);
                     int shown=0;
-                    for(int i=start;i<cards.size();i++){
+                    for(int i=0;i<cards.size();i++){
                         ResearchDashboard.Card item=cards.get(i);
                         if(!(item.pair.label()+" "+item.pair.id).toLowerCase(Locale.ROOT).contains(query))continue;
                         if(shown++==limit){add(list,link("Show more",()->{limit+=20;run();}));break;}
@@ -3496,6 +3654,8 @@ public class MainActivity extends Activity {
                 }
             }
             Matches matches=new Matches();
+            if(order.hidden(study.id))
+                for(int i=20;i<cards.size();i++)if(study.id.equals(cards.get(i).pair.id))matches.limit=i+1;
             watchField(filter,value->{matches.limit=20;matches.run();});matches.run();
         }
     }
@@ -3573,6 +3733,9 @@ public class MainActivity extends Activity {
         }
     }
     private void researchWords(ResearchIndex index){
+        if(!index.profile.id.equals(study.id)||!index.matches(prefs.getString("vocab","[]"),prefs.getString(study.key("batchHistory"),"[]"))){
+            researchTarget="Your words";showWords();return;
+        }
         base(2);dictionaryTab=3;batchScope=-1;showingReport=true;
         waitingMeanings=index.byScope.get(ResearchProgress.WAITING);
         LinearLayout col=scroll();
@@ -4359,7 +4522,11 @@ public class MainActivity extends Activity {
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener pilotListener=(store,key)->{
         if(study.key("batchHistory").equals(key))updateResearchTab();
-        if("vocab".equals(key)||study.key("batchHistory").equals(key))requestIndex(null,0);
+        if("vocab".equals(key)||study.key("batchHistory").equals(key)){
+            requestIndex(null,0);
+        }
+        if(dashboard!=null&&!installingSync&&key!=null&&("vocab".equals(key)||"batchHistory".equals(key)
+                ||key.endsWith(":batchHistory")||"studyPairs".equals(key)))dashboard.refresh();
         if("vocab".equals(key)&&!installingSync)requestSync(true);
     };
     private LinearLayout pilotOrigin;
@@ -4370,7 +4537,7 @@ public class MainActivity extends Activity {
         syncPhase=message;
         if(dashboard!=null&&dashboard.origin==body){
             if(!pilotBusy)dashboard.refresh();
-            else if(!dashboard.cards.isEmpty()&&!dashboard.syncing){dashboard.syncing=true;dashboard.render();}
+            else if(!dashboard.syncing)dashboard.updateStatus();
         }
         if(syncPanel!=null)syncPanel.render();
         if(overviewPanel!=null&&overviewPanel.box.isAttachedToWindow())overviewPanel.render();
@@ -4560,7 +4727,16 @@ public class MainActivity extends Activity {
     }
     private void refreshSyncedWords(){
         if(screen==2&&dashboard!=null)dashboard.refresh();
-        else if(screen==2&&(scheduleOpen||!showingReport&&batchScope<0&&dictionaryTab==3))showWords();
+        else if(screen==2&&scheduleOpen)showWords();
+        else if(screen==2&&!showingReport&&batchScope<0&&dictionaryTab==3){
+            // Keep the open workspace visible until its replacement is ready. Navigation retires this callback.
+            LinearLayout origin=body;
+            StudyProfile current=study;
+            requestIndex(null,0);
+            statusIo.execute(()->runOnUiThread(()->{
+                if(body==origin&&study==current&&screen==2&&researchDetail&&!isFinishing()&&!isDestroyed())showWords();
+            }));
+        }
         else{
             requestIndex(null,0);
             if(screen==2&&dictionaryTab==1&&visibleWordRows!=null&&visibleWordCount!=null)
@@ -7805,6 +7981,7 @@ public class MainActivity extends Activity {
                 }
             }
         }
+        else manager.scrollToPositionWithOffset(0,0);
         rv.addOnScrollListener(new RecyclerView.OnScrollListener(){
             @Override public void onScrolled(RecyclerView view,int dx,int dy){
                 if(visibleWordRows!=list)return;
@@ -7819,52 +7996,83 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private void showSaved(){
+    private RecyclerView savedRecycler(){
         RecyclerView rv=new RecyclerView(this);
         rv.setLayoutManager(new LinearLayoutManager(this));rv.setItemAnimator(null);
         rv.setClipToPadding(false);
         rv.setPadding(d(Design.INSET),d(Design.X2),d(Design.INSET),d(Design.X5));
+        return rv;
+    }
+    // Keep only the reusable controls. Word rows, selection, filters and listeners belong to each visit.
+    private final class SavedControls {
+        final String language=ui("Clear search");
+        final Configuration configuration=new Configuration(getResources().getConfiguration());
+        final RecyclerView rv=savedRecycler();
+        final EditText search;
+        final LinearLayout searchBar;
+        final FrameLayout viewport;
+        TextWatcher watcher;
+        SavedControls(){
+            LinearLayout controls=horizontal();
+            search=shelfSearch("Search personal dictionary","");
+            search.setContentDescription("Search vocabulary");
+            weight(controls,clearableSearch(search));
+            controls.addView(iconButton("sliders-horizontal","Sort and filter saved words",MainActivity.this::savedFilters));
+            searchBar=vertical();
+            searchBar.setPadding(d(Design.INSET),d(12),d(Design.INSET),d(10));
+            add(searchBar,controls);
+            // Measure the search inset once per layout. Scroll frames move only the overlay,
+            // keeping the recycler and the touch coordinate system stationary.
+            searchBar.setBackgroundColor(bg);
+            searchBar.setClickable(true);
+            searchBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            viewport=new FrameLayout(MainActivity.this){
+                @Override protected void onMeasure(int width,int height){
+                    measureChild(searchBar,width,height);
+                    int inset=searchBar.getMeasuredHeight()+d(Design.X2);
+                    if(rv.getPaddingTop()!=inset)
+                        rv.setPadding(rv.getPaddingLeft(),inset,rv.getPaddingRight(),rv.getPaddingBottom());
+                    super.onMeasure(width,height);
+                }
+            };
+            viewport.addView(rv,-1,-1);
+            viewport.addView(searchBar,-1,-2);
+        }
+        void detach(){
+            if(wordSearchPending!=null)mainHandler.removeCallbacks(wordSearchPending);
+            search.removeTextChangedListener(watcher);watcher=null;
+            search.clearFocus();searchBar.animate().cancel();searchBar.setTranslationY(0);searchBar.setVisibility(View.VISIBLE);
+            rv.stopScroll();rv.clearOnScrollListeners();rv.setAdapter(null);
+            ((ViewGroup)viewport.getParent()).removeView(viewport);
+        }
+    }
+    private void showSaved(){
         LinearLayout col=vertical();col.setFocusableInTouchMode(true);
         gap(col,3);
-        LinearLayout controls=horizontal();
         if(justImported!=null){
+            RecyclerView rv=savedRecycler();
+            LinearLayout controls=horizontal();
             body.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
             List<Integer> entries=justImported;justImported=null;
             weight(controls,text("Recently imported",Design.SECTION,ink,true));
             controls.addView(link("All saved",this::showWords));add(col,controls);divider(col);
             VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);list.replaceRows(entries);return;
         }
-        EditText search=shelfSearch("Search personal dictionary",wordQuery);
-        search.setContentDescription("Search vocabulary");
-        weight(controls,clearableSearch(search));
-        controls.addView(iconButton("sliders-horizontal","Sort and filter saved words",this::savedFilters));
-        LinearLayout searchBar=vertical();
-        searchBar.setPadding(d(Design.INSET),d(12),d(Design.INSET),d(10));
-        add(searchBar,controls);
-        // Measure the search inset once per layout. Scroll frames move only the overlay,
-        // keeping the recycler and the touch coordinate system stationary.
-        searchBar.setBackgroundColor(bg);
-        searchBar.setClickable(true);
-        searchBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        FrameLayout viewport=new FrameLayout(this){
-            @Override protected void onMeasure(int width,int height){
-                measureChild(searchBar,width,height);
-                int inset=searchBar.getMeasuredHeight()+d(Design.X2);
-                if(rv.getPaddingTop()!=inset)
-                    rv.setPadding(rv.getPaddingLeft(),inset,rv.getPaddingRight(),rv.getPaddingBottom());
-                super.onMeasure(width,height);
-            }
-        };
-        viewport.addView(rv,-1,-1);
-        viewport.addView(searchBar,-1,-2);
-        body.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
+        if(savedControls==null||!savedControls.configuration.equals(getResources().getConfiguration())
+                ||!savedControls.language.equals(ui("Clear search")))savedControls=new SavedControls();
+        RecyclerView rv=savedControls.rv;
+        EditText search=savedControls.search;
+        search.setTypeface(type().ui(wordQuery,false));
+        if(!TextUtils.equals(search.getText(),wordQuery))search.setText(wordQuery);
+        LinearLayout searchBar=savedControls.searchBar;
+        body.addView(savedControls.viewport,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout filters=new SharedMotion.Tabs(this,accent,-1);VocabularyAdapter list=new VocabularyAdapter(col);rv.setAdapter(list);TextView count=text("",Design.CAPTION,muted,false);visibleWordRows=list;visibleWordCount=count;for(String f:new String[]{"All","Due","Learning","Learned"}){TextView v=link(f,()->{});v.setTextSize(Design.LABEL);v.setPadding(0,0,0,0);stripTab(v,f.equals(wordFilter));v.setOnClickListener(w->{wordFilter=f;wordLimit=60;for(int n=0;n<filters.getChildCount();n++){TextView child=(TextView)filters.getChildAt(n);boolean active=child.getText().toString().equals(f);stripTab(child,active);}wordRows(list,count);rv.scrollToPosition(0);});weight(filters,v);}add(col,filters);gap(col,4);
         LinearLayout actions=horizontal();weight(actions,count);
         TextView sort=link(alphabetical?"A–Z":"Newest",()->sheetMenu("Sort saved words",
             new String[]{"Newest first","Alphabetical"},alphabetical?1:0,k->{alphabetical=k==1;showWords();}));
         sort.setContentDescription("Sort saved words, "+sort.getText());actions.addView(sort);
         add(col,actions);divider(col);
-        gap(col,4);col.requestFocus();search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int countChars){wordQuery=s.toString();wordLimit=60;if(wordSearchPending!=null)mainHandler.removeCallbacks(wordSearchPending);wordSearchPending=()->{if(screen==2&&visibleWordRows==list){wordRows(list,count);rv.scrollToPosition(0);}};mainHandler.postDelayed(wordSearchPending,120);}public void afterTextChanged(Editable e){}});wordRows(list,count);rememberWords(rv,list);
+        gap(col,4);col.requestFocus();search.addTextChangedListener(savedControls.watcher=new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int countChars){wordQuery=s.toString();wordLimit=60;if(wordSearchPending!=null)mainHandler.removeCallbacks(wordSearchPending);wordSearchPending=()->{if(screen==2&&visibleWordRows==list){wordRows(list,count);rv.scrollToPosition(0);}};mainHandler.postDelayed(wordSearchPending,120);}public void afterTextChanged(Editable e){}});wordRows(list,count);rememberWords(rv,list);
         if(searchShortcut!=null)followWordSearch(rv,list,searchBar,search,searchShortcut);
     }
     private void followWordSearch(RecyclerView rv,VocabularyAdapter list,View bar,EditText field,View shortcut){

@@ -35,11 +35,12 @@ public class ResearchScreenTest {
     return null;
  }
  void layout(View host){
-    host.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1481,View.MeasureSpec.AT_MOST));
-    host.layout(0,0,720,host.getMeasuredHeight());
+    int width=a.getResources().getConfiguration().screenWidthDp*2;
+    host.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1481,View.MeasureSpec.AT_MOST));
+    host.layout(0,0,width,host.getMeasuredHeight());
  }
  void save(View host,String name)throws Exception{
-    Bitmap b=Bitmap.createBitmap(720,host.getHeight(),Bitmap.Config.ARGB_8888);
+    Bitmap b=Bitmap.createBitmap(host.getWidth(),host.getHeight(),Bitmap.Config.ARGB_8888);
     host.draw(new Canvas(b));
     try(FileOutputStream out=new FileOutputStream(root.resolve(name+".png").toFile())){b.compress(Bitmap.CompressFormat.PNG,100,out);}
     b.recycle();
@@ -86,6 +87,109 @@ public class ResearchScreenTest {
     return null;
  }
  void back(){a.onBackPressed();spin();}
+ View description(View view,String label){
+    if(label.contentEquals(view.getContentDescription()==null?"":view.getContentDescription()))return view;
+    if(view instanceof ViewGroup g)for(int i=0;i<g.getChildCount();i++){
+        View found=description(g.getChildAt(i),label);if(found!=null)return found;
+    }
+    return null;
+ }
+ void settle()throws Exception{
+    for(int i=0;i<3;i++){
+        ((java.util.concurrent.ExecutorService)field("statusIo")).submit(()->{}).get(40,java.util.concurrent.TimeUnit.SECONDS);
+        spin();
+    }
+ }
+ void simulateCheck(boolean checking)throws Exception{
+    Field busy=MainActivity.class.getDeclaredField("pilotBusy");busy.setAccessible(true);
+    Field sync=MainActivity.class.getDeclaredField("syncState");sync.setAccessible(true);
+    sync.set(a,checking?invoke("pilotPrefs",new Class[0]):null);busy.setBoolean(a,checking);
+    invoke("refreshSyncStatus",new Class[]{String.class},checking?"Checking":"");
+ }
+ void drag(String pair,int direction,boolean cancel)throws Exception{
+    layout(home());
+    View v=description(home(),"Reorder "+pair);assertNotNull(pair,v);
+    assertTrue(v.isFocusable()&&v.getWidth()>=96&&v.getHeight()>=96);
+    long now=android.os.SystemClock.uptimeMillis();
+    for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE,cancel?MotionEvent.ACTION_CANCEL:MotionEvent.ACTION_UP}){
+        MotionEvent event=MotionEvent.obtain(now,now+10,action,32,action==0?42:42+direction*1200,0);
+        assertTrue(v.dispatchTouchEvent(event));event.recycle();
+        if(action==MotionEvent.ACTION_MOVE){
+            simulateCheck(true);simulateCheck(false);settle();
+            assertSame(v,description(home(),"Reorder "+pair));
+        }
+    }
+    for(int i=0;i<5;i++)spin();
+ }
+ @Test @Config(sdk=35,qualifiers="w320dp-h700dp-xhdpi")
+ public void preferencesAndNavigation()throws Exception{
+    var prefs=RuntimeEnvironment.getApplication().getSharedPreferences("lingua",0);
+    prefs.edit().putBoolean("settings:autoUpdates",false).putStringSet("studyPairs",new java.util.HashSet<>(java.util.Arrays.asList("th:en","fr:en","de:en","si:en"))).commit();
+    var ctl=Robolectric.buildActivity(MainActivity.class).setup();a=ctl.get();
+    invoke("showWords",new Class[0]);hit("Research",false);waitFor("Reorder",false);
+    assertEquals("th:en\nfr:en\nde:en\nsi:en",prefs.getString(DictionaryOrder.ORDER,""));
+    description(home(),"Add dictionary").performClick();waitFor("Language you’re learning",true);
+    ShadowDialog.getLatestDialog().dismiss();
+    description(home(),"Scheduled AI research").performClick();waitFor("Choose a dictionary",true);
+    ShadowDialog.getLatestDialog().dismiss();
+    hit("Reorder",false);snap("handles");
+    drag("Thai → English",1,false);
+    assertTrue(prefs.getString(DictionaryOrder.ORDER,"").startsWith("fr:en\nde:en\nth:en"));
+    drag("German → English",-1,false);
+    drag("French → English",1,true);
+    assertEquals("de:en\nfr:en\nth:en\nsi:en",prefs.getString(DictionaryOrder.ORDER,""));
+    View grip=description(home(),"Reorder German → English");
+    var actions=grip.createAccessibilityNodeInfo().getActionList();
+    int later=actions.stream().filter(action->"Move later".equals(action.getLabel())).findFirst().get().getId();
+    assertTrue(grip.performAccessibilityAction(later,null));
+    hit("Done",false);
+    String saved=prefs.getString(DictionaryOrder.ORDER,"");
+    assertTrue(saved.startsWith("fr:en\nde:en\nth:en"));
+    simulateCheck(true);
+    hit("Personal",false);settle();
+    simulateCheck(false);
+    hit("Research",false);waitFor("Reorder",false);
+    assertEquals(saved,prefs.getString(DictionaryOrder.ORDER,""));
+    View active=waitFor("Thai → English  ACTIVE",false);
+    while(!active.isLongClickable())active=(View)active.getParent();
+    active.performLongClick();spin();
+    assertTrue(prefs.getStringSet(DictionaryOrder.HIDDEN,null).contains("th:en"));
+    description(home(),"Options for German → English").performClick();
+    hit("Hide in More dictionaries",true);
+    assertEquals(3,prefs.getStringSet(DictionaryOrder.HIDDEN,null).size());
+    hit("Thai → English  ACTIVE",false);waitFor("Your words",false);
+    hit("‹  All dictionaries",false);waitFor("Thai → English  ACTIVE",false);
+    assertTrue(((StudyProfile)field("study")).thai());
+    ctl.pause().stop().destroy();
+    prefs.edit().putStringSet("studyPairs",new java.util.HashSet<>(java.util.Arrays.asList("ar:en","th:en","fr:en","de:en","si:en"))).commit();
+    ctl=Robolectric.buildActivity(MainActivity.class).setup();a=ctl.get();
+    invoke("showWords",new Class[0]);hit("Research",false);waitFor("Thai → English  ACTIVE",false);
+    assertEquals(saved+"\nar:en",prefs.getString(DictionaryOrder.ORDER,""));
+    RuntimeEnvironment.setFontScale(1.5f);invoke("showWords",new Class[0]);settle();
+    View more=waitFor("More dictionaries  3",false);
+    ScrollView scroller=(ScrollView)panorama(home()).getParent().getParent();
+    android.graphics.Rect bounds=new android.graphics.Rect();
+    more.getDrawingRect(bounds);scroller.offsetDescendantRectToMyCoords(more,bounds);
+    scroller.scrollTo(0,bounds.top-30);
+    snap("hidden");
+    TextView label=(TextView)waitFor("Thai → English  ACTIVE",false);
+    assertTrue(label.isShown());assertTrue(label.getLayout().getLineCount()>1);
+    assertEquals(label.getLayout().getLineForOffset(label.length()-1),label.getLayout().getLineForOffset(label.length()-6));
+    assertEquals(0,label.getLayout().getEllipsisCount(label.getLineCount()-1));
+    for(String lang:new String[]{"German","Sinhala","Thai"})description(home(),"Show "+lang+" → English again").performClick();
+    assertTrue(prefs.getStringSet(DictionaryOrder.HIDDEN,null).isEmpty());
+    assertNull(find(home(),"More dictionaries  1"));
+    var other=new StudyProfile("si","en");
+    prefs.edit().putString(other.key("batchHistory"),"[{}]").commit();
+    invoke("refreshSyncedWords",new Class[0]);settle();
+    assertEquals(saved+"\nar:en",prefs.getString(DictionaryOrder.ORDER,""));
+    assertTrue(((StudyProfile)field("study")).thai());
+    hit("Sinhala → English",false);waitFor("Your words",false);
+    invoke("refreshSyncedWords",new Class[0]);back();settle();
+    assertNotNull(find(home(),"Sinhala → English  ACTIVE"));
+    assertEquals(saved+"\nar:en",prefs.getString(DictionaryOrder.ORDER,""));
+    ctl.pause().stop().destroy();
+ }
  @Test public void exercise()throws Exception{
     Files.createDirectories(root);
     var prefs=RuntimeEnvironment.getApplication().getSharedPreferences("lingua",0);
@@ -98,9 +202,9 @@ public class ResearchScreenTest {
       .putString("vocab",all.toString()).putStringSet("studyPairs",new java.util.HashSet<>(java.util.Arrays.asList("si:en","pi:en","es:en","fr:en","it:en","ja:en","de:en"))).commit();
     var ctl=Robolectric.buildActivity(MainActivity.class).setup();a=ctl.get();
     invoke("showWords",new Class[0]);hit("Research",false);
-    waitFor("More dictionaries (5)  ·  1 with work  ▾",false);
+    waitFor("More dictionaries  5",false);
     snap("dashboard");
-    hit("More dictionaries (5)  ·  1 with work  ▾",false);
+    hit("More dictionaries  5",false);
 
     // Empty, disconnected workspace and explicit pair selection.
     hit("French → English",false);waitFor("Save your first word",false);
@@ -140,7 +244,7 @@ public class ResearchScreenTest {
     assertTrue(instructions.contains("W0-1")&&instructions.contains("only_synthetic_workbook_id"));
     assertTrue(sync.contains("scheduleCopied"));assertFalse(sync.getBoolean("scheduleConfirmed",false));
     back();waitFor("Your words",false);invoke("dictionarySync",new Class[0]);waitFor("Receive changes",true);
-    ShadowDialog.getLatestDialog().dismiss();back();waitFor("More dictionaries (5)  ·  1 with work  ▴",false);
+    ShadowDialog.getLatestDialog().dismiss();back();waitFor("More dictionaries  5",false);
 
     // Exercise the native review sheet without committing a change.
     hit("Thai → English",false);waitFor("Your words",false);
