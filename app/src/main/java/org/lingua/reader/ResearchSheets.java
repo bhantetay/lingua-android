@@ -31,6 +31,19 @@ final class ResearchSheets {
             "/values/Dictionary%21A1%3AAL1501?valueRenderOption=FORMULA":"/values:batchUpdate");
         return send("https://sheets.googleapis.com/v4/spreadsheets"+path,token,payload);
     }
+    static RemovalReasons removalReasons(String token,String id){
+        try{
+            if(token==null||token.isEmpty()||!id.matches("[a-zA-Z0-9_-]{20,120}"))throw new IOException();
+            StringBuilder path=new StringBuilder("https://sheets.googleapis.com/v4/spreadsheets/").append(id)
+                .append("?fields=sheets(data(startColumn,startRow,rowData(values(userEnteredValue(stringValue),note))))");
+            for(String col:new String[]{"A","C","S","AK","AL"})
+                path.append("&ranges=%27Lingua%20archive%27%21").append(col).append("2%3A").append(col);
+            return RemovalReasons.read(send(path.toString(),token,null));
+        }catch(IOException|JSONException unavailable){
+            // An older workbook may have no archive. Keep restore and review available.
+            return RemovalReasons.unavailable();
+        }
+    }
     // Preserve the verified cells before clearing a retired slot. A retry after
     // a lost response recognises the identical archived row, including its key.
     static void archive(String token,String id,JSONArray retired)throws Exception{
@@ -129,7 +142,7 @@ final class ResearchSheets {
         }
         throw new DictionarySync.Conflict();
     }
-    private static JSONObject send(String url,String token,JSONObject payload)throws Exception{
+    private static JSONObject send(String url,String token,JSONObject payload)throws IOException,JSONException{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         try{
             c.setInstanceFollowRedirects(false);

@@ -316,7 +316,7 @@ final class ResearchBatch {
                 result.compare(index,entry,group.rows);
                 if(result.changes.size()>before&&phrases.originals.containsKey(index)){
                     ResearchFile.Proposal p=result.changes.get(before);
-                    result.changes.set(before,new ResearchFile.Proposal(index,phrases.originals.get(index),p.after));
+                    result.changes.set(before,new ResearchFile.Proposal(index,phrases.originals.get(index),p.after,p.removals));
                 }
             }
             else{
@@ -354,8 +354,10 @@ final class ResearchBatch {
         for(String k:new String[]{"word","source","target"})
             if(!safe(row.getString(k)).equals(v[column++]))throw new IOException("Word or language changed.");
         if("Remove".equalsIgnoreCase(v[15].trim())){
-            if(v[6].trim().isEmpty()||v[6].trim().equals("-"))throw new IOException("Missing reason for removal.");
-            return row.put("removeSense",true);
+            String why=v[6].trim();
+            if(why.isEmpty()||why.matches("[-–—]+"))throw new IOException("Missing reason for removal.");
+            if(why.length()>8000)throw new IOException("Keep the removal reason under 8,000 characters.");
+            return row.put("removeSense",true).put("definition",why);
         }
         for(String k:FIELDS){
             String value=v[column++].trim();

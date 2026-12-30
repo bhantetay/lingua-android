@@ -4404,7 +4404,9 @@ public class MainActivity extends Activity {
                     wire.check();
                     SyncExchange plan=new SyncExchange(id,pair,full,receive,original,new JSONArray(linked),previous,wire.read(),
                         new JSONObject(state.getString("skips","{}")),new JSONObject(decisions.isEmpty()?"{}":decisions),
-                        new JSONObject(state.getString("pendingMoves","{}")));
+                        new JSONObject(state.getString("pendingMoves","{}")),()->{
+                            wire.check();return ResearchSheets.removalReasons(token,id);
+                        });
                     if(plan.downloaded>0)syncing("Receiving "+plan.downloaded+(plan.downloaded==1?" change":" changes"));
                     if(plan.hasWrites())syncing("Sending "+plan.sent+(plan.sent==1?" change":" changes"));
                     if(plan.moves.length()>0){
@@ -4618,7 +4620,8 @@ public class MainActivity extends Activity {
                 check.setOnClickListener(v->choose(c,check.isChecked()?ReviewQueue.USE:"",null));
                 row.addView(check,d(48),d(48));
                 String gloss=c.sheet.optString(2);
-                if(!c.added()&&!c.phone.optString(2).equals(gloss))gloss=c.phone.optString(2)+"  →  "+(gloss.isEmpty()?"Remove":gloss);
+                if(c.removal)gloss=c.removalGloss();
+                else if(!c.added()&&!c.phone.optString(2).equals(gloss))gloss=c.phone.optString(2)+"  →  "+(gloss.isEmpty()?"Remove":gloss);
                 TextView main=text(gloss,15,ink,true);main.setMaxLines(2);main.setEllipsize(TextUtils.TruncateAt.END);add(copy,main);
                 String detail=c.key().endsWith("-1")?"New word":"New meaning";
                 if(!c.added()){
@@ -4633,10 +4636,16 @@ public class MainActivity extends Activity {
                     }
                     detail=fields.toString();
                 }
-                if(c.removal)detail=c.fromSheet()?"Removed in Sheets":"Removed on phone";
+                if(c.removal)detail=c.removalEvent();
                 if(c.row>0||c.removal)detail=c.where()+" · "+detail;
                 if(queue.splits(c))detail="Separate entry from "+c.phone.optString(0);
                 gap(copy,2);add(copy,text(detail,13,muted,false));
+                if(c.removal){
+                    String why=c.explanation();
+                    int source=EntryExtras.trailingSource(why);
+                    if(source>0)why=why.substring(0,source).trim();
+                    gap(copy,4);add(copy,text(clip(why,160),13,ink,false));
+                }
                 if(!c.error.isEmpty())add(copy,text(c.error,13,ink,false));
                 TextView badge=text("",13,accent,true);badges.put(c,badge);add(copy,badge);
                 weight(row,copy);space(row,10);row.addView(new Glyph("next",muted),d(18),d(18));
@@ -4697,8 +4706,10 @@ public class MainActivity extends Activity {
             LinearLayout box=studioForm();
             if(c.removal){
                 JSONArray kept=c.fromSheet()?c.phone:c.sheet;
-                add(box,sectionTitle(c.where()+" · "+(c.fromSheet()?"Removed in Sheets":"Removed on phone")));
-                gap(box,10);
+                add(box,sectionTitle(c.where()+" · "+c.removalEvent()));
+                gap(box,12);add(box,text("Why this removal?",Design.LABEL,accent,true));
+                originNote(box,c.explanation());
+                gap(box,10);divider(box);gap(box,10);
                 add(box,text(c.fromSheet()?"Remove this meaning here or send the phone copy back to Sheets. Removing the last meaning also removes the entry and its private notes.":
                     "Restore the word from Sheets or archive and clear its linked rows. These meanings are decided together.",14,muted,false));
                 if(c.conflict)add(box,text("The surviving copy also changed.",14,ink,true));
@@ -4779,7 +4790,10 @@ public class MainActivity extends Activity {
                 (phone>0?" This replaces the previous spreadsheet undo. Remove new words individually.":"");
             for(ReviewQueue.Change c:queue.changes)if(selected(c)&&queue.splits(c))
                 message+="\n\nMove “"+c.word()+"” to its own dictionary entry and assign a new Sense ID in Sheets. The other meanings stay with “"+c.phone.optString(0)+"”.";
-            confirmSheet("Apply your choices?",message,removeHere+removeThere>0?"Confirm removals":"Confirm",()->{
+            RemovalSummary reasons=new RemovalSummary();
+            for(ReviewQueue.Change c:queue.changes)if(c.deletes(draft))
+                reasons.include(c.word(),c.removalGloss(),c.removalEvent()+"\n"+c.explanation());
+            confirmSheet("Apply your choices?",message+reasons.preview(),removeHere+removeThere>0?"Confirm removals":"Confirm",()->{
                 if(!valid()||pilotBusy||!state.getBoolean("notes",false)){toast("Reopen the review to check the latest changes");return;}
                 validating=draft.toString();dialog.dismiss();preparePilot(false);
             });
@@ -5076,6 +5090,11 @@ public class MainActivity extends Activity {
                     add(col,text(change,Design.BODY,ink,true));gap(col,6);
                 }
             }
+            RemovalSummary reasons=researchRemovals(result,null);
+            if(reasons.count>0){
+                add(col,text(unit(reasons.count,"proposed removal","proposed removals"),Design.LABEL,accent,true));
+                add(col,text(reasons.preview().trim(),Design.BODY,ink,false));gap(col,12);
+            }
             add(col,text("Only ready words will be saved. Review them to choose a smaller selection.",13,muted,false));
             if(!result.related.isEmpty()||!result.clarified.isEmpty())add(col,text(result.related.size()+" related entries · "+result.clarified.size()+" distinctions",13,muted,false));
             String commit=(result.delivery.isEmpty()?"Import ":"Save ")+unit(ready,"word","words");
@@ -5083,7 +5102,7 @@ public class MainActivity extends Activity {
                 if(!researchCurrent(snapshot))return;
                 Set<Integer> all=new HashSet<>();
                 for(ResearchFile.Proposal item:result.changes)all.add(item.index);
-                dialog.dismiss();applyResearch(snapshot,result,all);
+                confirmResearch(snapshot,result,all,dialog::dismiss);
             });
         }
     }
@@ -5127,9 +5146,10 @@ public class MainActivity extends Activity {
             this.changes=result.changes;
             apply=action("Apply",true,()->{
                 if(selected.isEmpty())return;
-                dialog.dismiss();
-                if(received!=null)received.dismiss();
-                applyResearch(snapshot,result,new HashSet<>(selected));
+                confirmResearch(snapshot,result,new HashSet<>(selected),()->{
+                    dialog.dismiss();
+                    if(received!=null)received.dismiss();
+                });
             });
         }
         void show(){
@@ -5233,6 +5253,10 @@ public class MainActivity extends Activity {
                     Map.Entry<String,String> match=change.shared.entrySet().iterator().next();
                     definition="Also translated as “"+match.getKey()+"” · "+match.getValue();
                 }
+                if(!change.removals.isEmpty()){
+                    Map.Entry<String,String> firstRemoval=change.removals.entrySet().iterator().next();
+                    definition="Remove “"+change.removedGloss(firstRemoval.getKey())+"” · "+firstRemoval.getValue();
+                }
                 note.setText(definition);note.setVisibility(definition.isEmpty()?GONE:VISIBLE);
                 check.setContentDescription("Include "+word);
                 check.setOnCheckedChangeListener(null);check.setChecked(selected.contains(change.index));
@@ -5293,6 +5317,10 @@ public class MainActivity extends Activity {
             }
             nav.addView(arrow(false));weight(nav,title);nav.addView(arrow(true));
             add(form,nav);gap(form,16);divider(form);
+            for(Map.Entry<String,String> removal:change.removals.entrySet()){
+                gap(form,16);add(form,text("Proposed removal · "+change.removedGloss(removal.getKey()),Design.SECTION,accent,true));
+                originNote(form,removal.getValue());gap(form,16);divider(form);
+            }
             String pos=entry.optString("classification");
             List<String> senses=ResearchFile.senses(entry);
             if(senses.isEmpty())researchNote(form,"Part of speech",pos);
@@ -5378,6 +5406,34 @@ public class MainActivity extends Activity {
             });
             add(form,row);add(form,body);divider(form);
         }
+    }
+    // Keep confirmation sheets bounded. Individual comparison pages show every reason in full.
+    private static final class RemovalSummary {
+        int count;
+        final StringBuilder lines=new StringBuilder();
+        void include(String word,String gloss,String explanation){
+            if(++count<=10)lines.append("\n\n").append(clip(word,100)).append(" · ").append(clip(gloss,150))
+                .append("\n").append(clip(explanation,400));
+        }
+        String preview(){
+            return lines.toString()+(count>10?"\n\n"+(count-10)+" more. Open the individual entries to review all reasons.":"");
+        }
+    }
+    private RemovalSummary researchRemovals(ResearchBatch.Result result,Set<Integer> selected){
+        RemovalSummary out=new RemovalSummary();
+        for(ResearchFile.Proposal p:result.changes)if(selected==null||selected.contains(p.index))
+            for(Map.Entry<String,String> r:p.removals.entrySet())
+                out.include(p.before.optString("word"),p.removedGloss(r.getKey()),r.getValue());
+        return out;
+    }
+    private void confirmResearch(String snapshot,ResearchBatch.Result result,Set<Integer> selected,Runnable close){
+        Runnable save=()->{
+            if(!researchCurrent(snapshot)){toast("Dictionary changed. Review again.");return;}
+            close.run();applyResearch(snapshot,result,selected);
+        };
+        RemovalSummary reasons=researchRemovals(result,selected);
+        if(reasons.count==0)save.run();
+        else confirmSheet("Confirm removals?", "Saving this selection removes "+unit(reasons.count,"meaning","meanings")+"."+reasons.preview(),"Save changes",save);
     }
     private void applyResearch(String snapshot,ResearchBatch.Result result,Set<Integer> selected){
         LinearLayout origin=body;

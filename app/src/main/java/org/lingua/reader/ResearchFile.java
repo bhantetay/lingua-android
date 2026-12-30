@@ -170,7 +170,14 @@ final class ResearchFile {
         final int index;
         final JSONObject before,after;
         final Map<String,String> shared=new LinkedHashMap<>();
-        Proposal(int index,JSONObject before,JSONObject after){this.index=index;this.before=before;this.after=after;}
+        final Map<String,String> removals;
+        Proposal(int index,JSONObject before,JSONObject after){this(index,before,after,Collections.emptyMap());}
+        Proposal(int index,JSONObject before,JSONObject after,Map<String,String> removals){
+            this.index=index;this.before=before;this.after=after;this.removals=removals;
+        }
+        String removedGloss(String meaning){
+            return EntryText.gloss(meaning,detail(before,meaning).optString("qualifier"));
+        }
     }
     static List<Proposal> parse(String text,JSONArray vocab)throws Exception{
         ResearchBatch.Result result=review(text,vocab);
@@ -273,12 +280,16 @@ final class ResearchFile {
             roles.add(role(old,sense));
         }
         Set<Integer> removed=new HashSet<>();
+        Map<String,String> reasons=new LinkedHashMap<>();
         for(Map.Entry<Integer,JSONObject> pair:group.entrySet()){
             JSONObject row=pair.getValue();int slot=pair.getKey()-1;
             if(slot>meanings.size()||!rev.equals(row.getString("revision")))throw new IOException("Entry changed. Export again.");
             for(String k:new String[]{"word","source","target"})if(!row.getString(k).equals(old.optString(k)))throw new IOException("Headword mismatch.");
             if(row.optBoolean("removeSense")){
                 if(slot>=meanings.size())throw new IOException("Unknown sense.");
+                String reason=row.getString("definition"),extra=row.optString("researchNotes").trim();
+                if(!extra.isEmpty()&&!extra.equals(reason))reason+="\n"+extra;
+                reasons.put(meanings.get(slot),reason);
                 removed.add(slot);
                 continue;
             }
@@ -347,7 +358,7 @@ final class ResearchFile {
         next.put("senseDetails",details).put("meaning",String.join("\n",remaining)).put("preferredMeaning",remaining.get(0));
         if(revision(next).equals(rev))return null;
         ResearchProgress.complete(old,next,completed);
-        return new Proposal(index,old,next);
+        return new Proposal(index,old,next,reasons);
     }
     static String overlaps(JSONArray entries){
         Map<String,Set<String>> groups=new LinkedHashMap<>();

@@ -1,6 +1,4 @@
-Spoken and written Sinhala
-Choose Sinhala to use its research instructions. Expand Spoken & written Sinhala on supported meanings to see how a form is used, a counterpart when available and its sources.
-Word origins and regional usage
-Standard and Deep check both. Different meanings can keep their own histories, local usage and citations when you sync. Dictionary entries now sit against the tab bar.
-The Old Library at dusk
-The sunbeam fades at the horizon. Room lighting catches up after a pause, even when dust is still or the page is crowded.
+Why a meaning was removed
+Dictionary sync shows the archived explanation when it matches the missing meaning. Tap a removal to read the full note and compare the surviving copy.
+Review research removals
+See which meaning a research reply proposes to remove and why. Confirm the removals before saving your selected words.

@@ -61,8 +61,10 @@ public class ResearchJsonTest {
         JSONObject payload=new JSONObject().put("words",new JSONArray().put(reordered));
         ResearchBatch.Result sorted=ResearchBatch.review(payload.toString(),entries);
         assert sorted.changes.get(0).after.getString("preferredMeaning").equals("interpret");
-        move.put("status","Remove");
-        assert ResearchBatch.review(payload.toString(),entries).changes.get(0).after.getString("meaning").equals("read");
+        move.put("status","Remove").put("definition","Duplicate of read").put("researchNotes","Evidence https://example.org/read");
+        ResearchFile.Proposal removal=ResearchBatch.review(payload.toString(),entries).changes.get(0);
+        assert removal.after.getString("meaning").equals("read");
+        assert removal.removals.get("interpret").equals("Duplicate of read\nEvidence https://example.org/read");
         move.put("status","Replace").getJSONArray("examples").remove(2);
         ResearchBatch.Result incomplete=ResearchBatch.review(payload.toString(),entries);
         assert incomplete.issues.get(0).reason.contains("interpret")&&incomplete.changes.isEmpty();

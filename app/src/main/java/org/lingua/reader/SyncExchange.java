@@ -43,6 +43,15 @@ final class SyncExchange {
     }
     SyncExchange(String book,StudyProfile pair,boolean full,boolean receive,String vocabulary,JSONArray priorIds,
                  JSONArray baseline,JSONArray remote,JSONObject skips,JSONObject decisions,JSONObject pending)throws Exception{
+        this(book,pair,full,receive,vocabulary,priorIds,baseline,remote,skips,decisions,pending,null);
+    }
+    private final RemovalReasons.Source archive;
+    private final List<Change> reviewedNotes=new ArrayList<>();
+    SyncExchange(String book,StudyProfile pair,boolean full,boolean receive,String vocabulary,JSONArray priorIds,
+                 JSONArray baseline,JSONArray remote,JSONObject skips,JSONObject decisions,JSONObject pending,
+                 RemovalReasons.Source archive)throws Exception{
+        this.archive=archive;
+        RemovalReasons reasons=null;
         this.book=book;this.pair=pair;this.remote=remote;this.receive=receive;
         draft=decisions;previousSkips=skips;
         entries=new JSONArray(vocabulary);
@@ -122,8 +131,12 @@ final class SyncExchange {
             if(phoneGone||old!=null&&!SheetSlots.cleared(old)&&SheetSlots.cleared(sheet)){
                 Integer at=index.get(ids.optString(slot(key)));
                 String context=at==null?"":entries.getJSONObject(at).toString();
+                if(!phoneGone&&archive!=null&&reasons==null)reasons=archive.load();
                 Change item=new Change(book,pair.id,phone,sheet,new JSONArray(),phoneGone?!old.toString().equals(sheet.toString()):
-                        !old.toString().equals(phone.toString()),row,true,context);
+                        !old.toString().equals(phone.toString()),row,true,context,
+                        phoneGone||reasons==null?"":reasons.explanation(phone));
+                if(!phoneGone&&reasons!=null&&(USE.equals(item.choice(draft))||KEEP.equals(item.choice(draft))))
+                    reviewedNotes.add(item);
                 groups.computeIfAbsent(slot(key),x->new ArrayList<>()).add(item);
                 continue;
             }
@@ -465,6 +478,11 @@ final class SyncExchange {
     // Never submit a plan made for a different physical order or a newer remote revision.
     void transfer(Transport wire)throws Exception{
         if(!hasWrites()&&decided==0&&downloaded==0)return;
+        if(!reviewedNotes.isEmpty()){
+            wire.check();
+            RemovalReasons fresh=archive.load();
+            for(Change c:reviewedNotes)if(!fresh.explanation(c.phone).equals(c.reason))throw new Changed();
+        }
         JSONArray retired=DictionarySync.retired(beforeWrite,afterWrite);
         if(retired.length()>1){
             wire.check();

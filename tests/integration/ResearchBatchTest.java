@@ -166,7 +166,12 @@ public class ResearchBatchTest {
         reject(compact.replace("\tread\t","\tof\t").replace("of\thttps","our home\thttps"),entries);
         reject(compact.replace("Ready","Remove"),entries);
         String deleteSecond=compact.replace(cells[0].substring(1),lines[2].split("\t")[0].substring(1)).replace("Ready","Remove");
-        assert ResearchBatch.review(compact+"\n"+deleteSecond,entries).changes.get(0).after.getString("meaning").equals("read");
+        String why="Duplicate of the first meaning.";
+        String definition=deleteSecond.split("\t")[6];
+        ResearchFile.Proposal removal=ResearchBatch.review(compact+"\n"+deleteSecond.replace(definition,why),entries).changes.get(0);
+        assert removal.after.getString("meaning").equals("read")&&!removal.after.toString().contains(why);
+        assert removal.removals.size()==1&&why.equals(removal.removals.get("study"));
+        reject(compact+"\n"+deleteSecond.replace(definition,"-"),entries);
         assert ResearchBatch.review(compact.replace("Ready","Replace"),entries).changes.size()==1;
         JSONObject base=ResearchBatch.review(compact,entries).changes.get(0).after;
         assert ResearchFile.detail(base,"read").getString("breakdown").equals(standard[33]);

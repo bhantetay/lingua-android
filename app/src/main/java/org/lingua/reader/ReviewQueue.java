@@ -10,7 +10,7 @@ final class ReviewQueue {
     static final int LAST=DictionarySync.HEADER.length-1;
     static final String USE="use",KEEP="keep",EDIT="edit",SKIP="skip",LATER="later";
     static final class Change {
-        final String version;
+        final String version,reason;
         final JSONArray phone,sheet,fields;
         final boolean conflict;
         final boolean removal;
@@ -21,7 +21,11 @@ final class ReviewQueue {
         }
         Change(String workbook,String scope,JSONArray phone,JSONArray sheet,JSONArray fields,boolean conflict,
                int row,boolean removal,String context)throws Exception{
-            this.row=row;this.removal=removal;
+            this(workbook,scope,phone,sheet,fields,conflict,row,removal,context,"");
+        }
+        Change(String workbook,String scope,JSONArray phone,JSONArray sheet,JSONArray fields,boolean conflict,
+               int row,boolean removal,String context,String reason)throws Exception{
+            this.row=row;this.removal=removal;this.reason=reason;
             this.phone=phone;this.sheet=sheet;this.fields=fields;this.conflict=conflict;
             MessageDigest hash=MessageDigest.getInstance("SHA-256");
             for(String str:new String[]{workbook,scope,phone.toString(),sheet.toString(),fields.toString()}){
@@ -29,16 +33,20 @@ final class ReviewQueue {
             }
             // Old blanket approvals of blank fields must never authorise a deletion.
             if(removal)hash.update(("removal:"+context).getBytes(StandardCharsets.UTF_8));
+            if(removal&&!reason.isEmpty()){
+                hash.update((byte)0);
+                hash.update(((row>0?"cleared:":"missing:")+reason).getBytes(StandardCharsets.UTF_8));
+            }
             version=Base64.getUrlEncoder().withoutPadding().encodeToString(hash.digest());
         }
         private Change(JSONObject data)throws JSONException{
-            row=data.optInt("row");removal=data.optBoolean("removal");
+            reason=data.optString("reason");row=data.optInt("row");removal=data.optBoolean("removal");
             phone=data.getJSONArray("p");sheet=data.getJSONArray("s");fields=data.getJSONArray("f");
             version=data.getString("v");conflict=data.optBoolean("conflict");error=data.optString("error");
         }
         JSONObject json()throws JSONException{
             return new JSONObject().put("p",phone).put("s",sheet).put("f",fields).put("v",version)
-                .put("conflict",conflict).put("error",error).put("row",row).put("removal",removal);
+                .put("conflict",conflict).put("error",error).put("row",row).put("removal",removal).put("reason",reason);
         }
         boolean added(){return phone.length()==0;}
         String key(){return sheet.optString(LAST);}
@@ -46,6 +54,19 @@ final class ReviewQueue {
         boolean fromSheet(){return removal&&SheetSlots.cleared(sheet);}
         String word(){return fromSheet()?phone.optString(0):sheet.optString(0);}
         String where(){return row>0?"Row "+row:key();}
+        String removalGloss(){
+            JSONArray kept=fromSheet()?phone:sheet;
+            return EntryText.gloss(kept.optString(2),kept.optString(18));
+        }
+        String removalEvent(){
+            if(!fromSheet())return "Missing on phone";
+            return row>0?"Cleared in Sheets":"Sense ID missing from Sheets";
+        }
+        String explanation(){
+            if(!fromSheet())return "No reason was recorded on this phone.";
+            return reason.isEmpty()?"No reason is saved in this review. Sync again to check the archive.":reason;
+        }
+        boolean deletes(JSONObject draft){return removal&&(fromSheet()?USE:KEEP).equals(choice(draft));}
         String useLabel(){return fromSheet()?"Remove from phone":"Restore on phone";}
         String keepLabel(){return fromSheet()?"Restore in Sheets":"Remove from Sheets";}
         boolean sensitive(){
