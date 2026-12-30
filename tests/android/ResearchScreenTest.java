@@ -152,9 +152,15 @@ public class ResearchScreenTest {
     assertEquals(saved,prefs.getString(DictionaryOrder.ORDER,""));
     View active=waitFor("Thai → English  ACTIVE",false);
     while(!active.isLongClickable())active=(View)active.getParent();
-    active.performLongClick();spin();
+    assertNull(description(home(),"Options for Thai → English"));
+    assertTrue(active.performLongClick());spin();
+    assertFalse(prefs.getStringSet(DictionaryOrder.HIDDEN,null).contains("th:en"));
+    waitFor("Reorder dictionaries",true);
+    hit("Hide in More dictionaries",true);
     assertTrue(prefs.getStringSet(DictionaryOrder.HIDDEN,null).contains("th:en"));
-    description(home(),"Options for German → English").performClick();
+    View german=waitFor("German → English",false);
+    while(!german.isLongClickable())german=(View)german.getParent();
+    assertTrue(german.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,null));
     hit("Hide in More dictionaries",true);
     assertEquals(3,prefs.getStringSet(DictionaryOrder.HIDDEN,null).size());
     hit("Thai → English  ACTIVE",false);waitFor("Your words",false);

@@ -3616,8 +3616,10 @@ public class MainActivity extends Activity {
                 restore.setTextSize(12);restore.setMaxWidth(d(100));restore.setContentDescription("Show "+card.pair.label()+" again");
                 row.addView(restore);
             }else if(!reordering){
-                open.setOnLongClickListener(v->{changeVisibility(card,true);return true;});
-                row.addView(iconButton("more","Options for "+card.pair.label(),()->options(card)));
+                open.setOnLongClickListener(v->{options(card);return true;});
+                androidx.core.view.ViewCompat.replaceAccessibilityAction(open,
+                    androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+                    "Dictionary options",(v,args)->v.performLongClick());
             }
             add(slot,row);add(parent,slot);
         }
