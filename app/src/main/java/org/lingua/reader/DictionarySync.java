@@ -282,6 +282,10 @@ final class DictionarySync {
         return data;
     }
     // Check at the write boundary so a malformed legacy row can still receive a repair.
+    static void checkPali(String usage,String where)throws Conflict{
+        try{PaliUsage.validate(usage);}
+        catch(java.io.IOException invalid){throw new Conflict(where+" · "+invalid.getMessage());}
+    }
     private static void checkReading(JSONArray row,int c)throws Exception{
         if((c==1||c==7||c==24||c==28)&&ReadingQuality.invalid(row.optString(0),row.optString(c)))
             throw new Conflict("Invalid pronunciation. Check the reading in the dictionary or spreadsheet.");
@@ -343,6 +347,7 @@ final class DictionarySync {
                     throw new Conflict(where+" changed on both sides. Compare this entry before syncing.");
                 if(value.trim().startsWith("=")||value.length()>limit(c)||!(sheet.get(c) instanceof String))
                     throw new Conflict(where+textRule(c));
+                if(c==3&&"pi".equals(StudyProfile.code(base.getJSONArray(0).optString(0))))checkPali(value,where);
                 try{checkReading(sheet,c);}catch(Conflict bad){throw new Conflict(where+" has an incomplete pronunciation.");}
                 if(c==2&&!PersonalLexicon.validMeaning(value))throw new Conflict(where+" needs a single meaning.");
                 if(c==0&&(value.trim().isEmpty()||("Thai".equals(base.getJSONArray(0).optString(0))&&!ThaiReading.thai(value))||value.length()>180))

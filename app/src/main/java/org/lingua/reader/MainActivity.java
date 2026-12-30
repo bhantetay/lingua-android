@@ -3964,7 +3964,7 @@ public class MainActivity extends Activity {
             add(form,text("Review these instructions before using them in future prompts. Your personal dictionary and custom prompts stay unchanged.",Design.BODY,muted,false));
             gap(form,16);
         }
-        TextView body=text(study.sinhala()?(updating?study.editorial(standard):standard):study.adapt(standard),Design.BODY,ink,false);
+        TextView body=text(study.dedicated()?(updating?study.editorial(standard):standard):study.adapt(standard),Design.BODY,ink,false);
         body.setLineSpacing(d(3),1);body.setTextIsSelectable(true);add(form,body);
         formSheet(updating?"Review update":"Research instructions",form,updating?"Use this standard":"Done",d->{
             if(updating){
@@ -5345,6 +5345,11 @@ public class MainActivity extends Activity {
                     LinearLayout details=vertical();sinhalaDetails(details,info);
                     section(ui("Spoken & written Sinhala"),details);
                 }
+                PaliUsage pali=PaliUsage.read(entry,sense.optString("usage"));
+                if(pali!=null){
+                    LinearLayout details=vertical();paliDetails(details,pali);
+                    section(ui("Pāli form & passage"),details);
+                }
                 groups(sense,ReviewFields.WORD_GROUPS,ResearchFile.WORD,study.wordLabels(),entry,meaning);
                 groups(sense,ReviewFields.SENSE_GROUPS,ResearchFile.SENSE,ResearchFile.LABELS,entry,meaning);
             }
@@ -5355,8 +5360,8 @@ public class MainActivity extends Activity {
                 LinearLayout body=vertical();
                 for(int i=1;i<group.length;i++){
                     String raw=EntryText.researchValue(group[i],data.optString(group[i]));
-                    SinhalaUsage info=group[i].equals("usage")?SinhalaUsage.read(entry,raw):null;
-                    String value=GrammarUses.display(group[i],info==null?raw:info.prose);
+                    if(group[i].equals("usage"))raw=EntryExtras.prose(entry,raw);
+                    String value=GrammarUses.display(group[i],raw);
                     if(value.isEmpty())continue;
                     String label=labels[Arrays.asList(fields).indexOf(group[i])];
                     if(group[i].equals("breakdown")){ideaParts(body,entry,meaning,value);continue;}
@@ -5381,7 +5386,7 @@ public class MainActivity extends Activity {
                 for(int i=0;i<keys.length;i++){
                     String value=ReviewFields.exampleText(sense,keys,i);
                     if(value.isEmpty())continue;
-                    if(i==1&&!prefs.getBoolean(study.key("exampleRoman"),true))continue;
+                    if(i==1&&(!prefs.getBoolean(study.key("exampleRoman"),true)||samePaliReading(entry,sense.optString(keys[0]),value)))continue;
                     if(i==3)source(example,"Source",value);
                     else{
                         gap(example,4);
@@ -6813,7 +6818,16 @@ public class MainActivity extends Activity {
     private void labelled(LinearLayout parent,TextView title,JSONObject entry,String sense,boolean inline,LinearLayout cue){
         String raw=entry==null?"":ResearchFile.detail(entry,sense).optString("usage");
         SinhalaUsage usage=SinhalaUsage.read(entry,raw);
-        usageTitle(parent,title,entry,sense,inline,usage==null?raw:usage.prose);
+        PaliUsage pali=PaliUsage.read(entry,raw);
+        usageTitle(parent,title,entry,sense,inline,usage!=null?usage.prose:pali!=null?pali.prose:raw);
+        if(pali!=null){
+            gap(cue,3);
+            String form=pali.lemma.equals(entry.optString("word"))?pali.parse:pali.lemma+"  ·  "+pali.parse;
+            add(cue,text(form,Design.LABEL,muted,false));
+        }else if(entry!=null&&!entry.optString("lemma").isEmpty()&&"pi".equals(StudyProfile.code(entry.optString("source")))
+                &&!entry.optString("lemma").equals(entry.optString("word"))&&sense.equals(preferred(entry))){
+            gap(cue,3);add(cue,text(ui("Dictionary form")+" · "+entry.optString("lemma"),Design.LABEL,muted,false));
+        }
         if(usage!=null){
             gap(cue,3);
             add(cue,text(ui(usage.label),Design.LABEL,muted,false));
@@ -8132,7 +8146,9 @@ public class MainActivity extends Activity {
             "Link your sheet in Dictionary sync. In the AI service, select the private workbook and check its permissions and costs. Try one word first.",Design.BODY,muted,false));
         String checks=thai?" ตรวจสอบที่มาของคำและการใช้ในแต่ละถิ่นแยกกันทุกความหมาย อ้างแหล่งข้อมูลโดยตรง อย่าเดา":
             " For every sense check word origin and regional usage separately. Cite historical evidence for the original form, reading, meaning and route. Cite local usage for regional meanings, pronunciation and equivalents. Leave unsupported details blank.";
-        if(study.sinhala())checks+=thai?" แยกภาษาสิงหลพูดและเขียนโดยใช้หลักฐาน":" Check spoken and written Sinhala separately with evidence for any counterpart.";
+        if(study.pali())checks=thai?" ตรวจรูปคำบาลีและหน้าที่ในประโยคจากต้นฉบับ ระบุคัมภีร์ ตำแหน่ง และแหล่งอ้างอิง แยกอรรถกถาจากพระไตรปิฎก ตรวจที่มาและหลักฐานท้องถิ่นโดยไม่เดาจากอักษร":
+            " For each Pāli sense identify the lemma, parse and function in an attested clause. Link the exact work and passage. Check compounds, sandhi and roots where relevant. Distinguish canonical evidence from later commentary. Check origins and regional evidence independently of script.";
+        else if(study.sinhala())checks+=thai?" แยกภาษาสิงหลพูดและเขียนโดยใช้หลักฐาน":" Check spoken and written Sinhala separately with evidence for any counterpart.";
         else if(study.thai())checks+=thai?" เปรียบเทียบภาษากลาง อีสาน เหนือ ใต้ และคำที่ใช้ร่วมกัน":" Compare Central Thai, Isan, Northern, Southern and shared usage where supported.";
         String trial=(thai?
             "อ่านแท็บ Dictionary ในไฟล์ที่ฉันเลือกเพียงครั้งเดียว เลือกหนึ่งคำที่มีสถานะ Not researched ถ้าไม่มีให้หยุด ตรวจสอบความหมายจากการใช้จริงและให้ลิงก์แหล่งข้อมูลโดยตรง รายงานความไม่แน่ใจในแชต ห้ามแก้ไขชีตหรือตั้งเวลางาน":
@@ -11542,7 +11558,15 @@ public class MainActivity extends Activity {
                     }
                     for(int i=1;i<ResearchFile.SENSE.length;i++)if(!ResearchFile.SENSE[i].equals("breakdown")){
                         fields[i+1]=studioField(more,ResearchFile.LABELS[i],EntryText.researchValue(ResearchFile.SENSE[i],info.optString(ResearchFile.SENSE[i])),true);
-                        if(i==2)usageEditor(more,fields[i+1]);
+                        if(i==2){
+                            PaliUsage analysis=PaliUsage.read(original,info.optString("usage"));
+                            if(analysis!=null){
+                                fields[i+1].setText(analysis.prose);
+                                EditText form=studioField(more,ui("Pāli form & passage"),analysis.record,true);
+                                form.setTag("paliRecord");
+                            }
+                            usageEditor(more,fields[i+1]);
+                        }
                         if("grammar".equals(ResearchFile.SENSE[i])){
                             String grammar=info.optString("grammar");
                             fields[i+1].setText(GrammarUses.prose(grammar));
@@ -11590,7 +11614,20 @@ public class MainActivity extends Activity {
                     for(int i=1;i<row.length;i++){
                         String field=row[i]==null?((JSONObject)row[0].getTag()).optString(ResearchFile.SENSE[i-1])
                             :row[i].getText().toString().trim();
-                        if(i==3&&row[i]!=null)field=UsageLabels.format(usageSelection(row[i]),field);
+                        if(i==3&&row[i]!=null){
+                            field=UsageLabels.format(usageSelection(row[i]),field);
+                            EditText analysis=detailsView.findViewWithTag("paliRecord");
+                            if(analysis!=null){
+                                String record=analysis.getText().toString().trim();
+                                if(!record.isEmpty()){
+                                    field=(field+"\n"+record).trim();
+                                    if(PaliUsage.read(original,field)==null){
+                                        analysis.setError("Check the Pāli form and sources or clear the analysis.");
+                                        analysis.requestFocus();return "";
+                                    }
+                                }
+                            }
+                        }
                         if(detailsView!=null&&"grammar".equals(ResearchFile.SENSE[i-1])){
                             EditText function=detailsView.findViewWithTag("functionLabel");
                             String name=function.getText().toString().replace("[","").replace("]","").trim();
@@ -12121,9 +12158,12 @@ public class MainActivity extends Activity {
         for(String key:new String[]{"family","distinction","antonyms"})relations(extra,key,detail.optString(key),entry,primary,false);
         SinhalaUsage info=SinhalaUsage.read(entry,detail.optString("usage"));
         if(info!=null)sinhalaDetails(extra,info);
-        for(int n=1;n<ResearchFile.SENSE.length;n++)if((n!=2||!UsageLabels.strip(info==null?detail.optString("usage"):info.prose,null).isEmpty())&&!WordRelations.field(ResearchFile.SENSE[n])&&!ResearchFile.SENSE[n].equals("breakdown")&&!EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n])).isEmpty()&&
+        PaliUsage pali=PaliUsage.read(entry,detail.optString("usage"));
+        if(pali!=null)paliDetails(extra,pali);
+        String usageProse=EntryExtras.prose(entry,detail.optString("usage"));
+        for(int n=1;n<ResearchFile.SENSE.length;n++)if((n!=2||!UsageLabels.strip(usageProse,null).isEmpty())&&!WordRelations.field(ResearchFile.SENSE[n])&&!ResearchFile.SENSE[n].equals("breakdown")&&!EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n])).isEmpty()&&
             !(!prefs.getBoolean(study.key("exampleRoman"),true)&&Arrays.asList("exampleReading","reading2","reading3").contains(ResearchFile.SENSE[n])))
-            add(extra,linguistic(ResearchFile.LABELS[n]+" · "+GrammarUses.display(ResearchFile.SENSE[n],n==2&&info!=null?info.prose:EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n]))),Design.BODY,ink,entry,primary));
+            add(extra,linguistic(ResearchFile.LABELS[n]+" · "+GrammarUses.display(ResearchFile.SENSE[n],n==2?usageProse:EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n]))),Design.BODY,ink,entry,primary));
         for(int n=2;n<ResearchFile.WORD.length;n++)if(!ResearchFile.evidence(entry,primary,ResearchFile.WORD[n]).isEmpty())
             add(extra,text(study.wordLabels()[n]+" · "+ResearchFile.evidence(entry,primary,ResearchFile.WORD[n]),Design.LABEL,muted,false));
         if(isThai(source))addThaiDetail(extra,token,entry);
@@ -12336,6 +12376,7 @@ public class MainActivity extends Activity {
     }
     private String learnerSound(JSONObject entry){
         String word=entry.optString("word");
+        if("pi".equals(StudyProfile.code(entry.optString("source"))))return entry.optString("pronunciation").trim();
         if(userThaiReading(word,entry)!=null)return thaiDisplay(word,entry);
         if(ReadingQuality.invalid(word,entry.optString("pronunciation"))){
             ThaiReading.Reading ref=thaiReference(word);
@@ -12375,10 +12416,15 @@ public class MainActivity extends Activity {
         });
         add(form,row);add(form,details);
     }
+    private static boolean samePaliReading(JSONObject entry,String original,String reading){
+        return original.equals(reading)&&"pi".equals(StudyProfile.code(entry.optString("source")));
+    }
     private void entryReading(LinearLayout parent,JSONObject entry){
         String sound=learnerSound(entry);
         if(sound.isEmpty())sound=LearnerReading.display(entry.optString("word"),readingFor(entry.optString("word"),entry.optString("source"),entry));
-        if(!sound.isEmpty()){gap(parent,3);add(parent,text(sound,Design.BODY,muted,false));}
+        if(!sound.isEmpty()&&!samePaliReading(entry,entry.optString("word"),sound)){
+            gap(parent,3);add(parent,text(sound,Design.BODY,muted,false));
+        }
     }
     private void entrySection(LinearLayout parent,String label,LinearLayout details){
         entrySection(parent,label,details,false);
@@ -12418,7 +12464,8 @@ public class MainActivity extends Activity {
         String[] keys=ReviewFields.EXAMPLES[n];
         for(int k=0;k<3;k++){
             if(k==1&&!prefs.getBoolean(study.key("exampleRoman"),true))continue;
-            String value=ReviewFields.exampleText(detail,keys,k);if(value.isEmpty())continue;
+            String value=ReviewFields.exampleText(detail,keys,k);
+            if(value.isEmpty()||k==1&&samePaliReading(entry,detail.optString(keys[0]),value))continue;
             gap(parent,k==0?14:4);
             add(parent,k==1?exampleReadingLine(value,entry):linguistic(value,k==0?Design.SECTION:Design.BODY,ink,entry,meaning));
         }
@@ -12536,6 +12583,26 @@ public class MainActivity extends Activity {
         if(shared||detail.has("references")||EntryExtras.present(detail,"researchNotes")||EntryExtras.present(detail,"equivalence")||!meaningCredit(entry,meaning).isEmpty())
             deferredSection(parent,"Research and sources",dialog,research->entryResearch(research,entry,meaning,shared,detail));
     }
+    private void paliSection(LinearLayout parent,JSONObject entry,String meaning,Dialog[] dialog){
+        PaliUsage pali=PaliUsage.read(entry,ResearchFile.detail(entry,meaning).optString("usage"));
+        if(pali==null)return;
+        gap(parent,12);divider(parent);
+        deferredSection(parent,ui("Pāli form & passage"),dialog,body->paliDetails(body,pali));
+    }
+    private void paliDetails(LinearLayout body,PaliUsage form){
+        noteHeading(body,ui("Dictionary form"));gap(body,5);
+        TextView lemma=text(form.lemma,Design.WORD,ink,false);
+        lemma.setIncludeFontPadding(true);add(body,lemma);
+        gap(body,4);add(body,text(form.parse,Design.BODY,accent,true));
+        gap(body,8);add(body,text(form.role,Design.BODY,ink,false));
+        noteHeading(body,ui(form.layer));gap(body,5);
+        add(body,text(form.reference,Design.BODY,ink,false));entrySource(body,form.source);
+        for(Map.Entry<PaliUsage.Detail,PaliUsage.Note> item:form.details.entrySet()){
+            PaliUsage.Note note=item.getValue();
+            noteHeading(body,ui(item.getKey().label));gap(body,5);
+            add(body,text(note.text,Design.BODY,ink,false));entrySource(body,note.source);
+        }
+    }
     private void sinhalaDetails(LinearLayout body,SinhalaUsage usage){
         noteHeading(body,ui(usage.label));gap(body,6);
         add(body,text(usage.note,Design.BODY,ink,false));
@@ -12610,8 +12677,8 @@ public class MainActivity extends Activity {
         for(String key:new String[]{"usage","grammar"}){
             String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf(key)];
             String raw=detail.optString(key);
-            SinhalaUsage info=key.equals("usage")?SinhalaUsage.read(entry,raw):null;
-            entryNote(usage,label,GrammarUses.display(key,info==null?raw:info.prose),entry,meaning);
+            if(key.equals("usage"))raw=EntryExtras.prose(entry,raw);
+            entryNote(usage,label,GrammarUses.display(key,raw),entry,meaning);
         }
         for(int n=1;n<=2;n++){
             if(!detail.optString(ReviewFields.EXAMPLES[n][0]).isEmpty())noteHeading(usage,"Example "+(n+1));
@@ -13510,19 +13577,24 @@ public class MainActivity extends Activity {
             }
         });
     }
+    private String videoLabel(String source){
+        return "pi".equals(StudyProfile.code(source))?ui("Search for recitations"):"In real life";
+    }
     private void videoExamples(String word,String source){
         String language=locale(source).getDisplayLanguage(Locale.ENGLISH).toLowerCase(Locale.ROOT);
         LinearLayout form=studioForm();
         add(form,text(word,Design.WORD,ink,false));gap(form,10);
-        add(form,text("Only the expression is shared when you choose a site.",14,muted,false));gap(form,12);
+        boolean pali="pi".equals(StudyProfile.code(source));
+        add(form,text(pali?"Choosing YouTube searches for this expression with the words “Pāli chanting”.":"Only the expression is shared when you choose a site.",14,muted,false));gap(form,12);
         if(Arrays.asList("arabic","chinese","dutch","english","french","german","greek","hebrew","hindi",
                 "italian","japanese","korean","polish","portuguese","russian","spanish","swedish","thai","turkish","vietnamese").contains(language)){
             groupRow(form,"YouGlish","Spoken examples",()->openUrl("https://youglish.com/pronounce/"+android.net.Uri.encode(word)+"/"+language));
             divider(form);
         }
-        groupRow(form,"YouTube","Video search",()->openUrl("https://www.youtube.com/results?search_query="+android.net.Uri.encode("\""+word+"\"")));
+        String query="\""+word+"\""+(pali?" Pāli chanting":"");
+        groupRow(form,"YouTube","Video search",()->openUrl("https://www.youtube.com/results?search_query="+android.net.Uri.encode(query)));
         add(form,text("YouTube results may match a title or description. Spoken matches aren’t guaranteed.",13,muted,false));
-        formSheet("In real life",form,"Done",Dialog::dismiss);
+        formSheet(videoLabel(source),form,"Done",Dialog::dismiss);
     }
     private final class EntryPages {
         final VocabularyAdapter order;
@@ -13672,12 +13744,13 @@ public class MainActivity extends Activity {
                 boolean waiting=waitingMeanings.getOrDefault(i,Collections.emptyList()).contains(meaning);
                 status.addView(new Glyph(waiting?"clock":done?"circle-check":"circle-dashed",waiting||done?accent:muted),d(15),d(15));
                 space(status,6);weight(status,text(waiting?"Awaiting results":researchState(entry,meaning),Design.LABEL,muted,false));add(form,status);
+                paliSection(form,entry,meaning,dialog);
                 if(first){
                     gap(form,14);divider(form);
                     if(i==records.get(0)){
                         exploreRow(form,"library",getString(R.string.explore_books),()->inBooks(entry));
                         exploreRow(form,"files",getString(R.string.explore_links),()->connections(entry));
-                        exploreRow(form,"audio","In real life",()->videoExamples(word,source));
+                        exploreRow(form,"audio",videoLabel(source),()->videoExamples(word,source));
                     }
                     if(!functions.isEmpty())deferredSection(form,"Grammatical uses  ·  "+functions.size(),dialog,grammar->{
                         for(String use:functions){
@@ -13685,6 +13758,7 @@ public class MainActivity extends Activity {
                             deferredSection(grammar,label,dialog,details->{
                                 savedMeaning(details,entry,use,"",Design.SECTION);
                                 senseBody(details,entry,use);
+                                paliSection(details,entry,use,dialog);
                                 pictureSection(details,entry,use,dialog);
                                 entrySections(details,entry,use,false,dialog);
                             });

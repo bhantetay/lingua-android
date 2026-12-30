@@ -87,6 +87,7 @@ final class SheetSenses {
                 if(!(r.get(c) instanceof String)||value.trim().startsWith("=")||value.length()>DictionarySync.limit(c)||
                         (!value.isEmpty()&&field.toLowerCase(Locale.ROOT).contains("source")&&!value.startsWith("https://")))
                     throw new DictionarySync.Conflict(where+"check "+DictionarySync.HEADER[c]+".");
+                if(c==3&&pair.pali())DictionarySync.checkPali(value,where+DictionarySync.HEADER[c]);
                 if(c==1&&slot>1){
                     // A different sense may have its own pronunciation. Keep the
                     // original headword reading and any manual override intact.

@@ -1,4 +1,4 @@
-Morning light in The Old Library
-Stronger shafts of sunlight reveal the bindings and gilt bands on the shelves. Adjust Sunbeam brightness from 0 to 100% in Advanced.
-Living lamplight
-Two oil flames flicker independently and cast moving pools of amber. Switch between day and night previews to adjust both lights without changing the clock.
+Research in Pāli
+Choose Pāli for prompts that check inflection, compounds, sandhi and the exact passage. Deep research also compares textual variants and later interpretations.
+Pāli form & passage
+Expand a researched meaning to see its dictionary form, how it works in the sentence and a link to the text. Supported roots, alternative readings and commentary have their own sources.

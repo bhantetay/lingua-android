@@ -53,6 +53,14 @@ final class ResearchJson {
             if(!"si".equals(StudyProfile.code(v[2])))throw new IOException("Use Sinhala details only with a Sinhala headword.");
             v[7]=SinhalaUsage.attach(v[7],m.optJSONObject("sinhala"));
         }
+        if(!m.isNull("pali")){
+            if(!"pi".equals(StudyProfile.code(v[2])))throw new IOException("Use Pāli details only with a Pāli headword.");
+            JSONObject pali=m.optJSONObject("pali");
+            v[7]=PaliUsage.attach(v[7],pali);
+            JSONArray examples=array(m,"examples");
+            if(examples.length()==0||!get(examples.optJSONObject(0),"source").equals(get(pali,"source")))
+                throw new IOException("Link the Pāli analysis to the direct source of the first example.");
+        }
         v[35]=get(m,"qualifier");v[34]=get(m,"grammar");
         v[13]=relations(m,"family");v[18]=relations(m,"synonyms");v[19]=relations(m,"antonyms");
         if(!m.isNull("comparison"))v[33]=join(m.getJSONObject("comparison"),"original","english","contrast");

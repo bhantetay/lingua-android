@@ -28,6 +28,8 @@ final class StudyProfile {
         from=code(source);to=code(target);id=from+":"+to;
         this.source=name(from);this.target=name(to);
     }
+    boolean pali(){return from.equals("pi");}
+    boolean dedicated(){return sinhala()||pali();}
     boolean sinhala(){return from.equals("si");}
     boolean thai(){return from.equals("th");}
     boolean original(){return id.equals("th:en");}
@@ -42,7 +44,7 @@ final class StudyProfile {
         return thai()?GeminiStudy.PROMPT:GeminiStudy.LEGACY_PROMPT+
             " Also give partOfSpeech in English for this use and a short learner pronunciation for the expression only. Leave uncertain fields empty. "+
             "Give the translation, explanation, equivalents and definitions in "+target+". "+
-            (from.equals("si")?"Use consistent Latin readings with vowel length. Distinguish spoken and literary usage for this sense. Mention an attested conversational or written counterpart in the explanation only when supported. Keep the observed form distinct from its citation form. ":guidance())+
+            (pali()?PaliResearch.LOOKUP:from.equals("si")?"Use consistent Latin readings with vowel length. Distinguish spoken and literary usage for this sense. Mention an attested conversational or written counterpart in the explanation only when supported. Keep the observed form distinct from its citation form. ":guidance())+
             " Keep all requested fields.";
     }
     String label(){return source+" → "+target;}
@@ -74,10 +76,10 @@ final class StudyProfile {
         }
     }
     String editorial(String stored){
-        return sinhala()?ResearchGuide.editorial(this,stored):ResearchStandard.withQualifiers(stored);
+        return dedicated()?ResearchGuide.editorial(this,stored):ResearchStandard.withQualifiers(stored);
     }
     String standard(){
-        if(sinhala())return ResearchGuide.standard(this);
+        if(dedicated())return ResearchGuide.standard(this);
         return original()?ResearchStandard.OFFLINE:
             "Research "+label()+". "+guidance()+" Use original primary sources from several independent settings. Verify the precise sense, grammatical role, normal range and contrasts. Never use dictionaries, snippets or invented examples. Cite direct sources. For Deep research verify origins separately from literal composition and modern usage.";
     }
@@ -88,11 +90,13 @@ final class StudyProfile {
         return labels;
     }
     String goal(int n){
+        if(pali()&&n==2)return "Compare textual layers, editions, commentary and genuinely regional evidence for this sense. Give exact locators.";
+        if(pali()&&n==3)return "Check derivation and history separately. Distinguish cognates from borrowing and traditional explanations from historical evidence.";
         return n==2&&!thai()?"Check attested regional or historical varieties and distinguish them from shared usage.":ResearchFile.GOALS[n];
     }
-    String focus(int n){return n==2&&!thai()?"Regional usage":ResearchFile.TITLES[n];}
+    String focus(int n){return pali()&&n==2?"Texts and transmission":n==2&&!thai()?"Regional usage":ResearchFile.TITLES[n];}
     String filePrompt(int n,String standard){
-        if(sinhala())return editorial(standard)+"\n"+goal(n)+"\n"+SinhalaUsage.FILE+
+        if(dedicated())return editorial(standard)+"\n"+goal(n)+"\n"+(pali()?PaliUsage.FILE:SinhalaUsage.FILE)+
             "\nUse the existing centralThai column for an evidenced standard equivalent. Keep separate evidence for each meaning. For comparisons join three parts with ~. For each relation join its six parts with ~ and separate records with ||. No spreadsheet access or writes."+ResearchFile.FILE_FORMAT;
         return adapt(ResearchFile.prompt(n,standard).replace(ResearchFile.GOALS[n],goal(n)));
     }

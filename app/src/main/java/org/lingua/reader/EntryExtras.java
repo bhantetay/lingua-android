@@ -53,12 +53,18 @@ final class EntryExtras {
         }
         return lines;
     }
+    static String prose(JSONObject entry,String raw){
+        SinhalaUsage si=SinhalaUsage.read(entry,raw);
+        if(si!=null)return si.prose;
+        PaliUsage pi=PaliUsage.read(entry,raw);
+        return pi==null?raw:pi.prose;
+    }
     static boolean usage(JSONObject entry,JSONObject detail,boolean shared){
         if(present(detail,"usageDistinction")||present(detail,"relatedEntries"))return true;
         for(String key:new String[]{"usage","grammar"}){
             String raw=detail.optString(key);
-            SinhalaUsage info=key.equals("usage")?SinhalaUsage.read(entry,raw):null;
-            if(present(detail,key)&&!GrammarUses.display(key,info==null?raw:info.prose).isEmpty())return true;
+            if(key.equals("usage"))raw=prose(entry,raw);
+            if(present(detail,key)&&!GrammarUses.display(key,raw).isEmpty())return true;
         }
         for(int n=1;n<ReviewFields.EXAMPLES.length;n++)
             for(String field:ReviewFields.EXAMPLES[n])if(present(detail,field))return true;

@@ -24,7 +24,7 @@ enum ResearchLevel {
         return result.toString();
     }
     String instructions(String standard,String extra,StudyProfile pair){
-        if(pair.sinhala())return ResearchGuide.batch(pair,this,standard,extra);
+        if(pair.dedicated())return ResearchGuide.batch(pair,this,standard,extra);
         if(pair.original())return instructions(standard,extra);
         String rules=instructions(standard,"{batchFocus}",pair.thai());
         if(!pair.thai())rules=rules.replaceAll("(?m)^ *For Thai readings throughout,.*$","")
@@ -119,8 +119,11 @@ enum ResearchLevel {
         }
         if(!IdeaComparison.valid(row.optString("breakdown"))&&!detail.optString("example").isEmpty()&&!detail.optString("example").equals(row.optString("example")))
             row.put("breakdown","");
+        PaliUsage pali=PaliUsage.read(old,row.optString("usage"));
         String notes=detail.optString("usage");
-        if(notes.isEmpty())notes=row.optString("usage");
+        PaliUsage saved=PaliUsage.read(old,notes);
+        if(saved!=null)notes=saved.prose;
+        if(notes.isEmpty())notes=pali==null?row.optString("usage"):pali.prose;
         else if(UsageLabels.read(notes).isEmpty())notes=UsageLabels.format(UsageLabels.read(row.optString("usage")),notes);
         for(String key:ResearchFile.SENSE)if(!EntryText.researchValue(key,detail.optString(key)).isEmpty()){
             String oldValue=detail.optString(key),incoming=row.optString(key);
@@ -139,6 +142,7 @@ enum ResearchLevel {
         }
         SinhalaUsage addition=SinhalaUsage.read(old,row.optString("usage"));
         if(addition!=null&&SinhalaUsage.read(old,notes)==null)notes=notes+"\n"+addition.record;
+        notes=PaliUsage.enrich(notes,saved,pali);
         if(!notes.equals(detail.optString("usage")))row.put("usage",notes);
         ResearchFile.validateRow(row);
         if(!detail.optString("qualifier").isEmpty())row.put("qualifier","");

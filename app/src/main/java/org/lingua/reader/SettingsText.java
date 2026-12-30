@@ -233,6 +233,18 @@ final class SettingsText {
             case "Dictionary sync":return "ซิงค์พจนานุกรม";
             case "Scheduled AI research":return "ตั้งเวลาให้ AI ค้นคว้า";
             case "How it works":return "วิธีใช้งาน";
+            case "Search for recitations":return "ค้นหาเสียงสวดบาลี";
+            case "Pāli form & passage":return "รูปคำและข้อความบาลี";
+            case "Dictionary form":return "รูปคำในพจนานุกรม";
+            case "Canon":return "พระไตรปิฎก";
+            case "Commentary":return "อรรถกถา";
+            case "Subcommentary":return "ฎีกา";
+            case "Later text":return "คัมภีร์สมัยหลัง";
+            case "Modern text":return "งานเขียนร่วมสมัย";
+            case "Root":return "ธาตุ";
+            case "Compound":return "สมาส";
+            case "Sandhi":return "สนธิ";
+            case "Alternative":return "การวิเคราะห์อีกแบบ";
             case "Spoken & written Sinhala":return "ภาษาสิงหลพูดและเขียน";
             case "Usually spoken":return "มักใช้ในภาษาพูด";
             case "Usually written":return "มักใช้ในภาษาเขียน";

@@ -258,6 +258,7 @@ final class ResearchFile {
     }
     private static final String[] READINGS={"pronunciation","exampleReading","reading2","reading3"};
     static void validateRow(JSONObject row)throws Exception{
+        if("pi".equals(StudyProfile.code(row.optString("source"))))PaliUsage.validate(row.optString("usage"));
         for(String key:READINGS)
             if(ReadingQuality.invalid(row.optString("word"),row.optString(key)))throw new IOException("Use a pronunciation written in letters for "+key+".");
         for(String key:COLUMNS){
