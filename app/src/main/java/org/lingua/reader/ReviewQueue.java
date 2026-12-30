@@ -90,9 +90,10 @@ final class ReviewQueue {
         if(!book.equals(data.optString("book"))||!scope.equals(data.optString("scope")))return result;
         JSONArray rows=data.getJSONArray("rows");
         for(int i=0;i<rows.length();i++)result.add(new Change(rows.getJSONObject(i)));
-        // Older builds rejected separate citations before considering a split.
-        for(Change c:result.changes)if(c.error.startsWith("The meanings disagree on References.")
-                ||c.error.startsWith("The meanings disagree on Origin source."))c.error="";
+        // Earlier reviews assumed a single history and bibliography for all meanings.
+        for(Change c:result.changes)if(c.error.startsWith("The meanings disagree on "))
+            for(int col=14;col<=22;col++)if(DictionarySync.evidence(col)&&
+                    c.error.startsWith("The meanings disagree on "+DictionarySync.HEADER[col]+"."))c.error="";
         return result;
     }
     JSONObject retain(JSONObject draft)throws JSONException{

@@ -94,7 +94,8 @@ final class LibraryBackdrop extends Drawable {
     void clock(){
         if(image==null)return;
         ZonedDateTime now=ZonedDateTime.now();
-        model.retime(model.nightPreview?new LibrarySun():new LibrarySun(now,image.zones.get(now.getZone().getId())));
+        model.clock(model.nightPreview?new LibrarySun():new LibrarySun(now,image.zones.get(now.getZone().getId())),
+            SystemClock.elapsedRealtime(),android.animation.ValueAnimator.areAnimatorsEnabled());
         invalidateSelf();
     }
     void advance(boolean changing){

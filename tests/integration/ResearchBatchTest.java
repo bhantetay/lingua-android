@@ -189,7 +189,8 @@ public class ResearchBatchTest {
         JSONObject filled=ResearchBatch.review(deep,new JSONArray().put(base)).changes.get(0).after;
         assert filled.getString("meaning").equals(base.getString("meaning"));
         assert filled.getString("pronunciation").equals(cells[8]);
-        assert filled.getString("etymology").equals(cells[16]);
+        assert ResearchFile.evidence(filled,cells[4],"etymology").equals(cells[16]);
+        assert ResearchFile.evidence(filled,"study","etymology").isEmpty();
         JSONObject original=ResearchFile.detail(base,cells[4]),updated=ResearchFile.detail(filled,cells[4]);
         for(String k:JSONObject.getNames(original))assert original.get(k).equals(updated.get(k)):k;
         assert updated.getString("family").equals(cells[13]);

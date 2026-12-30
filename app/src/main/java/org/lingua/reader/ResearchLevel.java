@@ -5,8 +5,8 @@ import org.json.*;
 
 enum ResearchLevel {
     QUICK("Quick","Headword, pronunciation, part of speech and definition.","Q",0,1,2,3,4,5,6,8,35,15),
-    STANDARD("Standard","Three sourced examples per meaning, usage, grammar, related words and how the idea is expressed.","T",0,1,2,3,4,5,6,7,8,9,10,11,12,18,35,15,13,19,34,23,24,25,26,27,28,29,30,33),
-    DEEP("Deep","Adds origins, literal meanings and regional usage. Keeps existing research.","D");
+    STANDARD("Standard","Three sourced examples per meaning, usage, grammar and related words. Checks origins and regional usage.","T",0,1,2,3,4,5,6,7,8,9,10,11,12,18,35,15,13,19,34,23,24,25,26,27,28,29,30,33),
+    DEEP("Deep","Adds literal meanings and translation equivalence. Revisits history and regional evidence while keeping existing research.","D");
 
     final String label,summary,prefix;
     String recommendation(){return "Recommended · "+(this==QUICK?"15–20":this==STANDARD?"5–10":"2–5")+" words";}
@@ -24,19 +24,23 @@ enum ResearchLevel {
         return result.toString();
     }
     String instructions(String standard,String extra,StudyProfile pair){
+        if(pair.sinhala())return ResearchGuide.batch(pair,this,standard,extra);
         if(pair.original())return instructions(standard,extra);
-        String rules=instructions(standard,"{batchFocus}");
+        String rules=instructions(standard,"{batchFocus}",pair.thai());
         if(!pair.thai())rules=rules.replaceAll("(?m)^ *For Thai readings throughout,.*$","")
             .replace("Include tone and vowel length in readings.","Give accessible readings in the appropriate script.");
         return pair.adapt(rules).replace("{batchFocus}",extra)+"\nLanguage guidance for "+pair.label()+": "+pair.guidance()
             +" Write definitions and explanations in "+pair.target+". Keep the JSON property names exactly as shown. The english property holds the target wording.";
     }
     String instructions(String standard,String extra){
+        return instructions(standard,extra,true);
+    }
+    private String instructions(String standard,String extra,boolean thai){
         return instructionsForLevel(standard.replace(ResearchJson.RULES,"").trim(),extra).replace(ResearchPhrases.RULES,"")+"\n"+"""
             For Thai readings throughout, use familiar Latin letters with tone accents (mid a, low à, falling â, high á, rising ǎ). Double long vowels. Use ng, y, j, ch, aw, ae, ue and oe. For example, ยาก (yâak), ง่ายๆ (ngâai ngâai). Avoid IPA symbols, slashes and tone numbers. Check every reading against the original, including examples. Use consistent spellings for matching syllables. Never substitute an index, number or placeholder. This formatting overrides earlier transcription styles.
             Final audit overrides earlier instructions. Saved translations are unverified hypotheses. Ignore them if wrong. For a proven correction use Status Replace and give the corrected bare Meaning and complete evidence for that sense. For an erroneous or duplicate sense with no valid replacement use Status Remove, preserve the key and language fields, and explain the evidence in Definition. You have final editorial authority. Return decisions, not suggestions. Never remove solely because of uncertainty. Use Remove only for a demonstrably wrong extra sense alongside a complete surviving result for the same word. Correct a sole wrong translation with Replace. Use Ready for independently verified results. Never invent evidence.
             For EVERY example requested, check both sides. The authentic original must actually use the target word in this sense. Its natural English translation must explicitly use the exact Meaning as a whole word or phrase at the corresponding point, without the qualifier. For “of”, “our home” fails, and “office” fails. An unrelated “of” elsewhere also fails. Choose a different attested sentence if necessary. Never distort a translation or invent a quotation. Keep searching for a qualifying example. If evidence is exhausted, report the gap separately in the reply instead of fabricating evidence.
-            """+ResearchJson.RULES;
+            """+(this==QUICK?"":ResearchGuide.history(thai))+ResearchJson.RULES;
     }
     private String instructionsForLevel(String standard,String extra){
         if(this==DEEP)return ResearchStandard.instructions(standard,ResearchFile.GOALS[5]+" "+extra)
@@ -109,7 +113,7 @@ enum ResearchLevel {
             row.put("translation",sense);
             if(!ResearchFile.role(old,sense).isEmpty())row.put("classification","");
         }
-        for(String key:ResearchFile.WORD)if(!old.optString(key).isEmpty()){
+        for(String key:ResearchFile.WORD)if(!ResearchFile.evidence(old,sense,key).isEmpty()){
             if(key.equals("pronunciation")&&ReadingQuality.invalid(old.optString("word"),old.optString(key)))continue;
             row.put(key,"");
         }
@@ -133,6 +137,8 @@ enum ResearchLevel {
                 row.put(key,WordRelations.enrich(key,oldValue,incoming));
             }else row.put(key,"");
         }
+        SinhalaUsage addition=SinhalaUsage.read(old,row.optString("usage"));
+        if(addition!=null&&SinhalaUsage.read(old,notes)==null)notes=notes+"\n"+addition.record;
         if(!notes.equals(detail.optString("usage")))row.put("usage",notes);
         ResearchFile.validateRow(row);
         if(!detail.optString("qualifier").isEmpty())row.put("qualifier","");
@@ -143,6 +149,6 @@ enum ResearchLevel {
                 break;
             }
         }
-        if(!old.optString("etymology").isEmpty()||!old.optString("originSource").isEmpty())row.put("etymology","").put("originSource","");
+        if(!ResearchFile.evidence(old,sense,"etymology").isEmpty()||!ResearchFile.evidence(old,sense,"originSource").isEmpty())row.put("etymology","").put("originSource","");
     }
 }

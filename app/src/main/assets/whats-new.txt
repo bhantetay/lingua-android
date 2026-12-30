@@ -1,4 +1,6 @@
-Thai word origins and regional usage
-Open a saved Thai word to see its recorded history, regional uses and Central Thai equivalents together. The section appears when there is evidence to show.
-Scheduled AI research
-Find a guide in Research tools or Settings → Research & sync. Try one word with an external assistant before setting a schedule. Nothing starts automatically.
+Spoken and written Sinhala
+Choose Sinhala to use its research instructions. Expand Spoken & written Sinhala on supported meanings to see how a form is used, a counterpart when available and its sources.
+Word origins and regional usage
+Standard and Deep check both. Different meanings can keep their own histories, local usage and citations when you sync. Dictionary entries now sit against the tab bar.
+The Old Library at dusk
+The sunbeam fades at the horizon. Room lighting catches up after a pause, even when dust is still or the page is crowded.

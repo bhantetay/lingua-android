@@ -12,8 +12,7 @@ final class EntryExtras {
         String value=data.optString(key).trim();
         return !value.isEmpty()&&!value.equals("-");
     }
-    // History and geography are shared by the word. Sheets can also supply
-    // separate origin citations for individual meanings.
+    // A word supplies defaults until a meaning has its own evidence.
     static String evidence(JSONObject data,String key){
         return data.isNull(key)?"":clean(data.optString(key));
     }
@@ -22,11 +21,20 @@ final class EntryExtras {
         return value.equals("-")||value.equals("—")||value.equals("–")?"":value;
     }
     static boolean origin(JSONObject entry){
+        for(String sense:ResearchFile.senses(entry))if(origin(entry,sense))return true;
+        return false;
+    }
+    static boolean origin(JSONObject entry,String sense){
         for(String key:new String[]{"etymology","region","regionalUsage","centralThai"})
-            if(!evidence(entry,key).isEmpty())return true;
-        if(!entry.has("originSource")&&!entry.has("senseDetails"))return false;
-        for(String sense:ResearchFile.senses(entry))
-            if(!senseSources(entry,sense).isEmpty())return true;
+            if(!clean(ResearchFile.evidence(entry,sense,key)).isEmpty())return true;
+        return !senseSources(entry,sense).isEmpty();
+    }
+    static boolean separateOrigin(JSONObject entry){
+        for(String sense:ResearchFile.senses(entry)){
+            JSONObject d=ResearchFile.detail(entry,sense);
+            for(String field:new String[]{"etymology","region","regionalUsage","centralThai"})
+                if(d.has(field)&&!d.optString(field).equals(entry.optString(field)))return true;
+        }
         return false;
     }
     static int trailingSource(String line){
@@ -47,8 +55,11 @@ final class EntryExtras {
     }
     static boolean usage(JSONObject entry,JSONObject detail,boolean shared){
         if(present(detail,"usageDistinction")||present(detail,"relatedEntries"))return true;
-        for(String key:new String[]{"usage","grammar"})
-            if(present(detail,key)&&!GrammarUses.display(key,detail.optString(key)).isEmpty())return true;
+        for(String key:new String[]{"usage","grammar"}){
+            String raw=detail.optString(key);
+            SinhalaUsage info=key.equals("usage")?SinhalaUsage.read(entry,raw):null;
+            if(present(detail,key)&&!GrammarUses.display(key,info==null?raw:info.prose).isEmpty())return true;
+        }
         for(int n=1;n<ReviewFields.EXAMPLES.length;n++)
             for(String field:ReviewFields.EXAMPLES[n])if(present(detail,field))return true;
         if(!shared)return false;

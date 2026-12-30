@@ -2590,6 +2590,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        if(atmosphereScene!=null&&atmosphereScene.model instanceof OldLibrary)atmosphereScene.refresh();
         warmDictionary();
     }
     @Override protected void onStop(){mainHandler.removeCallbacks(valleyClock);flushDraft();mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();
@@ -3506,6 +3507,7 @@ public class MainActivity extends Activity {
     private void prepareBatch(ArrayList<Integer> indices,boolean context,int scope,Set<String> pending){
         LinearLayout origin=body;
         if(!ensureResearchIds())return;
+        StudyProfile pair=study;
         Dialog progress=bookBusy("Preparing research…");progress.setCancelable(true);int token=generation;
         String snapshot=prefs.getString("vocab","[]");
         io.execute(()->{
@@ -3515,10 +3517,11 @@ public class MainActivity extends Activity {
                 String table=ResearchBatch.table(selected,context,scope,pending);
                 String independent=ResearchLevel.withoutTranslations(table);
                 runOnUiThread(()->{
-                    if(!activeImport(progress,token)||body!=origin||!researchCurrent(snapshot))return;
+                    if(!activeImport(progress,token)||body!=origin||pair!=study||!researchCurrent(snapshot))return;
                     LinearLayout form=studioForm();
                     LinearLayout steps=vertical();add(form,steps);researchSteps(steps,1);
                     add(form,text(indices.size()+(indices.size()==1?" word":" words"),Design.TITLE,ink,false));
+                    add(form,text(pair.label(),Design.BODY,accent,false));
                     gap(form,5);add(form,text(context?"Includes short book excerpts":"No book excerpts included",Design.LABEL,muted,false));
                     gap(form,12);divider(form);
                     ResearchLevel[] level={ResearchLevel.STANDARD};
@@ -3582,7 +3585,7 @@ public class MainActivity extends Activity {
                     else if(!pilotPrefs().getBoolean("auto",false)||!pilotPrefs().getBoolean("notes",false))
                         add(form,text("Turn on Automatic sync and Receive changes to receive results automatically.",Design.LABEL,muted,false));
                     divider(form);
-                    java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim(),study)
+                    java.util.function.Supplier<String> rules=()->level[0].instructions(standard,instruction.getText().toString().trim(),pair)
                         +(hints.isChecked()?"":"\nSaved meanings are withheld. Infer the meaning independently. Use distinct attested senses, matching grammar and context. Never infer a duplicate from hidden translations.")
                         +ResearchDelivery.options(compare.isChecked(),direct.isChecked(),dictionaryId,batch);
 
@@ -3614,7 +3617,7 @@ public class MainActivity extends Activity {
                         preview.setVisibility(open?View.VISIBLE:View.GONE);
                     });
                     add(extras,preview);divider(form);gap(form,10);
-                    java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),hints.isChecked()?table:independent,study);
+                    java.util.function.Supplier<String> prompt=()->level[0].prompt(rules.get(),hints.isChecked()?table:independent,pair);
 
                     TextView nextStep=text("Copy the prompt into ChatGPT, then paste the whole reply back into SerenReader.",Design.BODY,muted,false);
                     String pasteStep=nextStep.getText().toString();
@@ -3951,7 +3954,7 @@ public class MainActivity extends Activity {
         page[0]=formSheet("Needs attention",form,"Done",Dialog::dismiss);
     }
     private String researchStandard(){
-        return ResearchStandard.withQualifiers(prefs.getString(study.key("researchStandardV2"),study.standard()));
+        return study.editorial(prefs.getString(study.key("researchStandardV2"),study.standard()));
     }
     private void previewStandard(String standard,boolean updating){
         LinearLayout form=studioForm();
@@ -3959,7 +3962,7 @@ public class MainActivity extends Activity {
             add(form,text("Review these instructions before using them in future prompts. Your personal dictionary and custom prompts stay unchanged.",Design.BODY,muted,false));
             gap(form,16);
         }
-        TextView body=text(study.adapt(standard),Design.BODY,ink,false);
+        TextView body=text(study.sinhala()?(updating?study.editorial(standard):standard):study.adapt(standard),Design.BODY,ink,false);
         body.setLineSpacing(d(3),1);body.setTextIsSelectable(true);add(form,body);
         formSheet(updating?"Review update":"Research instructions",form,updating?"Use this standard":"Done",d->{
             if(updating){
@@ -3972,7 +3975,7 @@ public class MainActivity extends Activity {
     }
     private void researchStandardSettings(){
         ToolMenu menu=new ToolMenu("Research prompt");
-        boolean custom=!researchStandard().equals(ResearchStandard.withQualifiers(study.standard()));
+        boolean custom=!researchStandard().equals(study.editorial(study.standard()));
         menu.group(custom?"Custom instructions":"Built-in instructions");
         menu.item("file-text","Read current prompt",true,()->previewStandard(researchStandard(),false));
         menu.item("copy","Specialist prompts",true,()->{if(screen==3)externalResearch();researchFocus("Research prompts",this::researchPrompt);});
@@ -4593,7 +4596,7 @@ public class MainActivity extends Activity {
             all.setText(mixed?(allSelected()?"Clear edits":"Select edits"):(allSelected()?"Clear all":"Select all"));
             summary.setText(phone+" to phone   ·   "+sheet+" to Sheets"+(skipped>0?"   ·   "+skipped+" skipped":"")+(later>0?"   ·   "+later+" later":""));
         }
-        String field(int c){return c==0?"Headword":c==2?"Translation":DictionarySync.HEADER[c];}
+        String field(int c){return c==0?"Headword":c==2?"Translation":c==20&&!study.thai()?"Standard equivalent":DictionarySync.HEADER[c];}
         void page(){
             rows.removeAllViews();badges.clear();boxes.clear();
             int end=Math.min(start+15,queue.changes.size());
@@ -5091,7 +5094,7 @@ public class MainActivity extends Activity {
     }
     private void fixResearch(LinearLayout col,ResearchBatch.Result result){
         toolRow(col,"copy","Fix with ChatGPT",false,()->{
-            String instructions=result.repair();
+            String instructions=result.repair(study,researchStandard());
             if(instructions.length()>ResearchBatch.SHARE_LIMIT){toast("Choose a smaller batch.");return;}
             copyBatch(instructions,"Correction prompt copied");
             toast("Paste into the same ChatGPT conversation");
@@ -5307,6 +5310,12 @@ public class MainActivity extends Activity {
                 }
                 gap(form,16);divider(form);
                 examples(sense,entry,meaning);
+                SinhalaUsage info=SinhalaUsage.read(entry,sense.optString("usage"));
+                if(info!=null){
+                    LinearLayout details=vertical();sinhalaDetails(details,info);
+                    section(ui("Spoken & written Sinhala"),details);
+                }
+                groups(sense,ReviewFields.WORD_GROUPS,ResearchFile.WORD,study.wordLabels(),entry,meaning);
                 groups(sense,ReviewFields.SENSE_GROUPS,ResearchFile.SENSE,ResearchFile.LABELS,entry,meaning);
             }
             groups(entry,ReviewFields.WORD_GROUPS,ResearchFile.WORD,study.wordLabels(),entry,preferred(entry));
@@ -5315,7 +5324,9 @@ public class MainActivity extends Activity {
             for(String[] group:groups){
                 LinearLayout body=vertical();
                 for(int i=1;i<group.length;i++){
-                    String value=GrammarUses.display(group[i],EntryText.researchValue(group[i],data.optString(group[i])));
+                    String raw=EntryText.researchValue(group[i],data.optString(group[i]));
+                    SinhalaUsage info=group[i].equals("usage")?SinhalaUsage.read(entry,raw):null;
+                    String value=GrammarUses.display(group[i],info==null?raw:info.prose);
                     if(value.isEmpty())continue;
                     String label=labels[Arrays.asList(fields).indexOf(group[i])];
                     if(group[i].equals("breakdown")){ideaParts(body,entry,meaning,value);continue;}
@@ -6739,7 +6750,18 @@ public class MainActivity extends Activity {
         labelled(parent,title,entry,sense,false);
     }
     private void labelled(LinearLayout parent,TextView title,JSONObject entry,String sense,boolean inline){
+        labelled(parent,title,entry,sense,inline,parent);
+    }
+    private void labelled(LinearLayout parent,TextView title,JSONObject entry,String sense,boolean inline,LinearLayout cue){
         String raw=entry==null?"":ResearchFile.detail(entry,sense).optString("usage");
+        SinhalaUsage usage=SinhalaUsage.read(entry,raw);
+        usageTitle(parent,title,entry,sense,inline,usage==null?raw:usage.prose);
+        if(usage!=null){
+            gap(cue,3);
+            add(cue,text(ui(usage.label),Design.LABEL,muted,false));
+        }
+    }
+    private void usageTitle(LinearLayout parent,TextView title,JSONObject entry,String sense,boolean inline,String raw){
         Set<UsageLabels> labels=UsageLabels.read(raw);
         if(labels.isEmpty()){add(parent,title);return;}
         LinearLayout line=horizontal();
@@ -8011,7 +8033,7 @@ public class MainActivity extends Activity {
     private void researchOptions(LinearLayout col){
         category(col,study.label());
         option(col,"Dictionary sync",syncLabel(),this::dictionarySync);
-        option(col,"Research prompts",researchStandard().equals(ResearchStandard.withQualifiers(study.standard()))?"Built-in":"Custom",this::researchStandardSettings);
+        option(col,"Research prompts",researchStandard().equals(study.editorial(study.standard()))?"Built-in":"Custom",this::researchStandardSettings);
         option(col,"Scheduled AI research","How it works",this::scheduledResearchGuide);
         category(col,"New batches");
         flag(col,"Compare with dictionary","Check for related entries after translating. Requires a linked spreadsheet.",study.key("compareDictionary"),true);
@@ -8032,18 +8054,22 @@ public class MainActivity extends Activity {
         add(form,text(thai?
             "เชื่อมชีตผ่านการซิงค์พจนานุกรม แล้วเลือกไฟล์ส่วนตัวในบริการ AI ตรวจสอบสิทธิ์และค่าใช้จ่าย ทดลองกับคำเดียวก่อน":
             "Link your sheet in Dictionary sync. In the AI service, select the private workbook and check its permissions and costs. Try one word first.",Design.BODY,muted,false));
-        String trial=thai?
+        String checks=thai?" ตรวจสอบที่มาของคำและการใช้ในแต่ละถิ่นแยกกันทุกความหมาย อ้างแหล่งข้อมูลโดยตรง อย่าเดา":
+            " For every sense check word origin and regional usage separately. Cite historical evidence for the original form, reading, meaning and route. Cite local usage for regional meanings, pronunciation and equivalents. Leave unsupported details blank.";
+        if(study.sinhala())checks+=thai?" แยกภาษาสิงหลพูดและเขียนโดยใช้หลักฐาน":" Check spoken and written Sinhala separately with evidence for any counterpart.";
+        else if(study.thai())checks+=thai?" เปรียบเทียบภาษากลาง อีสาน เหนือ ใต้ และคำที่ใช้ร่วมกัน":" Compare Central Thai, Isan, Northern, Southern and shared usage where supported.";
+        String trial=(thai?
             "อ่านแท็บ Dictionary ในไฟล์ที่ฉันเลือกเพียงครั้งเดียว เลือกหนึ่งคำที่มีสถานะ Not researched ถ้าไม่มีให้หยุด ตรวจสอบความหมายจากการใช้จริงและให้ลิงก์แหล่งข้อมูลโดยตรง รายงานความไม่แน่ใจในแชต ห้ามแก้ไขชีตหรือตั้งเวลางาน":
-            "Read the Dictionary tab of my selected workbook once. Choose one entry marked Not researched. Stop if none is waiting. Check its meaning against authentic usage, link the original sources and flag uncertainty here in chat. Do not edit the sheet or create a schedule.";
+            "Read the Dictionary tab of my selected workbook once. Choose one entry marked Not researched. Stop if none is waiting. Check its meaning against authentic usage, link the original sources and flag uncertainty here in chat. Do not edit the sheet or create a schedule.")+checks;
         gap(form,10);add(form,text(trial,Design.BODY,ink,false));
         add(form,link(thai?"คัดลอกตัวอย่าง":"Copy trial instructions",()->copyBatch(trial,thai?"คัดลอกแล้ว":"Trial instructions copied")));
         noteHeading(form,thai?"ตั้งงานซ้ำเพียงงานเดียว":"Set one recurring task");
         gap(form,6);add(form,text(thai?
             "หากผลลัพธ์ตรงใจ ให้สร้างงานซ้ำในบริการ AI เลือกเวลา แล้วใส่เกณฑ์การค้นคว้าและคำสั่งนี้":
             "If the trial looks good, create a recurring task in the AI service. Pick a time and include your research rules with these instructions.",Design.BODY,muted,false));
-        String routine=thai?
-            "แต่ละครั้งให้อ่านแท็บ Dictionary ในไฟล์ที่เลือก ตรวจไม่เกิน 5 รายการที่มีสถานะ Not researched ก่อน เมื่อไม่มีรายการค้างจึงตรวจรายการเก่าไม่เกิน 5 รายการที่ขาดตัวอย่างหรือแหล่งอ้างอิง ส่งข้อเสนอพร้อมลิงก์แหล่งข้อมูลในแชต ห้ามแก้ไขไฟล์หรือสร้างงานเพิ่ม":
-            "Each run, read the Dictionary tab of my selected workbook. Check up to five entries marked Not researched. Only if none are waiting, revisit up to five older entries with missing examples or weak sources. Report suggestions here with direct links. Do not edit the file or create additional tasks.";
+        String routine=(thai?
+            "แต่ละครั้งให้อ่านแท็บ Dictionary ในไฟล์ที่เลือก ตรวจไม่เกิน 5 รายการที่มีสถานะ Not researched ก่อน เมื่อไม่มีรายการค้างจึงตรวจรายการเก่าไม่เกิน 5 รายการที่ขาดตัวอย่าง แหล่งอ้างอิง หรือยังไม่ได้ตรวจที่มาและการใช้ในแต่ละถิ่น ส่งข้อเสนอพร้อมลิงก์แหล่งข้อมูลในแชต ห้ามแก้ไขไฟล์หรือสร้างงานเพิ่ม":
+            "Each run, read the Dictionary tab of my selected workbook. Check up to five entries marked Not researched. Only if none are waiting, revisit up to five older entries with missing examples, unchecked origin or regional usage, or weak sources. Report suggestions here with direct links. Do not edit the file or create additional tasks.")+checks;
         gap(form,10);add(form,text(routine,Design.BODY,ink,false));
         add(form,link(thai?"คัดลอกคำสั่งสำหรับงานซ้ำ":"Copy recurring instructions",()->copyBatch(routine,thai?"คัดลอกแล้ว":"Recurring instructions copied")));
         noteHeading(form,thai?"หากอนุญาตให้แก้ไข":"If you allow edits");gap(form,6);
@@ -9278,7 +9304,17 @@ public class MainActivity extends Activity {
             footer.setPadding(d(20),d(8),d(20),d(8));
             add(footer,action(action,true,()->save.accept(dialog)));
         }else{if(pages==null||!pages.paged())flexible(footer);else space(footer,16);footer.addView(link(action,()->save.accept(dialog)));}
-        add(shell,footer);shell.setFocusableInTouchMode(true);shell.requestFocus();dialog.setContentView(shell);showSheet(dialog,ViewGroup.LayoutParams.WRAP_CONTENT,!title.equals(ui("Atmosphere")));if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);return dialog;}
+        add(shell,footer);shell.setFocusableInTouchMode(true);shell.requestFocus();dialog.setContentView(shell);
+        if(pages!=null&&settingsNav!=null&&settingsNav.getParent() instanceof View bar&&bar.isShown()){
+            // Reserve the actual tab strip, including enlarged labels. Reader has no strip.
+            ViewGroup.LayoutParams params=shell.getLayoutParams();
+            if(params instanceof FrameLayout.LayoutParams frame){
+                frame.gravity=Gravity.BOTTOM;
+                frame.bottomMargin=bar.getHeight();
+                shell.setLayoutParams(frame);
+            }
+        }
+        showSheet(dialog,ViewGroup.LayoutParams.WRAP_CONTENT,!title.equals(ui("Atmosphere")));if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);return dialog;}
     private final ArrayList<LiveRow> liveRows=new ArrayList<>();
     private static final class LiveRow {
         final Book book;final int index;final TextView original,translation,chapter,phrase;
@@ -11424,6 +11460,10 @@ public class MainActivity extends Activity {
                     scope.setHint("Only when it clarifies the meaning");scope.setTag("qualifier");
                     studioField(more,"Part of speech for this meaning",info.optString("role"),false).setTag("role");
                     fields[0].setTag(R.string.vocabulary_meaning,more);
+                    for(int i=2;i<ResearchFile.WORD.length;i++){
+                        String key=ResearchFile.WORD[i];
+                        if(info.has(key))studioField(more,study.wordLabels()[i]+" · this meaning",info.optString(key),true).setTag(key);
+                    }
                     for(int i=1;i<ResearchFile.SENSE.length;i++)if(!ResearchFile.SENSE[i].equals("breakdown")){
                         fields[i+1]=studioField(more,ResearchFile.LABELS[i],EntryText.researchValue(ResearchFile.SENSE[i],info.optString(ResearchFile.SENSE[i])),true);
                         if(i==2)usageEditor(more,fields[i+1]);
@@ -11458,11 +11498,13 @@ public class MainActivity extends Activity {
                 }
                 try{
                     JSONObject fields=new JSONObject();
-                    // Keep sheet citations attached to the edited sense, including explicit empty overrides.
+                    // Preserve explicit empty overrides when editing or renaming a meaning.
                     JSONObject previous=(JSONObject)row[0].getTag();
-                    for(String citation:new String[]{"references","originSource"})
-                        if(previous.has(citation))fields.put(citation,previous.get(citation));
                     View detailsView=(View)row[0].getTag(R.string.vocabulary_meaning);
+                    for(String key:ResearchFile.EVIDENCE)if(previous.has(key)){
+                        EditText editor=detailsView==null?null:detailsView.findViewWithTag(key);
+                        fields.put(key,editor==null?previous.get(key):editor.getText().toString().trim());
+                    }
                     for(String key:new String[]{"role","qualifier"}){
                         String extra=detailsView==null?((JSONObject)row[0].getTag()).optString(key):
                             ((EditText)detailsView.findViewWithTag(key)).getText().toString().trim();
@@ -11609,7 +11651,7 @@ public class MainActivity extends Activity {
         Map<String,EditText> studyFields=new LinkedHashMap<>();
         for(int iField=2;iField<ResearchFile.WORD.length;iField++){
             String key=ResearchFile.WORD[iField],value=old==null?"":old.optString(key);
-            if(iField>=3&&iField<=5&&!isThai(source)&&value.isEmpty())continue;
+            if(iField>=3&&iField<=5&&!isThai(source)&&!"si".equals(StudyProfile.code(source))&&value.isEmpty())continue;
             EditText input=studioField(details,study.wordLabels()[iField],value,true);
             if(isThai(source))switch(key){
                 case "etymology":input.setHint(ui("Source language, original form, reading, meaning and route into Thai"));break;
@@ -11981,7 +12023,7 @@ public class MainActivity extends Activity {
 
         LinearLayout answer=vertical();answer.setVisibility(View.GONE);add(card,answer);
         TextView meaning=equivalent(primary,ResearchFile.role(entry,primary),Design.WORD,qualifier(entry,primary));meaning.setGravity(Gravity.CENTER);
-        meaning.setTextLocale(locale(entry.optString("target")));labelled(style==1?prompt:answer,meaning,entry,primary);
+        meaning.setTextLocale(locale(entry.optString("target")));labelled(style==1?prompt:answer,meaning,entry,primary,false,answer);
         if(!pictureStyle(style))showPicture(answer,picture,124);
         addDefinition(answer,entry,primary);
         String full=entry.optString("context");
@@ -12001,11 +12043,13 @@ public class MainActivity extends Activity {
         }
         JSONObject detail=ResearchFile.detail(entry,primary);
         for(String key:new String[]{"family","distinction","antonyms"})relations(extra,key,detail.optString(key),entry,primary,false);
-        for(int n=1;n<ResearchFile.SENSE.length;n++)if((n!=2||!UsageLabels.strip(detail.optString("usage"),null).isEmpty())&&!WordRelations.field(ResearchFile.SENSE[n])&&!ResearchFile.SENSE[n].equals("breakdown")&&!EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n])).isEmpty()&&
+        SinhalaUsage info=SinhalaUsage.read(entry,detail.optString("usage"));
+        if(info!=null)sinhalaDetails(extra,info);
+        for(int n=1;n<ResearchFile.SENSE.length;n++)if((n!=2||!UsageLabels.strip(info==null?detail.optString("usage"):info.prose,null).isEmpty())&&!WordRelations.field(ResearchFile.SENSE[n])&&!ResearchFile.SENSE[n].equals("breakdown")&&!EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n])).isEmpty()&&
             !(!prefs.getBoolean(study.key("exampleRoman"),true)&&Arrays.asList("exampleReading","reading2","reading3").contains(ResearchFile.SENSE[n])))
-            add(extra,linguistic(ResearchFile.LABELS[n]+" · "+GrammarUses.display(ResearchFile.SENSE[n],EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n]))),Design.BODY,ink,entry,primary));
-        for(int n=2;n<ResearchFile.WORD.length;n++)if(!entry.optString(ResearchFile.WORD[n]).isEmpty())
-            add(extra,text(study.wordLabels()[n]+" · "+entry.optString(ResearchFile.WORD[n]),Design.LABEL,muted,false));
+            add(extra,linguistic(ResearchFile.LABELS[n]+" · "+GrammarUses.display(ResearchFile.SENSE[n],n==2&&info!=null?info.prose:EntryText.researchValue(ResearchFile.SENSE[n],detail.optString(ResearchFile.SENSE[n]))),Design.BODY,ink,entry,primary));
+        for(int n=2;n<ResearchFile.WORD.length;n++)if(!ResearchFile.evidence(entry,primary,ResearchFile.WORD[n]).isEmpty())
+            add(extra,text(study.wordLabels()[n]+" · "+ResearchFile.evidence(entry,primary,ResearchFile.WORD[n]),Design.LABEL,muted,false));
         if(isThai(source))addThaiDetail(extra,token,entry);
         if(!entry.optString("notes").isEmpty())add(extra,text(entry.optString("notes"),Design.BODY,ink,false));
         String meta=entryMeta(entry);
@@ -12398,6 +12442,8 @@ public class MainActivity extends Activity {
         gap(parent,14);divider(parent);
         if(EntryExtras.usage(entry,detail,shared))
             deferredSection(parent,"Usage and examples",dialog,usage->entryUsage(usage,entry,meaning,shared,detail));
+        SinhalaUsage sinhala=SinhalaUsage.read(entry,detail.optString("usage"));
+        if(sinhala!=null)deferredSection(parent,ui("Spoken & written Sinhala"),dialog,body->sinhalaDetails(body,sinhala));
         String comparison=detail.optString("breakdown");
         if(IdeaComparison.valid(comparison))
             deferredSection(parent,IdeaComparison.TITLE,dialog,body->ideaParts(body,entry,meaning,comparison));
@@ -12408,18 +12454,32 @@ public class MainActivity extends Activity {
                 relations(body,"distinction",detail.optString("distinction"),entry,meaning,true);
                 relations(body,"antonyms",detail.optString("antonyms"),entry,meaning,true);
             });
-        boolean thai=isThai(entry.optString("source"));
-        if(thai&&shared&&EntryExtras.origin(entry))
-            deferredSection(parent,ui("Origin & regional usage"),dialog,body->entryOrigin(body,entry));
-        if(shared||detail.has("references")||(!thai&&detail.has("originSource"))||EntryExtras.present(detail,"researchNotes")||EntryExtras.present(detail,"equivalence")||!meaningCredit(entry,meaning).isEmpty())
+        boolean separate=EntryExtras.separateOrigin(entry);
+        if(separate?EntryExtras.origin(entry,meaning):shared&&EntryExtras.origin(entry))
+            deferredSection(parent,ui("Origin & regional usage"),dialog,body->entryOrigin(body,entry,separate?meaning:null));
+        if(shared||detail.has("references")||EntryExtras.present(detail,"researchNotes")||EntryExtras.present(detail,"equivalence")||!meaningCredit(entry,meaning).isEmpty())
             deferredSection(parent,"Research and sources",dialog,research->entryResearch(research,entry,meaning,shared,detail));
     }
-    private void entryOrigin(LinearLayout body,JSONObject entry){
+    private void sinhalaDetails(LinearLayout body,SinhalaUsage usage){
+        noteHeading(body,ui(usage.label));gap(body,6);
+        add(body,text(usage.note,Design.BODY,ink,false));
+        entrySource(body,usage.source);
+        if(usage.form.isEmpty())return;
+        noteHeading(body,ui(usage.other));gap(body,6);
+        TextView form=text(usage.form,Design.WORD,ink,false);
+        form.setTextLocale(locale("Sinhala"));form.setIncludeFontPadding(true);add(body,form);
+        add(body,text(usage.reading,Design.LABEL,muted,false));gap(body,6);
+        add(body,text(usage.contrast,Design.BODY,ink,false));entrySource(body,usage.link);
+    }
+    private void entryOrigin(LinearLayout body,JSONObject entry,String meaning){
         // Preserve the researcher's qualifications. A regional comparison
         // does not identify the birthplace of the headword.
-        String history=EntryExtras.evidence(entry,"etymology");
+        JSONObject detail=meaning==null?null:ResearchFile.detail(entry,meaning);
+        java.util.function.Function<String,String> value=key->EntryExtras.evidence(detail!=null&&detail.has(key)?detail:entry,key);
+        String history=value.apply("etymology");
         Map<String,Set<String>> bySense=new LinkedHashMap<>();
-        for(String sense:ResearchFile.senses(entry))bySense.put(sense,EntryExtras.senseSources(entry,sense));
+        for(String sense:meaning==null?ResearchFile.senses(entry):Collections.singletonList(meaning))
+            bySense.put(sense,EntryExtras.senseSources(entry,sense));
         // Only citations common to every sense belong under the shared history.
         Set<String> sources=bySense.isEmpty()?new LinkedHashSet<>():new LinkedHashSet<>(bySense.values().iterator().next());
         for(Set<String> lines:bySense.values())sources.retainAll(lines);
@@ -12435,15 +12495,15 @@ public class MainActivity extends Activity {
             noteHeading(body,ui("Origin source")+" · "+glossLabel(entry,sense));
             for(String source:extra)entrySource(body,source);
         }
-        String region=EntryExtras.evidence(entry,"region"),usage=EntryExtras.evidence(entry,"regionalUsage");
+        String region=value.apply("region"),usage=value.apply("regionalUsage");
         if(!region.isEmpty()||!usage.isEmpty()){
             noteHeading(body,ui("Regional usage"));
             if(!region.isEmpty()){gap(body,8);add(body,text(region,Design.BODY,ink,true));}
             originNote(body,usage);
         }
-        String central=EntryExtras.evidence(entry,"centralThai");
+        String central=value.apply("centralThai");
         if(!central.isEmpty()){
-            noteHeading(body,ui("Central Thai equivalent"));
+            noteHeading(body,ui(isThai(entry.optString("source"))?"Central Thai equivalent":"Standard equivalent"));
             originNote(body,central);
         }
     }
@@ -12473,7 +12533,9 @@ public class MainActivity extends Activity {
         }
         for(String key:new String[]{"usage","grammar"}){
             String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf(key)];
-            entryNote(usage,label,GrammarUses.display(key,detail.optString(key)),entry,meaning);
+            String raw=detail.optString(key);
+            SinhalaUsage info=key.equals("usage")?SinhalaUsage.read(entry,raw):null;
+            entryNote(usage,label,GrammarUses.display(key,info==null?raw:info.prose),entry,meaning);
         }
         for(int n=1;n<=2;n++){
             if(!detail.optString(ReviewFields.EXAMPLES[n][0]).isEmpty())noteHeading(usage,"Example "+(n+1));
@@ -12493,16 +12555,8 @@ public class MainActivity extends Activity {
         String label=ResearchFile.LABELS[Arrays.asList(ResearchFile.SENSE).indexOf("equivalence")];
         entryNote(research,label,detail.optString("equivalence"),entry,meaning);
         boolean thai=isThai(entry.optString("source"));
-        for(int k=2;k<ResearchFile.WORD.length;k++){
-            String field=ResearchFile.WORD[k],value=entry.optString(field);
-            if(thai&&!field.equals("references"))continue;
-            if(k>=6){
-                if(shared||detail.has(field)){
-                    String citations=detail.optString(field,value);
-                    for(String line:citations.split("\n",21))entrySource(research,line.trim());
-                }
-            }else if(shared)entryNote(research,study.wordLabels()[k],value,entry,meaning);
-        }
+        if(shared||detail.has("references"))
+            for(String line:ResearchFile.evidence(entry,meaning,"references").split("\n",21))entrySource(research,line.trim());
         if(shared){
             if(thai){
                 String original=entry.optString("pronunciation").trim();

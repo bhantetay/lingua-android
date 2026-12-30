@@ -248,8 +248,8 @@ final class SyncExchange {
                 return;
             }
         }
-        // A shared property belongs to the word. Conflicting values on sibling rows
-        // cannot both be represented. Never let the last writer silently win.
+        // Different histories and regional notes deserve review together. On approval
+        // each stays with its meaning. A conflicting headword still needs resolution.
         if(linked&&group.size()>1&&!KEEP.equals(sharedChoice)){
             Map<Integer,String> shared=new HashMap<>();
             for(Change c:group)if(!c.added()){
@@ -258,8 +258,10 @@ final class SyncExchange {
                     if(col==1||!DictionarySync.shared(col))continue;
                     String value=c.sheet.optString(col),prior=shared.put(col,value);
                     if(prior!=null&&!prior.equals(value)){
+                        boolean separateEvidence=DictionarySync.evidence(col);
+                        if(separateEvidence&&USE.equals(sharedChoice))continue;
                         for(Change item:group){
-                            item.error="The meanings disagree on "+DictionarySync.HEADER[col]+". Check this word in Sheets.";
+                            if(!separateEvidence)item.error="The meanings disagree on "+DictionarySync.HEADER[col]+". Check this word in Sheets.";
                             review.add(item);blocked.add(item.key());
                         }
                         return;

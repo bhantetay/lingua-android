@@ -39,7 +39,8 @@ final class DictionarySync {
     // A family can contain many six-part records with full citations.
     static int limit(int column){return column==10?12000:4000;}
     static String textRule(int column){return " needs plain text up to "+(column==10?"12,000":"4,000")+" characters.";}
-    static boolean sources(int c){return c==21||c==22;}
+    // Keep sibling review choices linked, but store evidence on the meaning it describes.
+    static boolean evidence(int c){return c==14||c==15||c>=19&&c<=22;}
     static boolean shared(int c){return c<2||c==14||c==15||c==19||c==20;}
     static JSONArray all(JSONArray entries)throws Exception{return all(entries,StudyProfile.THAI);}
     static JSONArray all(JSONArray entries,StudyProfile pair)throws Exception{
@@ -140,8 +141,8 @@ final class DictionarySync {
                     .put(d.optString("example")).put(LearnerReading.display(d.optString("example"),d.optString("exampleReading")))
                     .put(d.optString("exampleTranslation")).put(d.optString("exampleSource")).put(d.optString("family"))
                     .put(d.optString("literalMeaning")).put(d.optString("distinction")).put(d.optString("antonyms"))
-                    .put(e.optString("etymology")).put(e.optString("region")).put(ResearchProgress.done(e,m)?"Researched":"Not researched");
-                for(int c=17;c<FIELDS.length;c++)row.put(c==17?ResearchFile.role(e,m):sources(c)?d.optString(FIELDS[c],e.optString(FIELDS[c])):(shared(c)?e:d).optString(FIELDS[c]));
+                    .put(d.optString("etymology",e.optString("etymology"))).put(d.optString("region",e.optString("region"))).put(ResearchProgress.done(e,m)?"Researched":"Not researched");
+                for(int c=17;c<FIELDS.length;c++)row.put(c==17?ResearchFile.role(e,m):evidence(c)?d.optString(FIELDS[c],e.optString(FIELDS[c])):(shared(c)?e:d).optString(FIELDS[c]));
                 if(d.has("sheetGloss")&&m.equals(d.optString("sheetGloss")+" ["+d.optString("sheetQualifier")+"]"))
                     row.put(2,d.getString("sheetGloss")).put(18,d.getString("sheetQualifier"));
                 row
@@ -433,12 +434,12 @@ final class DictionarySync {
                 e.getJSONObject("senseDetails").put(sense,detail);
                 continue;
             }
-            if(sources(c)&&meanings.size()==1){
+            if(evidence(c)&&meanings.size()==1){
                 // Old entries store their common bibliography on the word.
                 ResearchFile.detail(e,sense).remove(FIELDS[c]);
                 e.put(FIELDS[c],value);continue;
             }
-            if(shared(c)){
+            if(shared(c)&&!evidence(c)){
                 String prior=sharedValues.put(id+":"+c,value);
                 if(prior!=null&&!prior.equals(value))throw new Conflict("Different "+HEADER[c]+" values for the same word. Check Sense ID "+edit.getString(0)+".");
                 if(c==1&&manual(e))throw new Conflict("A saved manual reading differs from Sheets. Check the pronunciation before syncing.");

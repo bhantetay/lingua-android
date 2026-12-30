@@ -32,6 +32,18 @@ final class OldLibrary extends Atmosphere {
     private LibrarySun destination;
     private final LibrarySun origin=new LibrarySun();
     private float elapsed;
+    private long started;
+    // Reconcile against real elapsed time even if no particle frame was drawn.
+    void clock(LibrarySun next,long now,boolean motion){
+        advanceLight(now);
+        if(!motion){sunlight(next);return;}
+        LibrarySun previous=destination;
+        retime(next);
+        if(destination!=null&&previous!=destination)started=now;
+    }
+    void advanceLight(long now){
+        if(destination!=null&&started>=0)progress(max(0,(now-started)*.001f-elapsed));
+    }
     float brightness=DEFAULT_LAMP*.01f;
     boolean lamps=true,nightPreview;
     float fire(){return lamps?brightness:0;}
@@ -45,7 +57,7 @@ final class OldLibrary extends Atmosphere {
         if(destination!=null&&destination.distance(next)<.0002f)return;
         if(sun.distance(next)<.0002f){sunlight(next);return;}
         origin.blend(sun,sun,0);
-        elapsed=0;destination=next;
+        elapsed=0;started=-1;destination=next;
     }
     boolean transitioning(){return destination!=null;}
     void finishTransition(){if(destination!=null)sunlight(destination);}
@@ -125,7 +137,7 @@ final class OldLibrary extends Atmosphere {
     void step(float seconds){
         if(delay()==0)return;
         float dt=clip(seconds,0,.14f);
-        progress(dt);
+        if(started<0)progress(dt);
         if(count==0&&burning()){quiet+=dt;time+=dt;}
         if(count==0||focus<=.26f&&quiet>=25){
             for(int i=0;i<count;i++)expose(motes[i]);

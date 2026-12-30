@@ -52,7 +52,8 @@ final class LibrarySun {
         double angle=toRadians((minute+correction+4*lon-offset)/4-180);
         double altitude=sin(lat)*sin(decl)+cos(lat)*cos(decl)*cos(angle);
         double west=sin(angle)*cos(decl);
-        day=(float)ValleyLight.rise(-.09,.11,altitude);
+        // Direct sunlight begins above the horizon. Keep the lamps through twilight.
+        day=(float)ValleyLight.rise(0,.16,altitude);
         warmth=(float)ValleyLight.rise(.68,.04,altitude);
         source=.5f+.57f*(float)west;
         slope=-(float)(west*(1.13-.61*max(0,altitude)));

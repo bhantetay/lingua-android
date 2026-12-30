@@ -151,6 +151,30 @@ public class SyncExchangeTest {
         assert linked.length()==2;
         assert shared.plan(linked).sent==2;
 
+        // Different histories used to be impossible to accept, even with both siblings selected.
+        shared.remote.getJSONArray(1).put(14,"first history").put(22,"https://example.org/first");
+        shared.remote.getJSONArray(2).put(14,"second history").put(22,"https://example.org/second")
+            .put(19,"local note").put(20,"local equivalent");
+        SyncExchange histories=shared.plan(new JSONObject());
+        assert histories.review.changes.size()==2&&histories.problem().isEmpty();
+        histories.review.changes.get(0).error="The meanings disagree on Etymology. Check this word in Sheets.";
+        ReviewQueue restored=ReviewQueue.read(histories.review.encode("sample",pair.id),"sample",pair.id);
+        assert restored.changes.get(0).error.isEmpty();
+        JSONObject use=new JSONObject();
+        restored.choose(restored.changes.get(0),use,ReviewQueue.USE,null);
+        SyncExchange received=shared.plan(use);
+        assert received.downloaded==2&&!received.hasWrites()&&received.problem().isEmpty();
+        shared.accept(received);
+        JSONObject house=shared.entries.getJSONObject(0);
+        assert EntryExtras.separateOrigin(house);
+        assert ResearchFile.evidence(house,"house","etymology").equals("first history");
+        assert ResearchFile.evidence(house,"home","etymology").equals("second history");
+        assert EntryExtras.senseSources(house,"home").contains("https://example.org/second");
+        assert DictionarySync.rows(shared.entries,shared.ids).toString().equals(shared.remote.toString());
+        assert shared.plan(new JSONObject()).agreement();
+        DictionarySync.applyNotes(shared.entries,shared.ids,received.undo,true);
+        assert DictionarySync.rows(shared.entries,shared.ids).toString().equals(histories.base.toString());
+
         Fixture pendingWord=new Fixture();
         pendingWord.remote.put(newWord).put(clone(newWord).put(2,"feline").put(37,"W5-2"));
         ReviewQueue two=pendingWord.plan(new JSONObject()).review;

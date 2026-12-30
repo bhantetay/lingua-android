@@ -44,7 +44,9 @@ final class AtmosphereLayer extends View {
         }
         void menu(Dialog dialog,View shell){
             if(shell==null||level==0)return;
-            dialog.addContentView(new AtmosphereLayer(shell,this),new ViewGroup.LayoutParams(-1,-1));
+            AtmosphereLayer overlay=new AtmosphereLayer(shell,this);
+            overlay.sheet=true;
+            dialog.addContentView(overlay,new ViewGroup.LayoutParams(-1,-1));
         }
     }
 
@@ -95,6 +97,14 @@ final class AtmosphereLayer extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(false);setClickable(false);
     }
+    private boolean sheet;
+    @Override protected void onMeasure(int width,int height){
+        // A plain View takes the entire AT_MOST spec. A dialog's decorative
+        // sibling should follow the already measured sheet, never enlarge it.
+        if(sheet)setMeasuredDimension(resolveSize(content.getMeasuredWidth(),width),
+            resolveSize(content.getMeasuredHeight(),height));
+        else super.onMeasure(width,height);
+    }
     private boolean top(){return !scene.layers.isEmpty()&&scene.layers.get(scene.layers.size()-1)==this;}
     private void changed(){
         scene.dirty=true;
@@ -112,6 +122,7 @@ final class AtmosphereLayer extends View {
             checkPower=now+1500;
         }
         boolean changing=model instanceof OldLibrary room&&room.transitioning();
+        if(changing)((OldLibrary)model).advanceLight(SystemClock.elapsedRealtime());
         model.step((now-previous)*.001f);
         previous=now;
         // A sheet that covers a whole window should not make it redraw behind it.
@@ -439,7 +450,7 @@ final class AtmosphereLayer extends View {
         return found>0;
     }
     @Override protected void onDraw(Canvas c){
-        if(scene.level==0||model.saturated()&&lake==null)return;
+        if(scene.level==0||model.saturated()&&lake==null&&lamp==null)return;
         c.save();c.scale(density,density);c.translate(-x0,-y0);
         float lower=scene.layers.indexOf(this)>0?edge:content.getPaddingTop()/density;
         c.clipRect(x0,lower,x0+getWidth()/density,min(clipBottom,y0+getHeight()/density-content.getPaddingBottom()/density));
@@ -453,7 +464,7 @@ final class AtmosphereLayer extends View {
             drawStarlight(c,sky,lower);
             delay=sky.delay();
         }else if(model instanceof OldLibrary room){
-            drawDust(c,room,lower);
+            if(!room.saturated())drawDust(c,room,lower);
             delay=room.delay();
         }else delay=drawFlies(c,(Fireflies)model,lower);
         c.restore();

@@ -27,12 +27,17 @@ final class ResearchFile {
         "Research exact meanings, usage, example sentences with translations, near-synonyms, pronunciation and etymology. Check regional usage where relevant."
     };
     static String prompt(int index,String standard){
-        return ResearchStandard.instructions(standard,GOALS[index])+"\n\nReturn a downloadable file in the original format with exactly the supplied columns. Preserve entry, revision, word, source, target, context and sense. Fill all supported fields. Keep translation bare. Use the separate qualifier field without brackets. A blank preserves the existing qualifier. Use REMOVE to propose retiring one. Part of speech may differ by sense. Keep other word-level fields consistent. Only add a new numbered sense for a distinct attested meaning. For CSV use quoted UTF-8 fields. For JSON preserve the format and rows structure.";
+        return ResearchStandard.instructions(standard,GOALS[index])+FILE_FORMAT;
     }
+    static final String FILE_FORMAT="\n\nReturn a downloadable file in the original format with exactly the supplied columns. Preserve entry, revision, word, source, target, context and sense. Fill all supported fields. Keep translation bare. Use the separate qualifier field without brackets. A blank preserves the existing qualifier. Use REMOVE to propose retiring one. Part of speech may differ by sense. Keep the headword reading consistent. Origins, regions and sources may differ by sense when supported. Only add a new numbered sense for a distinct attested meaning. For CSV use quoted UTF-8 fields. For JSON preserve the format and rows structure.";
     static JSONObject detail(JSONObject entry,String translation){
         JSONObject all=entry==null?null:entry.optJSONObject("senseDetails");
         JSONObject row=all==null?null:all.optJSONObject(translation);
         return row==null?new JSONObject():row;
+    }
+    static final String[] EVIDENCE={"etymology","region","regionalUsage","centralThai","references","originSource"};
+    static String evidence(JSONObject entry,String sense,String field){
+        return detail(entry,sense).optString(field,entry.optString(field));
     }
     static String role(JSONObject entry,String meaning){
         return detail(entry,meaning).optString("role",entry.optString("classification"));
@@ -50,6 +55,7 @@ final class ResearchFile {
             if(detail(entry,translation).has("role"))lines.add("Part of speech · "+role(entry,translation));
             if(detail(entry,translation).has("qualifier"))lines.add("Context · "+detail(entry,translation).optString("qualifier"));
             JSONObject row=detail(entry,translation);
+            for(int i=2;i<WORD.length;i++)if(row.has(WORD[i]))lines.add(NAMES[i]+" · "+row.optString(WORD[i]));
             for(int i=0;i<SENSE.length;i++){
                 String value=EntryText.researchValue(SENSE[i],row.optString(SENSE[i]));
                 if(!value.isEmpty())lines.add(LABELS[i]+" · "+value);
@@ -68,6 +74,8 @@ final class ResearchFile {
         }
         for(String text:senses(entry)){
             values.put(text);
+            JSONObject sense=detail(entry,text);
+            for(String key:EVIDENCE)if(sense.has(key))values.put(key+"="+sense.optString(key));
             if(detail(entry,text).has("qualifier"))values.put("qualifier="+detail(entry,text).optString("qualifier"));
             if(detail(entry,text).has("role"))values.put("role="+role(entry,text));
             for(String key:SENSE){
@@ -91,7 +99,7 @@ final class ResearchFile {
                 JSONObject row=new JSONObject().put("entry",e.getString("researchId")).put("revision",rev)
                     .put("sense","S"+(++n)).put("translation",translation);
                 for(String key:new String[]{"word","source","target","context"})row.put(key,e.optString(key));
-                for(String key:WORD)row.put(key,key.equals("classification")?role(e,translation):e.optString(key));
+                for(String key:WORD)row.put(key,key.equals("classification")?role(e,translation):evidence(e,translation,key));
                 for(String key:SENSE)row.put(key,detail(e,translation).optString(key));
                 for(String field:READINGS)if(ReadingQuality.invalid(e.optString("word"),row.optString(field)))row.put(field,"");
                 row.put("qualifier",detail(e,translation).optString("qualifier"));
@@ -274,8 +282,17 @@ final class ResearchFile {
                 removed.add(slot);
                 continue;
             }
+            String prior=slot==meanings.size()?"":meanings.get(slot);
+            JSONObject sense=new JSONObject(detail(old,prior).toString());
             for(String k:WORD){
                 String value=row.getString(k).trim();
+                if(!value.isEmpty()&&Arrays.asList(EVIDENCE).contains(k)){
+                    if(meanings.size()>1||group.size()>1||slot>0){
+                        if(!value.equals(evidence(old,prior,k)))sense.put(k,value);
+                        continue;
+                    }
+                    sense.remove(k);
+                }
                 if(value.isEmpty())continue;
                 if(k.equals("classification")){
                     if(slot==0)next.put(k,value);
@@ -285,13 +302,11 @@ final class ResearchFile {
                 updates.put(k,value);next.put(k,value);
             }
             boolean add=slot==meanings.size();
-            String prior=add?"":meanings.get(slot);
             String translation=PersonalLexicon.spelling(row.getString("translation"));
             if(translation.isEmpty())translation=prior;
             if(translation.isEmpty()||translation.matches("(?s).*\\R.*"))throw new IOException("Check duplicate meanings.");
             String part=row.getString("classification").trim();
             if(add)roles.add(part);else if(!part.isEmpty())roles.set(slot,part);
-            JSONObject sense=new JSONObject(detail(old,prior).toString());
             for(String k:SENSE){
                 String value=EntryText.researchValue(k,row.optString(k)).trim();
                 if(!value.isEmpty())sense.put(k,value);

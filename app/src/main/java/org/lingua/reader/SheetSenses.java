@@ -62,7 +62,7 @@ final class SheetSenses {
                 String id=UUID.randomUUID().toString();
                 e=new JSONObject().put("source",pair.source).put("target",pair.target).put("researchId",id)
                     .put("word",word).put("meaning","").put("context","");
-                for(int c=1;c<DictionarySync.FIELDS.length;c++)if((DictionarySync.shared(c)||DictionarySync.sources(c))&&!r.optString(c).isEmpty())
+                for(int c=1;c<DictionarySync.FIELDS.length;c++)if((DictionarySync.shared(c)||DictionarySync.evidence(c))&&!r.optString(c).isEmpty())
                     e.put(DictionarySync.FIELDS[c],r.optString(c));
                 // External batches can skip numbers. Reserve the unused slots only
                 // on the candidate copy so future phone additions never reuse them.
@@ -91,7 +91,7 @@ final class SheetSenses {
                     // A different sense may have its own pronunciation. Keep the
                     // original headword reading and any manual override intact.
                     if(!value.isEmpty()&&!value.equals(parent.optString(c)))detail.put("senseReading",value);
-                }else if(DictionarySync.sources(c)){
+                }else if(DictionarySync.evidence(c)){
                     if(!value.equals(e.optString(field)))detail.put(field,value);
                 }else if(DictionarySync.shared(c)){
                     if(!value.isEmpty()&&!value.equals(parent.optString(c)))

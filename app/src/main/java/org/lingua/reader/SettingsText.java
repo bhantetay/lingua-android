@@ -231,6 +231,12 @@ final class SettingsText {
             case "Dictionary sync":return "ซิงค์พจนานุกรม";
             case "Scheduled AI research":return "ตั้งเวลาให้ AI ค้นคว้า";
             case "How it works":return "วิธีใช้งาน";
+            case "Spoken & written Sinhala":return "ภาษาสิงหลพูดและเขียน";
+            case "Usually spoken":return "มักใช้ในภาษาพูด";
+            case "Usually written":return "มักใช้ในภาษาเขียน";
+            case "Spoken and written":return "ใช้ทั้งภาษาพูดและภาษาเขียน";
+            case "In conversation":return "ในบทสนทนา";
+            case "In writing":return "ในภาษาเขียน";
             case "Origin & regional usage":return "ที่มาและการใช้ในแต่ละถิ่น";
             case "Word origin":return "ที่มาของคำ";
             case "Origin source":return "แหล่งอ้างอิงที่มาของคำ";

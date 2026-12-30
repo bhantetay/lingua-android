@@ -65,6 +65,22 @@ public class LibrarySunTest {
         assert room.size()==0&&room.seconds()>before;
         room.lighting(86,false);
         assert room.delay()==0;
+        // On a busy page there may be no dust frames. A solar tick still finishes the dissolve.
+        room.sunlight(noon);room.clock(night,5000,true);
+        room.advanceLight(6800);
+        assert abs(room.sun.day-.5f)<.001f;
+        room.clock(night,35000,true);
+        assert room.sun.day==0&&!room.transitioning();
+        room.clock(noon,70000,false);
+        assert room.sun.day==1&&!room.transitioning();
+        ZonedDateTime local=ZonedDateTime.of(2026,12,29,17,0,0,0,ZoneId.of(name));
+        for(int minute=0;minute<=790;minute++){
+            room.clock(new LibrarySun(local.plusMinutes(minute),zones.get(name)),80000+minute*60000L,true);
+            if(minute>=90)assert room.sun.day==0:minute;
+        }
+        room.clock(new LibrarySun(local.plusHours(14),zones.get(name)),60000000,true);
+        room.advanceLight(60004000);
+        assert room.sun.day>0;
         System.out.println("Zone points, seasonal day length, solar arc, daylight saving, polar and fixed-offset clocks passed");
     }
 }
