@@ -169,7 +169,7 @@ public class MainActivity extends Activity {
             state.putInt(ReadingTour.KEY,tour.model.progress());state.putBoolean("tour:replay",tour.replay);
         }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){if(tour!=null)tour.dismiss();releasePlayback();flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();syncIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
+    @Override public void onDestroy(){if(sheetReview!=null)sheetReview.dismiss();if(tour!=null)tour.dismiss();releasePlayback();flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();syncIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
     private void colors(){
         bg=Design.DARK_BG;paper=Design.DARK_SURFACE;
         ink=Design.DARK_INK;muted=Design.DARK_MUTED;
@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
     private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private EditorialType editorialType;
-    private EditorialType type(){if(editorialType==null)editorialType=new EditorialType(this);return editorialType;}
+    EditorialType type(){if(editorialType==null)editorialType=new EditorialType(this);return editorialType;}
     private TextView text(String s,float size,int color,boolean bold){
         TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);
         v.setTypeface(type().ui(s,bold));
@@ -238,7 +238,7 @@ public class MainActivity extends Activity {
 
     private void space(LinearLayout r,int width){r.addView(new View(this),new LinearLayout.LayoutParams(d(width),1));}
     private void flexible(LinearLayout r){r.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));}
-    private final class Glyph extends View implements InkSampler.Icon {
+    final class Glyph extends View implements InkSampler.Icon {
         public int shapeId(){return kind.hashCode();}
         String kind;int color;private android.graphics.drawable.Drawable vector;
         Glyph(String k,int c){super(MainActivity.this);color=c;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);setKind(k);}
@@ -5005,306 +5005,63 @@ public class MainActivity extends Activity {
         else if(pilotManual&&pilotOrigin==body&&syncPanel==null&&!success)toast(message);
     }
 
+    private SheetReviewDialog sheetReview;
+    private int reviewRequest;
     private void openSheetReview(){
+        if(sheetReview!=null&&sheetReview.isShowing())return;
         SharedPreferences state=pilotPrefs();
         String id=state.getString("id",""),scope=study.id,encoded=state.getString("queue","");
         LinearLayout origin=body;
+        int token=++reviewRequest;
         statusIo.execute(()->{
             try{
                 ReviewQueue review=ReviewQueue.read(encoded,id,scope);
                 JSONObject draft=review.retain(new JSONObject(state.getString("draft8","{}")));
+                ReviewPlan plan=new ReviewPlan(review,draft);
                 runOnUiThread(()->{
-                    if(!foreground||isDestroyed()||origin!=body||state!=pilotPrefs()||!id.equals(state.getString("id","")))return;
+                    if(token!=reviewRequest||!foreground||isDestroyed()||isFinishing()||origin!=body||state!=pilotPrefs()||!id.equals(state.getString("id","")))return;
                     if(!encoded.equals(state.getString("queue",""))){openSheetReview();return;}
                     if(review.changes.isEmpty()){toast("No changes left to review");return;}
-                    new SheetDecisions(review,draft).open();
+                    new SheetDecisions(plan,state,id,encoded).open();
                 });
-            }catch(Exception error){runOnUiThread(()->toast("Check Sheets again to refresh this review"));}
+            }catch(Exception error){runOnUiThread(()->{
+                if(token==reviewRequest&&foreground&&origin==body&&!isDestroyed())toast("Check Sheets again to refresh this review");
+            });}
         });
     }
     private static String unit(int n,String one,String many){return n+" "+(n==1?one:many);}
-    private final class SheetDecisions {
-        final ReviewQueue queue;
-        final JSONObject draft;
-        final SharedPreferences state=pilotPrefs();
-        final String id=state.getString("id","");
-        final LinearLayout form=studioForm(),rows=vertical();
-        final TextView summary=text("",13,muted,false),all=link("",this::selectAll);
-        final Map<ReviewQueue.Change,TextView> badges=new HashMap<>();
-        final Map<ReviewQueue.Change,CheckBox> boxes=new HashMap<>();
-        int start,phone,sheet,skipped,later,removeHere,removeThere;
-        Dialog dialog;
-        SheetDecisions(ReviewQueue queue,JSONObject draft){this.queue=queue;this.draft=draft;}
+    /** Local choices and the sole handoff to verified sync. No page in the dialog writes dictionary data. */
+    private final class SheetDecisions implements SheetReviewDialog.Actions {
+        final ReviewPlan plan;
+        final StudyProfile pair=study;
+        final SharedPreferences state;
+        final String id,encoded;
+        SheetDecisions(ReviewPlan plan,SharedPreferences state,String id,String encoded){
+            this.plan=plan;this.state=state;this.id=id;this.encoded=encoded;
+        }
         void open(){
-            int size=queue.changes.size();
-            int removals=(int)queue.changes.stream().filter(c->c.removal).count();
-            LinearLayout head=horizontal(),counts=vertical();
-            add(counts,sectionTitle(unit(queue.words.size(),"word","words")));
-            add(counts,text(unit(queue.additions,"new meaning","new meanings")+" · "+unit(size-queue.additions-removals,"edit","edits")+(removals>0?" · "+unit(removals,"removal","removals"):""),13,muted,false));
-            weight(head,counts);if(size>removals)head.addView(all);add(form,head);gap(form,8);
-            if(removals>0){
-                add(form,text("Tap a row to compare. Ticks use Sheets. Selecting edits excludes removals. Nothing changes until you confirm.",13,muted,false));
-                if(queue.changes.stream().filter(c->c.fromSheet()&&!c.conflict).count()>1){
-                    add(form,link("Select removals without conflicts",()->{
-                        for(ReviewQueue.Change c:queue.changes)if(c.fromSheet()&&!c.conflict&&c.choice(draft).isEmpty())c.decide(draft,ReviewQueue.USE,null);
-                        save();
-                    }));
-                }
-            }
-            if(removals==0)add(form,text("Tap a row to compare. A tick uses the Sheets version. Nothing changes until you confirm.",13,muted,false));
-            gap(form,10);add(form,summary);gap(form,10);add(form,rows);page();
-            dialog=formSheet("Review changes",form,"Review choices",d->confirm());
+            SheetReviewDialog dialog=new SheetReviewDialog(MainActivity.this,pair,plan,this);
+            sheetReview=dialog;
+            dialog.setOnDismissListener(d->{if(sheetReview==dialog)sheetReview=null;});
+            showSheet(dialog,dialog.preferredHeight());
         }
-        boolean valid(){return state==pilotPrefs()&&id.equals(state.getString("id",""));}
-        boolean selected(ReviewQueue.Change c){return ReviewQueue.USE.equals(c.choice(draft));}
-        boolean allSelected(){return queue.changes.stream().filter(c->!c.removal).allMatch(this::selected);}
-        void selectAll(){
-            String choice=allSelected()?"":ReviewQueue.USE;
-            for(ReviewQueue.Change c:queue.changes)if(!c.removal)c.decide(draft,choice,null);
-            save();
+        boolean valid(){return study==pair&&state==pilotPrefs()&&!id.isEmpty()&&id.equals(state.getString("id",""));}
+        public void save(){
+            if(valid()&&!state.getString("queue","").isEmpty())state.edit().putString("draft8",plan.draft.toString()).apply();
         }
-        void save(){
-            if(valid())state.edit().putString("draft8",draft.toString()).apply();
-            update();
+        public boolean ready(){
+            if(!valid()||!encoded.equals(state.getString("queue",""))){
+                toast("The queue changed. Reopen Review changes to check the latest versions.");return false;
+            }
+            if(pilotBusy){toast("Wait for the current check to finish");return false;}
+            if(!state.getBoolean("notes",false)){toast("Turn on Receive changes in Dictionary sync first");return false;}
+            return foreground&&plan.chosen>0&&!isFinishing()&&!isDestroyed();
         }
-        String label(ReviewQueue.Change c){
-            switch(c.choice(draft)){
-                case ReviewQueue.USE:return c.removal?c.useLabel():c.added()?"Add":"Use Sheets";
-                case ReviewQueue.KEEP:return c.removal?c.keepLabel():"Keep mine";
-                case ReviewQueue.SKIP:return "Skip";
-                case ReviewQueue.LATER:return "Later";
-                case ReviewQueue.EDIT:return "Edited";
-                default:return c.error.isEmpty()?c.conflict?"Both changed":"":"Check row";
-            }
-        }
-        void update(){
-            phone=sheet=skipped=later=removeHere=removeThere=0;
-            for(ReviewQueue.Change c:queue.changes){
-                switch(c.choice(draft)){
-                    case ReviewQueue.USE:phone++;if(c.fromSheet())removeHere++;if(queue.splits(c))sheet++;break;
-                    case ReviewQueue.KEEP:sheet++;if(c.removal&&!c.fromSheet())removeThere++;break;
-                    case ReviewQueue.EDIT:
-                        JSONObject edits=draft.optJSONObject(c.version).optJSONObject("edits");
-                        boolean toPhone=false,toSheet=false;
-                        for(int i=0;i<c.fields.length();i++){
-                            int col=c.fields.optInt(i);
-                            String value=edits.optString(""+col,c.sheet.optString(col));
-                            toPhone|=!value.equals(c.phone.optString(col));toSheet|=!value.equals(c.sheet.optString(col));
-                        }
-                        if(toPhone)phone++;
-                        if(toSheet)sheet++;
-                        break;
-                    case ReviewQueue.SKIP:skipped++;break;
-                    case ReviewQueue.LATER:later++;break;
-                }
-                if(!boxes.containsKey(c))continue;
-                boxes.get(c).setChecked(selected(c));
-                TextView badge=badges.get(c);String value=label(c);
-                badge.setText(value);badge.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
-            }
-            boolean mixed=queue.changes.stream().anyMatch(c->c.removal);
-            all.setText(mixed?(allSelected()?"Clear edits":"Select edits"):(allSelected()?"Clear all":"Select all"));
-            summary.setText(phone+" to phone   ·   "+sheet+" to Sheets"+(skipped>0?"   ·   "+skipped+" skipped":"")+(later>0?"   ·   "+later+" later":""));
-        }
-        String field(int c){return c==0?"Headword":c==2?"Translation":c==20&&!study.thai()?"Standard equivalent":DictionarySync.HEADER[c];}
-        void page(){
-            rows.removeAllViews();badges.clear();boxes.clear();
-            int end=Math.min(start+15,queue.changes.size());
-            String group="";
-            for(int i=start;i<end;i++){
-                ReviewQueue.Change c=queue.changes.get(i);
-                String heading=c.group()+" "+c.word();
-                if(!group.equals(heading)){
-                    group=heading;divider(rows);gap(rows,11);
-                    LinearLayout title=horizontal();
-                    weight(title,text(c.word().isEmpty()?c.phone.optString(0):c.word(),20,ink,false));
-                    String reading=c.sheet.optString(1);if(!reading.isEmpty())weight(title,text(reading,13,muted,false));
-                    add(rows,title);
-                }
-                LinearLayout row=horizontal(),copy=vertical();
-                row.setPadding(0,d(6),0,d(10));row.setMinimumHeight(d(60));
-                CheckBox check=studyCheck("",selected(c));boxes.put(c,check);
-                check.setContentDescription((c.removal?c.useLabel():"Use Sheets")+" · "+c.word()+" · "+(c.fromSheet()?c.phone:c.sheet).optString(2));
-                check.setOnClickListener(v->choose(c,check.isChecked()?ReviewQueue.USE:"",null));
-                row.addView(check,d(48),d(48));
-                String gloss=c.sheet.optString(2);
-                if(c.removal)gloss=c.removalGloss();
-                else if(!c.added()&&!c.phone.optString(2).equals(gloss))gloss=c.phone.optString(2)+"  →  "+(gloss.isEmpty()?"Remove":gloss);
-                TextView main=text(gloss,15,ink,true);main.setMaxLines(2);main.setEllipsize(TextUtils.TruncateAt.END);add(copy,main);
-                String detail=c.key().endsWith("-1")?"New word":"New meaning";
-                if(!c.added()){
-                    StringBuilder fields=new StringBuilder();
-                    for(int j=0;j<c.fields.length();j++){
-                        int col=c.fields.optInt(j);
-                        if(j==2){fields.append(" · +").append(c.fields.length()-2);break;}
-                        if(j>0)fields.append(" · ");
-                        if(c.sheet.optString(col).isEmpty())fields.append("Remove ");
-                        else if(c.phone.optString(col).isEmpty())fields.append("Add ");
-                        fields.append(field(col));
-                    }
-                    detail=fields.toString();
-                }
-                if(c.removal)detail=c.removalEvent();
-                if(c.row>0||c.removal)detail=c.where()+" · "+detail;
-                if(queue.splits(c))detail="Separate entry from "+c.phone.optString(0);
-                gap(copy,2);add(copy,text(detail,13,muted,false));
-                if(c.removal){
-                    String why=c.explanation();
-                    int source=EntryExtras.trailingSource(why);
-                    if(source>0)why=why.substring(0,source).trim();
-                    gap(copy,4);add(copy,text(clip(why,160),13,ink,false));
-                }
-                if(!c.error.isEmpty())add(copy,text(c.error,13,ink,false));
-                TextView badge=text("",13,accent,true);badges.put(c,badge);add(copy,badge);
-                weight(row,copy);space(row,10);row.addView(new Glyph("next",muted),d(18),d(18));
-                touch(row,Color.TRANSPARENT,6,()->compare(c));add(rows,row);
-            }
-            if(start>0||end<queue.changes.size()){
-                divider(rows);LinearLayout nav=horizontal();
-                if(start>0)nav.addView(link("Previous",()->move(-15)));
-                TextView count=text((start+1)+"–"+end+" of "+queue.changes.size(),13,muted,false);count.setGravity(Gravity.CENTER);weight(nav,count);
-                if(end<queue.changes.size())nav.addView(link("Next",()->move(15)));
-                add(rows,nav);
-            }
-            update();
-        }
-        void move(int by){start+=by;page();form.post(()->{if(form.getParent() instanceof ScrollView)((ScrollView)form.getParent()).scrollTo(0,0);});}
-        void choose(ReviewQueue.Change c,String value,JSONObject edits){queue.choose(c,draft,value,edits);save();}
-        TextView difference(String a,String b){
-            TextView value=text(a.isEmpty()?"Empty":a,14,a.isEmpty()?muted:ink,false);
-            value.setTextIsSelectable(true);
-            if(a.isEmpty()||b.isEmpty()||a.equals(b))return value;
-            int from=0,to=a.length(),other=b.length();
-            while(from<to&&from<other&&a.codePointAt(from)==b.codePointAt(from))from+=Character.charCount(a.codePointAt(from));
-            while(to>from&&other>from&&a.codePointBefore(to)==b.codePointBefore(other)){
-                int n=Character.charCount(a.codePointBefore(to));to-=n;other-=n;
-            }
-            if(from<to){
-                SpannableString marked=new SpannableString(a);
-                marked.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                marked.setSpan(new android.text.style.ForegroundColorSpan(accent),from,to,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                value.setText(marked);
-            }
-            return value;
-        }
-        void pair(LinearLayout box,int col,ReviewQueue.Change c){
-            String a=c.phone.optString(col),b=c.sheet.optString(col);
-            boolean longText=a.length()+b.length()>250;
-            String heading=field(col);
-            LinearLayout values=vertical();
-            if(longText){
-                TextView expand=link(heading+"  ＋",()->{});expand.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-                expand.setPadding(0,0,0,0);values.setVisibility(View.GONE);
-                expand.setOnClickListener(v->{boolean show=values.getVisibility()==View.GONE;values.setVisibility(show?View.VISIBLE:View.GONE);expand.setText(heading+(show?"  −":"  ＋"));});
-                add(box,expand);
-            }else{gap(box,14);add(box,text(heading,14,ink,true));gap(box,7);}
-            if(!c.added()){
-                add(values,text("On phone",12,muted,true));add(values,difference(a,b));gap(values,10);
-            }
-            add(values,text("In Sheets",12,muted,true));add(values,difference(b,a));
-            if(!a.equals(b)&&a.trim().equals(b.trim()))add(values,text("Spacing differs at the beginning or end.",13,muted,false));
-            JSONObject selection=draft.optJSONObject(c.version);
-            if(ReviewQueue.EDIT.equals(c.choice(draft))&&selection.optJSONObject("edits")!=null){
-                gap(values,10);add(values,text("Your edit",12,accent,true));
-                add(values,difference(selection.optJSONObject("edits").optString(""+col,b),b));
-            }
-            gap(values,14);add(box,values);divider(box);
-        }
-        void compare(ReviewQueue.Change c){
-            LinearLayout box=studioForm();
-            if(c.removal){
-                JSONArray kept=c.fromSheet()?c.phone:c.sheet;
-                add(box,sectionTitle(c.where()+" · "+c.removalEvent()));
-                gap(box,12);add(box,text("Why this removal?",Design.LABEL,accent,true));
-                originNote(box,c.explanation());
-                gap(box,10);divider(box);gap(box,10);
-                add(box,text(c.fromSheet()?"Remove this meaning here or send the phone copy back to Sheets. Removing the last meaning also removes the entry and its private notes.":
-                    "Restore the word from Sheets or archive and clear its linked rows. These meanings are decided together.",14,muted,false));
-                if(c.conflict)add(box,text("The surviving copy also changed.",14,ink,true));
-                if(!c.error.isEmpty())add(box,text(c.error,13,ink,false));
-                for(int col=0;col<DictionarySync.FIELDS.length;col++)if(!kept.optString(col).isEmpty()){
-                    gap(box,10);add(box,text(field(col),13,muted,true));add(box,text(kept.optString(col),14,ink,false));
-                }
-                Dialog[] removal=new Dialog[1];
-                LinearLayout options=horizontal();
-                weight(options,link(c.keepLabel(),()->{choose(c,ReviewQueue.KEEP,null);removal[0].dismiss();}));
-                weight(options,link("Later",()->{choose(c,ReviewQueue.LATER,null);removal[0].dismiss();}));
-                removal[0]=formSheet(c.word(),box,c.useLabel(),d->{choose(c,ReviewQueue.USE,null);d.dismiss();},null,options);
-                return;
-            }
-            add(box,equivalent(c.sheet.optString(2),c.sheet.optString(17),16,c.sheet.optString(18)));
-            if(!c.sheet.optString(1).isEmpty())add(box,text(c.sheet.optString(1),13,muted,false));
-            if(!c.error.isEmpty()){gap(box,6);add(box,text(c.error,13,muted,false));}
-            if(queue.splits(c)){gap(box,6);add(box,text("Use Sheets moves this meaning to its own entry and gives it a new ID in Sheets. The other meanings stay with "+c.phone.optString(0)+".",13,muted,false));}
-            if(queue.linked(c)){gap(box,6);add(box,text("Linked changes for this word are decided together.",13,muted,false));}
-            if(c.added()&&queue.changes.stream().anyMatch(other->other!=c&&other.added()&&other.group().equals(c.group()))){
-                gap(box,6);add(box,text("Adding a meaning includes earlier meanings for this word. Skipping one also skips the meanings that follow it.",13,muted,false));
-            }
-            if(c.conflict){gap(box,6);add(box,text("Both copies changed. Compare the fields below before choosing.",13,muted,false));}
-            gap(box,10);divider(box);
-            Set<Integer> fields=new LinkedHashSet<>();
-            for(int i=0;i<c.fields.length();i++)fields.add(c.fields.optInt(i));
-            for(int col:fields)if(!c.added()||col>2&&col!=17&&col!=18)pair(box,col,c);
-            LinearLayout context=vertical();
-            if(!c.added())add(box,link("See full entry",()->{
-                if(context.getChildCount()==0)for(int k=0;k<DictionarySync.FIELDS.length;k++){
-                    if(!fields.contains(k)&&!c.phone.optString(k).isEmpty()){
-                        gap(context,10);add(context,text(field(k),13,muted,true));add(context,difference(c.phone.optString(k),""));
-                    }
-                }
-                context.setVisibility(context.getVisibility()==View.GONE?View.VISIBLE:View.GONE);
-            }));
-            context.setVisibility(View.GONE);add(box,context);gap(box,10);
-            Dialog[] window=new Dialog[1];
-            LinearLayout other=horizontal();
-            boolean related=queue.linked(c);
-            if(!related||queue.onlyExisting(c)){
-                weight(other,link(c.added()?"Skip":"Keep mine",()->{choose(c,c.added()?ReviewQueue.SKIP:ReviewQueue.KEEP,null);window[0].dismiss();}));
-                if(!c.added()&&!related&&!queue.splits(c))weight(other,link("Edit",()->edit(c,window[0])));
-            }
-            weight(other,link("Later",()->{choose(c,ReviewQueue.LATER,null);window[0].dismiss();}));
-            add(box,text(related&&!queue.onlyExisting(c)?"Use Sheets adds the linked meanings together.":c.added()?"Skip leaves this version in Sheets. Later keeps it here for review.":"Keep mine sends your values to Sheets. Later leaves both copies untouched.",13,muted,false));
-            window[0]=formSheet(c.word().isEmpty()?c.phone.optString(0):c.word(),box,c.added()?"Add":"Use Sheets",d->{choose(c,ReviewQueue.USE,null);d.dismiss();},null,other);
-        }
-        void edit(ReviewQueue.Change c,Dialog comparison){
-            LinearLayout box=studioForm();Map<Integer,EditText> inputs=new LinkedHashMap<>();
-            JSONObject saved=draft.optJSONObject(c.version),values=saved==null?null:saved.optJSONObject("edits");
-            for(int j=0;j<c.fields.length();j++){
-                int k=c.fields.optInt(j);
-                inputs.put(k,studioField(box,field(k),values==null?c.sheet.optString(k):values.optString(""+k,c.sheet.optString(k)),true));
-            }
-            formSheet("Edit changes",box,"Save choice",d->{
-                JSONObject edits=new JSONObject();
-                try{
-                    for(Map.Entry<Integer,EditText> e:inputs.entrySet()){
-                        String value=e.getValue().getText().toString().trim();
-                        if((e.getKey()==0||e.getKey()==2)&&value.isEmpty()){e.getValue().setError("Enter a value");return;}
-                        edits.put(""+e.getKey(),value);
-                    }
-                    choose(c,ReviewQueue.EDIT,edits);d.dismiss();comparison.dismiss();
-                }catch(JSONException error){toast("Could not save this choice");}
-            });
-        }
-        void confirm(){
-            if(!valid()||pilotBusy){toast("Wait for the current check to finish");return;}
-            if(!state.getBoolean("notes",false)){toast("Turn on Receive changes in Dictionary sync first");return;}
-            if(draft.length()==0){toast("Choose a change to review first");return;}
-            String message="Update "+unit(phone-removeHere,"meaning","meanings")+" on this phone. Send "+unit(sheet-removeThere,"change","changes")+" to Sheets."+
-                (removeHere==0?"":"\n\nRemove "+unit(removeHere,"meaning","meanings")+" from this phone. Removing the last meaning deletes the entry, including private notes.")+
-                (removeThere==0?"":"\n\nArchive and clear "+unit(removeThere,"row","rows")+" in Sheets.")+
-                (skipped==0?"":"\n"+skipped+" skipped until they change.")+
-                (later==0?"":"\n"+later+" saved for later.")+
-                "\n\nOnly matching versions will be applied. Other changes stay available to review. Routine sync continues separately."+
-                (phone>0?" This replaces the previous spreadsheet undo. Remove new words individually.":"");
-            for(ReviewQueue.Change c:queue.changes)if(selected(c)&&queue.splits(c))
-                message+="\n\nMove “"+c.word()+"” to its own dictionary entry and assign a new Sense ID in Sheets. The other meanings stay with “"+c.phone.optString(0)+"”.";
-            RemovalSummary reasons=new RemovalSummary();
-            for(ReviewQueue.Change c:queue.changes)if(c.deletes(draft))
-                reasons.include(c.word(),c.removalGloss(),c.removalEvent()+"\n"+c.explanation());
-            confirmSheet("Apply your choices?",message+reasons.preview(),removeHere+removeThere>0?"Confirm removals":"Confirm",()->{
-                if(!valid()||pilotBusy||!state.getBoolean("notes",false)){toast("Reopen the review to check the latest changes");return;}
-                validating=draft.toString();dialog.dismiss();preparePilot(false);
-            });
+        public void confirm(){
+            if(!ready())return;
+            validating=plan.draft.toString();
+            sheetReview.dismiss();
+            preparePilot(false);
         }
     }
 
@@ -13121,7 +12878,7 @@ public class MainActivity extends Activity {
         });
         gap(details,16);add(parent,row);add(parent,details);divider(parent);
     }
-    private void entrySource(LinearLayout parent,String value){
+    void entrySource(LinearLayout parent,String value){
         if(value.isEmpty())return;
         String host=ReviewFields.sourceHost(value);
         if(host.isEmpty()){gap(parent,4);add(parent,text("Source · "+value,Design.CAPTION,muted,false));return;}

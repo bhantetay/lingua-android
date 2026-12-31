@@ -9,6 +9,16 @@
     <string name="review_more">%1$s  +%2$d</string>
     <string name="research_loading">Loading dictionaries…</string>
     <string name="research_unavailable">Couldn’t load dictionaries</string>
+    <string name="sync_chosen_filter">Chosen %1$d</string>
+    <string name="sync_chosen_count">%1$d of %2$d chosen</string>
+    <string name="sync_select_new">Select new</string>
+    <string name="sync_clear_new">Clear new</string>
+    <string name="sync_select_edits">Select edits</string>
+    <string name="sync_clear_edits">Clear edits</string>
+    <string name="sync_to_phone">%1$d to phone</string>
+    <string name="sync_to_sheets">%1$d to Sheets</string>
+    <string name="sync_choices">Review choices</string>
+    <string name="sync_choices_count">Review choices · %1$d</string>
     <string name="research_overview_total">%1$s  ·  %2$s</string>
     <string name="research_more">%1$s\u0020\u0020%2$s</string>
 </resources>
