@@ -8485,7 +8485,7 @@ public class MainActivity extends Activity {
         CheckBox polish=studyCheck("Polish older entries when the queue is empty",draft.polish);
         polish.setOnCheckedChangeListener((v,on)->saveSchedule(state,new ScheduledResearch(draft.size,draft.frequency,draft.level,on,draft.mode)));
         add(col,polish);
-        scheduleChoice(col,"Delivery and permission",ScheduledResearch.MODES,draft.mode,i->{
+        scheduleDeliveryChoice(col,draft,i->{
             Runnable save=()->saveSchedule(state,new ScheduledResearch(draft.size,draft.frequency,draft.level,draft.polish,i));
             if(i==ScheduledResearch.MANUAL||i==draft.mode)save.run();
             else confirmSheet("Allow external writes?",schedulePermission(i)+" Grant access separately in your AI service.","Use this scope",save);
@@ -8523,6 +8523,47 @@ public class MainActivity extends Activity {
     }
     private void scheduleChoice(LinearLayout col,String label,String[] items,int current,java.util.function.IntConsumer choice){
         researchRow(col,"sliders-horizontal",label,items[current],()->sheetMenu(label,items,current,choice));
+    }
+    private void scheduleDeliveryChoice(LinearLayout col,ScheduledResearch draft,java.util.function.IntConsumer choice){
+        String title="Delivery and permission";
+        String[] modes=ScheduledResearch.MODES;
+        researchRow(col,"sliders-horizontal",title,modes[draft.mode],()->{
+            ToolMenu menu=new ToolMenu(title);
+            for(int i=0;i<modes.length;i++){
+                int mode=i;
+                if(i>0)divider(menu.rows);
+                LinearLayout row=horizontal(),option=vertical();
+                choiceRow(option,modes[i],draft.mode==i,()->{menu.dialog.dismiss();choice.accept(mode);});
+                weight(row,option);
+                ImageButton info=new ImageButton(this);
+                info.setImageResource(R.drawable.lucide_info);
+                info.setColorFilter(muted);
+                info.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                info.setPadding(d(15),d(15),d(15),d(15));
+                info.setContentDescription("About "+modes[i]);
+                touch(info,Color.TRANSPARENT,Design.RADIUS,()->scheduleDeliveryHelp(mode,draft.level));
+                row.addView(info,d(Design.TOUCH),d(Design.TOUCH));
+                add(menu.rows,row);
+            }
+            menu.show();
+        });
+    }
+    private void scheduleDeliveryHelp(int mode,ResearchLevel level){
+        String detail=switch(mode){
+            case ScheduledResearch.MANUAL -> "The AI returns keyed JSON in chat and never writes to the spreadsheet. Paste the reply into Import results in SerenReader and review it before saving.";
+            case ScheduledResearch.RESULTS -> "The AI only appends to the Research results tab, once per authorized meaning. It never edits the Dictionary directly. With Receive changes on, sync brings matching results into SerenReader’s review queue. You decide what to accept or reject.";
+            case ScheduledResearch.DIRECT -> {
+                String fields=level==ResearchLevel.QUICK
+                    ?"At Quick depth, the AI can fill only blank Definition cells and blank Grammar cells for grammatical functions."
+                    :"At "+level.label+" depth, the AI can fill only blank Usage notes, Definition, Grammar and Research notes cells, plus up to three completely blank example groups. Each group must include the example, reading, translation and source.";
+                yield fields+" Only verified Dictionary meanings are in scope. Existing research, meanings, statuses, IDs and all other cells stay untouched. The AI returns remaining proposals as keyed JSON for manual review.";
+            }
+            default -> throw new IllegalArgumentException("Unknown delivery mode");
+        };
+        ToolMenu help=new ToolMenu(ScheduledResearch.MODES[mode]);
+        gap(help.rows,12);
+        add(help.rows,text(detail,Design.BODY,ink,false));
+        help.show();
     }
     private void saveSchedule(SharedPreferences state,ScheduledResearch value){
         if(state!=pilotPrefs())return;

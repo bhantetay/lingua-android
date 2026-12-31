@@ -196,6 +196,68 @@ public class ResearchScreenTest {
     assertEquals(saved+"\nar:en",prefs.getString(DictionaryOrder.ORDER,""));
     ctl.pause().stop().destroy();
  }
+ @Test @Config(sdk=35,qualifiers="w320dp-h700dp-xhdpi")
+ public void deliveryInformation()throws Exception{
+    Files.createDirectories(root);
+    RuntimeEnvironment.setFontScale(1.3f);
+    var prefs=RuntimeEnvironment.getApplication().getSharedPreferences("lingua",0);
+    prefs.edit().putBoolean("settings:autoUpdates",false).putBoolean("fullSync",true).commit();
+    var ctl=Robolectric.buildActivity(MainActivity.class).setup();a=ctl.get();
+    var sync=(android.content.SharedPreferences)invoke("pilotPrefs",new Class[0]);
+    for(ResearchLevel depth:ResearchLevel.values()){
+        int selected=switch(depth){
+            case QUICK -> ScheduledResearch.RESULTS;
+            case STANDARD -> ScheduledResearch.MANUAL;
+            case DEEP -> ScheduledResearch.DIRECT;
+        };
+        String draft=new ScheduledResearch(2,3,depth,false,selected).settings();
+        sync.edit().putString("id","only_synthetic_workbook_id_123456").putBoolean("auto",false)
+            .putString("scheduleDraft",draft).commit();
+        invoke("scheduledResearchGuide",new Class[0]);settle();layout(home());
+        View page=waitFor("Delivery and permission",false);
+        while(!(page instanceof ScrollView))page=(View)page.getParent();
+        page.scrollTo(0,600);int position=page.getScrollY();assertTrue(position>0);
+        hit("Delivery and permission",false);
+        Dialog menu=ShadowDialog.getLatestDialog();
+        View picker=dialog();layout(picker);
+        if(depth==ResearchLevel.STANDARD)save(picker,"delivery-modes");
+        for(int i=0;i<ScheduledResearch.MODES.length;i++){
+            String mode=ScheduledResearch.MODES[i];
+            View info=description(picker,"About "+mode);
+            assertTrue(info instanceof ImageButton&&info.isFocusable()&&info.isClickable());
+            assertTrue(info.getWidth()>=96&&info.getHeight()>=96);
+            assertTrue(info.createAccessibilityNodeInfo().isClickable());
+            TextView label=(TextView)find(picker,mode);
+            assertEquals(i==selected,((View)label.getParent()).isSelected());
+            assertEquals(0,label.getLayout().getEllipsisCount(label.getLineCount()-1));
+            int[] xy=new int[2];info.getLocationInWindow(xy);
+            assertTrue(xy[0]>=0&&xy[0]+info.getWidth()<=picker.getWidth());
+            long now=android.os.SystemClock.uptimeMillis();
+            for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+                MotionEvent e=MotionEvent.obtain(now,now+10,action,info.getX()+info.getWidth()/2f,info.getY()+info.getHeight()/2f,0);
+                assertTrue(((View)info.getParent()).dispatchTouchEvent(e));e.recycle();
+            }
+            spin();Dialog help=ShadowDialog.getLatestDialog();assertNotSame(menu,help);
+            View content=dialog();layout(content);
+            StringBuilder copy=new StringBuilder();dump(content,copy);
+            assertTrue(copy.toString(),copy.toString().contains(new String[]{"keyed JSON","Research results tab",depth.label+" depth"}[i]));
+            assertNotNull(find(content,mode));
+            if(depth==ResearchLevel.STANDARD)save(content,"delivery-help-"+i);
+            if(i==0)help.onBackPressed();else description(content,"Close").performClick();
+            spin();assertFalse(help.isShowing());assertTrue(menu.isShowing());
+            assertEquals(draft,sync.getString("scheduleDraft",""));
+            assertSame(page.getRootView(),home().getRootView());assertEquals(position,page.getScrollY());
+        }
+        if(depth==ResearchLevel.STANDARD){
+            View label=find(picker,ScheduledResearch.MODES[ScheduledResearch.RESULTS]);
+            ((View)label.getParent()).performClick();spin();
+            waitFor("Allow external writes?",true);hit("Cancel",true);
+            assertEquals(draft,sync.getString("scheduleDraft",""));
+        }else menu.dismiss();
+        spin();
+    }
+    ctl.pause().stop().destroy();
+ }
  @Test public void exercise()throws Exception{
     Files.createDirectories(root);
     var prefs=RuntimeEnvironment.getApplication().getSharedPreferences("lingua",0);
