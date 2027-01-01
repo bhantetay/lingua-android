@@ -1,1 +1,4 @@
-<resources><string name="timer_volume">Chime volume · %1$d%%</string></resources>
+<resources>
+    <string name="timer_volume">Chime volume · %1$d%%</string>
+    <string name="timer_duration_range">Choose 1 second to 24 hours</string>
+</resources>

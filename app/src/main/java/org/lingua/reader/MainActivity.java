@@ -8658,7 +8658,7 @@ public class MainActivity extends Activity {
             hours.setOnValueChangedListener(changed);minutes.setOnValueChangedListener(changed);seconds.setOnValueChangedListener(changed);
             formSheet(timer.stopwatch?"Stopwatch goal":"Countdown duration",fields,d->{
                 int value=hours.getValue()*3600+minutes.getValue()*60+seconds.getValue();
-                if(value<1||value>86400){hint.setText("Choose 1 second to 24 hours");return;}
+                if(value<1||value>86400){hint.setText(R.string.timer_duration_range);return;}
                 d.dismiss();configure(timer.stopwatch,value*1000L);
             });
         }
