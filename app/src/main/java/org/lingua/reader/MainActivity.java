@@ -169,7 +169,7 @@ public class MainActivity extends Activity {
             state.putInt(ReadingTour.KEY,tour.model.progress());state.putBoolean("tour:replay",tour.replay);
         }
         super.onSaveInstanceState(state);}
-    @Override public void onDestroy(){if(sheetReview!=null)sheetReview.dismiss();if(tour!=null)tour.dismiss();releasePlayback();flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();syncIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
+    @Override public void onDestroy(){if(timerWindow!=null)timerWindow.dismiss();if(sheetReview!=null)sheetReview.dismiss();if(tour!=null)tour.dismiss();releasePlayback();flushDraft();audioPlaying=false;audioGeneration++;utterance="";stopTicks();clearSlices();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(pilotListener);pitchIo.shutdownNow();pictureIo.shutdownNow();mainHandler.removeCallbacksAndMessages(null);statusIo.shutdownNow();syncIo.shutdownNow();deviceIo.shutdownNow();paragraphIo.shutdownNow();dictionaryIo.shutdownNow();io.shutdownNow();releaseVoices();super.onDestroy();}
     private void colors(){
         bg=Design.DARK_BG;paper=Design.DARK_SURFACE;
         ink=Design.DARK_INK;muted=Design.DARK_MUTED;
@@ -234,7 +234,11 @@ public class MainActivity extends Activity {
         space(row,Design.X2);row.addView(new Glyph("next",muted),d(16),d(16));
         touch(row,Color.TRANSPARENT,Design.RADIUS,click);add(col,row);return value;
     }
-    private void topTitle(LinearLayout col,String title,String backLabel,Runnable back){LinearLayout top=horizontal();top.addView(iconButton("back",backLabel,back));space(top,Design.X2);weight(top,heading(title));add(col,top);gap(col,Design.X4);}
+    private void topTitle(LinearLayout col,String title,String backLabel,Runnable back){LinearLayout top=horizontal();top.addView(iconButton("back",backLabel,back));space(top,Design.X2);
+        if(screen==LETTERS||screen==6||screen==7||screen==2&&scheduleOpen)timerTitle(top,heading(title),16);
+        else weight(top,heading(title));
+        add(col,top);gap(col,Design.X4);
+    }
 
     private void space(LinearLayout r,int width){r.addView(new View(this),new LinearLayout.LayoutParams(d(width),1));}
     private void flexible(LinearLayout r){r.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));}
@@ -471,6 +475,7 @@ public class MainActivity extends Activity {
         return tab==READ_SHELF?1:tab==0||tab==2||tab==3?tab:-1;
     }
     private void base(int tab){
+        timerSlot=null;
         retireDictionary();
         if(tab!=2){researchDetail=false;scheduleOpen=false;researchTarget="";batchScope=-1;}
         if(tab!=2)mainHandler.removeCallbacks(valleyClock);
@@ -880,7 +885,7 @@ public class MainActivity extends Activity {
     private void folderShelf(LinearLayout col){
         LinearLayout header=horizontal();
         header.addView(iconButton("back","Return to library",()->{browseFolders=false;showLibrary();}));
-        weight(header,heading("Folders"));header.addView(iconButton("plus","Create folder",this::newFolder));add(col,header);
+        timerTitle(header,heading("Folders"),0);header.addView(iconButton("plus","Create folder",this::newFolder));add(col,header);
         Map<String,List<Book>> groups=new LinkedHashMap<>();
         for(String folder:folders())groups.put(folder,new ArrayList<>());
         for(Book b:books)groups.computeIfAbsent(folderOf(b),k->new ArrayList<>()).add(b);
@@ -922,7 +927,7 @@ public class MainActivity extends Activity {
         header.setPadding(d(20),d(8),d(20),0);
         TextView title=heading(ui(screen==READ_SHELF?"Read":"Library"));
         title.setMinHeight(d(48));title.setGravity(Gravity.CENTER_VERTICAL);
-        weight(header,title);
+        timerTitle(header,title,16);
         if(screen==0){
             visit();
             header.addView(iconButton("more","Library options",this::libraryFilters));
@@ -1115,7 +1120,7 @@ public class MainActivity extends Activity {
             search=shelfSearch("Books or authors",libraryQuery);weight(head,clearableSearch(search));
         }else{
             search=null;
-            weight(head,heading("Library"));
+            timerTitle(head,heading("Library"),16);
             head.addView(iconButton("search","Search library",()->{
                 searchingLibrary=true;showLibrary();
             }));
@@ -1341,7 +1346,7 @@ public class MainActivity extends Activity {
     private void showReadShelf(){
         base(READ_SHELF);
         if(books.isEmpty()){searchingBooks=false;readQuery="";firstBook();return;}
-        LinearLayout col=scroll(),head=horizontal();weight(head,heading("Read"));
+        LinearLayout col=scroll(),head=horizontal();timerTitle(head,heading("Read"),16);
         if(!searchingBooks&&readQuery.isEmpty())rememberScroll(col,"read:"+readSection);
         head.addView(iconButton(searchingBooks?"close":"search",searchingBooks?"Close search":"Find a book",()->{
             searchingBooks=!searchingBooks;readQuery="";showReadShelf();
@@ -1406,7 +1411,7 @@ public class MainActivity extends Activity {
         if(!returnAppearance)useDictionary(current.source,current.target);
         page=Math.max(0,Math.min(page,pageCount(current)-1));final int initial=Math.max(0,Math.min(current.paragraphs.size()-1,pendingParagraph>=0?pendingParagraph:page*PAGE));pendingParagraph=-1;page=initial/PAGE;base(1);if(!returnAppearance)position();final int token=generation;final Book book=current;
         LinearLayout chrome=vertical();readerChrome=chrome;chrome.setPadding(d(Design.X3),0,d(Design.X3),d(Design.X1));LinearLayout top=horizontal();top.addView(iconButton("back",book.id.equals(libraryOrigin)?"Library":"Read",this::leaveBook));space(top,8);
-        LinearLayout info=vertical();TextView name=text(book.title,Design.BODY,ink,false);name.setGravity(Gravity.CENTER);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);add(info,name);TextView lang=text(parallel?book.source+" · "+book.target:book.source,11,muted,false);lang.setGravity(Gravity.CENTER);add(info,lang);weight(top,info);space(top,8);
+        LinearLayout info=vertical();TextView name=text(book.title,Design.BODY,ink,false);name.setGravity(Gravity.CENTER);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);add(info,name);TextView lang=text(parallel?book.source+" · "+book.target:book.source,11,muted,false);lang.setGravity(Gravity.CENTER);add(info,lang);timerTitle(top,info,name,0);
         top.addView(iconButton("more","Reading tools",()->readerTools(book)));TextView aa=link("Aa",this::appearance);aa.setContentDescription("Reading appearance");aa.setMinimumWidth(d(48));top.addView(aa);add(chrome,top);gap(chrome,0);
         autoStatus=text("",Design.CAPTION,muted,false);autoStatus.setPadding(d(8),0,d(8),d(4));autoStatus.setMaxLines(2);add(chrome,autoStatus);updateAutoStatus();add(body,chrome);
         if(immersive)chrome.setVisibility(View.GONE);else divider(body);
@@ -2753,7 +2758,7 @@ public class MainActivity extends Activity {
         LinearLayout top=vertical();
         top.setPadding(d(Design.INSET),d(8),d(Design.INSET),0);
         LinearLayout title=horizontal();
-        weight(title,heading(dictionaryTab==2?"Study":dictionaryTab==3?"Research":dictionaryTab==1?"Personal dictionary":"Dictionary"));
+        timerTitle(title,heading(dictionaryTab==2?"Study":dictionaryTab==3?"Research":dictionaryTab==1?"Personal dictionary":"Dictionary"),16);
         searchShortcut=null;
         if(dictionaryTab==1&&hasDictionaryWords()){
             searchShortcut=iconButton("search","Search personal dictionary",()->{});
@@ -6141,7 +6146,7 @@ public class MainActivity extends Activity {
             playing=round;base(6);
             LinearLayout header=horizontal();header.setPadding(d(8),d(6),d(20),d(6));
             header.addView(iconButton("back","Back to Study",MainActivity.this::showWords));
-            weight(header,text(listen?"Listening":gaps?"Missing word":"Match",Design.SECTION,ink,true));
+            timerTitle(header,text(listen?"Listening":gaps?"Missing word":"Match",Design.SECTION,ink,true),8);
             step=text("",Design.LABEL,muted,false);header.addView(step);add(body,header);
             progress=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
             progress.setProgressTintList(ColorStateList.valueOf(accent));progress.setProgressBackgroundTintList(ColorStateList.valueOf(line));
@@ -7902,7 +7907,7 @@ public class MainActivity extends Activity {
             String label=fromSettingsSearch?"Search settings":PAGES[SettingsDirectory.parent(section)];
             header.addView(iconButton("back",ui(label),this::settingsBack));space(header,8);
         }
-        TextView title=heading(ui(PAGES[section]));title.setLetterSpacing(0);title.setMinHeight(d(48));title.setGravity(Gravity.CENTER_VERTICAL);weight(header,title);
+        TextView title=heading(ui(PAGES[section]));title.setLetterSpacing(0);title.setMinHeight(d(48));title.setGravity(Gravity.CENTER_VERTICAL);timerTitle(header,title,section==0&&hasUpdate()?0:40);
         if(section==0){
             if(hasUpdate())header.addView(iconButton("download",ui("Update available"),this::checkUpdates));
         }
@@ -8392,7 +8397,138 @@ public class MainActivity extends Activity {
         }
     }
     private int reviewLimit(){return StudyPlan.limit(prefs.getInt(study.key("settings:reviewLimit"),StudyPlan.REVIEW_LIMIT));}
+    private Dialog timerWindow;
+    private StudySession studyTimer;
+    private int timerBoot;
+    private TimerSlot timerSlot;
+    private StudySession session(){
+        if(studyTimer==null){
+            timerBoot=android.provider.Settings.Global.getInt(getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,-1);
+            String saved=getSharedPreferences("studyTimer",MODE_PRIVATE).getString("session","");
+            studyTimer=StudySession.restore(saved,timerBoot,SystemClock.elapsedRealtime());
+        }
+        return studyTimer;
+    }
+    private StudySession.Style timerTheme(){
+        return switch(atmosphereMode()){
+            case STILLNESS -> StudySession.Style.LINE;
+            case FIREFLIES -> StudySession.Style.FIREFLIES;
+            case GALAXY -> StudySession.Style.GALAXY;
+            case STARLIGHT -> StudySession.Style.STARLIGHT;
+            case OLD_LIBRARY -> StudySession.Style.CANDLE;
+            case MOONLIGHT -> StudySession.Style.MOON;
+        };
+    }
+    private void timerTitle(LinearLayout bar,TextView title,int inset){
+        timerTitle(bar,title,title,inset);
+    }
+    private void timerTitle(LinearLayout bar,View title,TextView label,int inset){
+        if(!session().visible()&&screen!=3){weight(bar,title);if(title!=label)space(bar,8);return;}
+        timerSlot=new TimerSlot(title,label,session(),this::timerTheme,d(inset));
+        touch(timerSlot.clock,Color.TRANSPARENT,Design.RADIUS,()->new TimerControls().open());
+        weight(bar,timerSlot);
+    }
+    private final class TimerControls implements Runnable {
+        final StudySession timer=session();
+        final String[] displays={"Graphic only","Graphic + numbers","Numbers only","Hidden"};
+        final String[] styles={"Match atmosphere","Progress line","Fireflies","Galaxy","Starlight","The Old Library","Moonlight","Hourglass"};
+        final LinearLayout form=studioForm();
+        final TextView time=text("",30,ink,false),status=text("",Design.LABEL,muted,false);
+        TextView start,reset,stop,mode,duration,display,style;
+        Dialog window;
+        void open(){
+            time.setGravity(Gravity.CENTER);status.setGravity(Gravity.CENTER);
+            time.setFontFeatureSettings("tnum");
+            add(form,time);add(form,status);gap(form,8);
+            start=action("Start",true,()->{timer.toggle(SystemClock.elapsedRealtime());save();});
+            reset=link("Reset",()->{timer.reset();save();});
+            stop=link("Stop",()->{timer.stop(SystemClock.elapsedRealtime());save();});
+            LinearLayout controls=horizontal();weight(controls,start);weight(controls,reset);weight(controls,stop);
+            add(form,controls);gap(form,8);divider(form);
+            mode=groupRow(form,"Mode","Countdown",()->sheetMenu("Mode",new String[]{"Countdown","Stopwatch"},timer.stopwatch?1:0,i->configure(i==1,timer.duration())));
+            duration=groupRow(form,"Duration","25:00",this::duration);
+            display=groupRow(form,"Display","Graphic + numbers",()->sheetMenu("Display",displays,timer.display.ordinal(),i->{
+                timer.display=StudySession.Display.values()[i];save();
+            }));
+            style=groupRow(form,"Style","Match atmosphere",()->sheetMenu("Style",styles,timer.style.ordinal(),i->{
+                timer.style=StudySession.Style.values()[i];save();
+            }));
+            CheckBox enabled=studyCheck("Enable study timer",timer.enabled);
+            enabled.setOnCheckedChangeListener((v,on)->{timer.enable(on,SystemClock.elapsedRealtime());save();});
+            if(timer.enabled){divider(form);add(form,enabled);}
+            else form.addView(enabled,0,new LinearLayout.LayoutParams(-1,-2));
+            refresh();
+            window=formSheet("Study timer",form,"Done",Dialog::dismiss);
+            timerWindow=window;
+            window.setOnDismissListener(d->{time.removeCallbacks(this);if(timerWindow==window)timerWindow=null;});
+            time.getViewTreeObserver().addOnWindowFocusChangeListener(focused->{
+                time.removeCallbacks(this);if(focused)run();
+            });
+            run();
+        }
+        void configure(boolean watch,long value){
+            if(timer.stopwatch==watch&&value==timer.duration())return;
+            Runnable apply=()->{timer.configure(watch,value);save();};
+            if(timer.status(SystemClock.elapsedRealtime())==StudySession.State.READY)apply.run();
+            else confirmSheet("Reset study timer?","Changing the mode or duration clears the current session.","Reset",apply);
+        }
+        void duration(){
+            LinearLayout fields=studioForm();
+            EditText minutes=studioField(fields,"Minutes",Long.toString(timer.duration()/60000),false);
+            EditText seconds=studioField(fields,"Seconds",Long.toString(timer.duration()/1000%60),false);
+            minutes.setInputType(InputType.TYPE_CLASS_NUMBER);seconds.setInputType(InputType.TYPE_CLASS_NUMBER);
+            formSheet(timer.stopwatch?"Stopwatch goal":"Countdown duration",fields,d->{
+                try{
+                    int m=Integer.parseInt(minutes.getText().toString()),s=Integer.parseInt(seconds.getText().toString());
+                    if(s<0||s>59){seconds.setError("Enter 0–59 seconds");return;}
+                    long ms=(m*60L+s)*1000;
+                    if(ms<1000||ms>86400000)throw new NumberFormatException();
+                    d.dismiss();configure(timer.stopwatch,ms);
+                }catch(NumberFormatException invalid){minutes.setError("Choose 1 second to 24 hours");}
+            });
+        }
+        void save(){
+            getSharedPreferences("studyTimer",MODE_PRIVATE).edit().putString("session",timer.save(timerBoot)).apply();
+            if(timerSlot!=null)timerSlot.refresh();
+            refresh();run();
+        }
+        void refresh(){
+            last=null;
+            mode.setText(timer.stopwatch?"Stopwatch":"Countdown");
+            duration.setText(StudySession.format(timer.duration(),false));
+            display.setText(displays[timer.display.ordinal()]);
+            style.setText(styles[timer.style.ordinal()]);
+            start.setEnabled(timer.enabled);start.setAlpha(timer.enabled?1:.45f);
+            update(SystemClock.elapsedRealtime());
+        }
+        StudySession.State last;
+        void update(long now){
+            StudySession.State s=timer.status(now);
+            time.setText(timer.clock(now));
+            if(last==s)return;
+            last=s;
+            start.setText(s==StudySession.State.RUNNING?"Pause":s==StudySession.State.PAUSED?"Resume":"Start");
+            stop.setEnabled(s==StudySession.State.RUNNING||s==StudySession.State.PAUSED);
+            stop.setAlpha(stop.isEnabled()?1:.45f);
+            reset.setEnabled(s!=StudySession.State.READY);reset.setAlpha(reset.isEnabled()?1:.45f);
+            String label=switch(s){
+                case READY -> "Ready";
+                case PAUSED -> "Paused";
+                case RUNNING -> "Running";
+                case FINISHED -> "Time’s up";
+                case STOPPED -> "Stopped";
+            };
+            status.setText(timer.stopwatch?label+" · goal "+StudySession.format(timer.duration(),false):label+" · remaining");
+        }
+        public void run(){
+            time.removeCallbacks(this);
+            if(window==null||!window.isShowing())return;
+            long now=SystemClock.elapsedRealtime();update(now);
+            if(time.hasWindowFocus()&&last==StudySession.State.RUNNING)time.postDelayed(this,timer.nextTick(now));
+        }
+    }
     private void learningOptions(LinearLayout col){
+        option(col,"Study timer","Countdown or stopwatch",()->new TimerControls().open());
         category(col,"Flashcards");
         option(col,"Card style",CARD_STYLES[practiceStyle()],()->sheetMenu(ui("Card style"),CARD_STYLES,practiceStyle(),i->{
             prefs.edit().putInt(study.key("practiceStyle"),i).apply();showSettings();
@@ -12568,7 +12704,7 @@ public class MainActivity extends Activity {
         String token=entry.optString("word"),source=entry.optString("source");
         LinearLayout header=horizontal();header.setPadding(d(8),d(4),d(20),d(4));
         header.addView(iconButton("back","End review",this::showWords));
-        weight(header,text(practice?"Free practice":"Scheduled review",Design.SECTION,ink,true));
+        timerTitle(header,text(practice?"Free practice":"Scheduled review",Design.SECTION,ink,true),8);
         header.addView(text((index+1)+" of "+session.size(),Design.LABEL,muted,false));
         add(body,header);
         ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);

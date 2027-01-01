@@ -64,6 +64,7 @@ final class SettingsDirectory {
         }else rows(TRANSLATION,"Word action","Word service");
         rows(PANEL,"Panel height","Show saved meanings first","Show AI shortcut");
         rows(ACTIONS,"Create action","Edit custom actions","Meaning review model");
+        add(LEARNING,"Study timer","countdown stopwatch hourglass duration");
         add(LEARNING,"Card style","practice flashcards listen first picture first");
         add(LEARNING,"Review batch size","schedule daily spaced repetition flashcards");
         add(LEARNING,"Suggest words to save","dictionary recommendations taps");
