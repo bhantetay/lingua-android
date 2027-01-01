@@ -8526,7 +8526,7 @@ public class MainActivity extends Activity {
     private final class TimerControls implements Runnable {
         final StudySession timer=session();
         final String[] displays={"Graphic only","Graphic + numbers","Numbers only","Hidden"};
-        final String[] styles={"Match atmosphere","Progress line","Fireflies","Galaxy","Starlight","The Old Library","Moonlight","Hourglass"};
+        final String[] styles={"Match atmosphere","Progress line","Fireflies","Galaxy","Starlight","The Old Library","Moonlight"};
         final LinearLayout form=studioForm();
         final TextView time=text("",30,ink,false),status=text("",Design.LABEL,muted,false);
         final TimerSlot.Clock preview=new TimerSlot.Clock(MainActivity.this,timer,MainActivity.this::timerTheme,
@@ -8628,19 +8628,38 @@ public class MainActivity extends Activity {
             if(timer.status(SystemClock.elapsedRealtime())==StudySession.State.READY)apply.run();
             else confirmSheet("Reset study timer?","Changing the mode or duration clears the current session.","Reset",apply);
         }
+        NumberPicker dial(LinearLayout row,String unit,int max,int initial){
+            LinearLayout column=vertical();
+            boolean large=getResources().getConfiguration().fontScale>1.4f;
+            String caption=large?unit.equals("Hours")?"hr":unit.equals("Minutes")?"min":"sec":unit;
+            TextView label=text(caption,Design.LABEL,muted,false);
+            label.setGravity(Gravity.CENTER);add(column,label);
+            NumberPicker wheel=new NumberPicker(new android.view.ContextThemeWrapper(MainActivity.this,android.R.style.Theme_Material));
+            if(Build.VERSION.SDK_INT>=29)wheel.setTextColor(ink);
+            for(int i=0;i<wheel.getChildCount();i++)if(wheel.getChildAt(i) instanceof TextView value)value.setTextColor(ink);
+            wheel.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            wheel.setMinValue(0);wheel.setMaxValue(max);wheel.setValue(initial);
+            wheel.setWrapSelectorWheel(max==59);
+            wheel.setContentDescription(unit);
+            column.addView(wheel,new LinearLayout.LayoutParams(-1,d(180)));weight(row,column);
+            return wheel;
+        }
         void duration(){
-            LinearLayout fields=studioForm();
-            EditText minutes=studioField(fields,"Minutes",Long.toString(timer.duration()/60000),false);
-            EditText seconds=studioField(fields,"Seconds",Long.toString(timer.duration()/1000%60),false);
-            minutes.setInputType(InputType.TYPE_CLASS_NUMBER);seconds.setInputType(InputType.TYPE_CLASS_NUMBER);
+            LinearLayout fields=studioForm(),row=horizontal();
+            row.setGravity(Gravity.BOTTOM);add(fields,row);
+            int total=(int)(timer.duration()/1000);
+            NumberPicker hours=dial(row,"Hours",24,total/3600);
+            NumberPicker minutes=dial(row,"Minutes",59,total/60%60);
+            NumberPicker seconds=dial(row,"Seconds",59,total%60);
+            TextView hint=text("",Design.LABEL,muted,false);
+            hint.setGravity(Gravity.CENTER);
+            hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(fields,hint);
+            NumberPicker.OnValueChangeListener changed=(picker,oldValue,value)->hint.setText("");
+            hours.setOnValueChangedListener(changed);minutes.setOnValueChangedListener(changed);seconds.setOnValueChangedListener(changed);
             formSheet(timer.stopwatch?"Stopwatch goal":"Countdown duration",fields,d->{
-                try{
-                    int m=Integer.parseInt(minutes.getText().toString()),s=Integer.parseInt(seconds.getText().toString());
-                    if(s<0||s>59){seconds.setError("Enter 0–59 seconds");return;}
-                    long ms=(m*60L+s)*1000;
-                    if(ms<1000||ms>86400000)throw new NumberFormatException();
-                    d.dismiss();configure(timer.stopwatch,ms);
-                }catch(NumberFormatException invalid){minutes.setError("Choose 1 second to 24 hours");}
+                int value=hours.getValue()*3600+minutes.getValue()*60+seconds.getValue();
+                if(value<1||value>86400){hint.setText("Choose 1 second to 24 hours");return;}
+                d.dismiss();configure(timer.stopwatch,value*1000L);
             });
         }
         void soundControls(){

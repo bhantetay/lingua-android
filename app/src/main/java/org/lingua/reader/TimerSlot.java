@@ -112,7 +112,7 @@ final class TimerSlot extends ViewGroup {
         }
         @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);sync();}
         @Override protected void onDetachedFromWindow(){
-            removeCallbacks(this);
+            removeCallbacks(this);removeCallbacks(frame);
             if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnScrollChangedListener(this);
             aggregated=false;super.onDetachedFromWindow();
         }
@@ -126,7 +126,8 @@ final class TimerSlot extends ViewGroup {
         private boolean runningVisible(){
             return aggregated&&displayed()&&hasWindowFocus()&&getLocalVisibleRect(region);
         }
-        void sync(){removeCallbacks(this);run();}
+        private final Runnable frame=()->{if(inViewport)invalidate();};
+        void sync(){removeCallbacks(this);removeCallbacks(frame);run();}
         @Override public void run(){
             inViewport=runningVisible();
             if(!inViewport)return;
@@ -172,22 +173,47 @@ final class TimerSlot extends ViewGroup {
                 symbolHeight=h*.60f;
             }
             boolean graphic=session.display!=Display.NUMBERS;
-            float p=age>=0?0:(float)session.fraction(now);
+            float progress=(float)session.fraction(now);
+            // A display frame can precede the activity's deadline callback by a few ms.
+            if(animate&&age<0&&!session.stopwatch&&session.untilGoal(now)==0)progress=.0001f;
+            boolean moving=session.status(now)==State.RUNNING&&!session.reached(now);
             if(graphic){
-                if(style==Style.MOON)moon.request(this,Math.round(p*100));
+                float blend=1;
+                // The stopwatch reaches a full dial, and a preview may start at any fraction.
+                // Crossfade those into the ending, then return to the current live value.
+                if(age>=0&&(demo>=0||session.stopwatch)){
+                    float edge=Math.min(age,endingLength(style,session.cameo)-age)/280f;
+                    if(edge<1)blend=edge*edge*(3-2*edge);
+                }
+                if(style==Style.MOON)moon.request(this,progress,age>=0,session.cameo);
                 float side=Math.min(w,symbolHeight)*44/48;
                 c.save();c.translate((w-side)/2,(symbolHeight-side)/2);
                 c.scale(side/100,side/100);
-                art.draw(c,style,p,animate?now:-1,age<0?-1:age/1000f,session.cameo,
-                    !session.stopwatch&&session.status(now)==State.RUNNING?session.duration():0);
+                if(age<0||blend<1){
+                    if(age>=0)c.saveLayerAlpha(-5,-5,105,105,Math.round(255*(1-blend)));
+                    art.draw(c,style,progress,animate?now:-1,-1,session.cameo,
+                        moving?(session.stopwatch?-session.duration():session.duration()):0);
+                    if(age>=0)c.restore();
+                }
+                if(age>=0&&blend>0){
+                    if(blend<1)c.saveLayerAlpha(-5,-5,105,105,Math.round(255*blend));
+                    art.draw(c,style,0,now,age/1000f,session.cameo,0);
+                    if(blend<1)c.restore();
+                }
                 c.restore();
             }
             if(!animate||!inViewport)return;
-            if(age>=0)postInvalidateDelayed(33);
-            else if(graphic&&p>0){
-                if(style==Style.FIREFLIES)postInvalidateDelayed(42);
-                else if(style==Style.STARLIGHT)postInvalidateDelayed(90);
-                else if(style==Style.CANDLE)postInvalidateDelayed(125);
+            if(age>=0||(graphic&&progress>0&&(style==Style.FIREFLIES||style==Style.STARLIGHT||style==Style.CANDLE))){
+                postInvalidateOnAnimation();
+            }else if(graphic&&moving){
+                // On long sessions a change smaller than a fraction of a pixel can wait.
+                // Never queue more than one extra frame alongside the exact second tick.
+                long spacing=session.duration()/2400;
+                if(spacing<=16)postInvalidateOnAnimation();
+                else{
+                    removeCallbacks(frame);
+                    if(spacing<session.nextTick(now))postOnAnimationDelayed(frame,spacing-8);
+                }
             }
         }
     }

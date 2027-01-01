@@ -6,7 +6,7 @@ import java.util.Locale;
 final class StudySession {
     enum State { READY, RUNNING, PAUSED, STOPPED, FINISHED }
     enum Display { GRAPHIC, BOTH, NUMBERS, HIDDEN }
-    enum Style { MATCH, LINE, FIREFLIES, GALAXY, STARLIGHT, CANDLE, MOON, HOURGLASS }
+    enum Style { MATCH, LINE, FIREFLIES, GALAXY, STARLIGHT, CANDLE, MOON }
     boolean enabled,stopwatch,background;
     private boolean away,played;
     boolean sound=true,cameo;
@@ -105,7 +105,8 @@ final class StudySession {
         try{
             String[] a=saved.split("\\|");
             s.configure(Boolean.parseBoolean(a[2]),Long.parseLong(a[5]));
-            s.enabled=Boolean.parseBoolean(a[1]);s.display=Display.valueOf(a[3]);s.style=Style.valueOf(a[4]);
+            s.enabled=Boolean.parseBoolean(a[1]);s.display=Display.valueOf(a[3]);
+            s.style="HOURGLASS".equals(a[4])?Style.MATCH:Style.valueOf(a[4]);
             s.bank=Long.parseLong(a[6]);s.anchor=Long.parseLong(a[7]);s.state=State.valueOf(a[8]);
             s.background=a.length>9&&Boolean.parseBoolean(a[9]);
             s.away=a.length>10&&Boolean.parseBoolean(a[10])&&s.enabled&&!s.background

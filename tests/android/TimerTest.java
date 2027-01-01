@@ -180,7 +180,7 @@ public class TimerTest {
             if(previous!=null)assertFalse(name,tile.sameAs(previous));
             previous=tile;
         }
-        tap(form,"Style");tap(dialog(),"Hourglass");
+        tap(form,"Style");assertNull(match(dialog(),"Hourglass"));tap(dialog(),"Galaxy");
         assertFalse(previous.sameAs(clockImage(sample)));
         tap(form,"Style");tap(dialog(),"Match atmosphere");tap(form,"Done");
         tap(settings,"Atmosphere");View root=a.findViewById(android.R.id.content);measure(root);
@@ -188,7 +188,7 @@ public class TimerTest {
         Bitmap before=clockImage(clock);
         tap(root,"Fireflies");assertEquals(Style.FIREFLIES,clock.theme.get());
         assertFalse(before.sameAs(clockImage(clock)));
-        timer.display=StudySession.Display.GRAPHIC;timer.style=Style.CANDLE;
+        timer.display=StudySession.Display.GRAPHIC;timer.style=Style.LINE; // Compare static artwork, independent of the advancing flame clock.
         Bitmap fixed=clockImage(clock);tap(root,"Galaxy");assertTrue(fixed.sameAs(clockImage(clock)));
         assertEquals(750000,timer.time(SystemClock.elapsedRealtime()));
     }
@@ -222,11 +222,15 @@ public class TimerTest {
         tap(form,"Resume");tap(form,"Stop");assertEquals(State.STOPPED,timer.status(SystemClock.elapsedRealtime()));
         tap(form,"Reset");
         tap(form,"Duration");View fields=dialog();
-        ((EditText)match(fields,"25")).setText("3");
-        ((EditText)match(fields,"0")).setText("15");
+        NumberPicker hours=(NumberPicker)description(fields,"Hours"),minutes=(NumberPicker)description(fields,"Minutes"),seconds=(NumberPicker)description(fields,"Seconds");
+        assertEquals(25,minutes.getValue());sheetShot(fields,"duration");
+        minutes.setValue(0);tap(fields,"Save");assertEquals(1500000,timer.duration());
+        assertNotNull(match(fields,"Choose 1 second to 24 hours"));
+        hours.setValue(24);seconds.setValue(1);tap(fields,"Save");assertEquals(1500000,timer.duration());
+        hours.setValue(0);minutes.setValue(3);seconds.setValue(15);
         tap(fields,"Save");assertEquals(195000,timer.duration());
         tap(form,"Mode");tap(dialog(),"Stopwatch");assertTrue(timer.stopwatch);
-        tap(form,"Style");tap(dialog(),"Hourglass");assertEquals(Style.HOURGLASS,timer.style);
+        tap(form,"Style");assertNull(match(dialog(),"Hourglass"));tap(dialog(),"Galaxy");assertEquals(Style.GALAXY,timer.style);
         tap(form,"Display");tap(dialog(),"Graphic + numbers");
         sheetShot(form,"controls");
         tap(form,"Start");tap(form,"Done");assertFalse(sheet.isShowing());
@@ -241,7 +245,7 @@ public class TimerTest {
         assertTrue(timer.elapsed(SystemClock.elapsedRealtime())>=elapsed+5500);
         activity.recreate();a=activity.get();
         StudySession restored=(StudySession)call("session");
-        assertEquals(195000,restored.duration());assertNotSame(timer,restored);assertEquals(Style.HOURGLASS,restored.style);
+        assertEquals(195000,restored.duration());assertNotSame(timer,restored);assertEquals(Style.GALAXY,restored.style);
         assertTrue(restored.stopwatch&&!restored.visible()&&restored.enabled&&restored.background);
         assertEquals(timer.elapsed(SystemClock.elapsedRealtime()),restored.elapsed(SystemClock.elapsedRealtime()));
     }
@@ -346,7 +350,7 @@ public class TimerTest {
         return null;
     }
     @Test @Config(qualifiers="w320dp-h660dp-xhdpi") public void timerLargeText()throws Exception{
-        setup(2);View root=page(7);tap(root,"Study timer");View form=dialog();measure(form);
+        setup(2);timer.reset();View root=page(7);tap(root,"Study timer");View form=dialog();measure(form);
         sheetShot(form,"large-controls");TextView label=(TextView)match(form,"Preview");
         assertEquals(0,label.getLayout().getEllipsisCount(0));
         for(String name:new String[]{"Start","Resume","Reset","Stop","Done"}){
@@ -354,6 +358,20 @@ public class TimerTest {
             assertTrue(name,item.getHeight()>=48*dp);
             assertEquals(name,1,((TextView)item).getLineCount());
         }
+        tap(form,"Duration");View fields=dialog();sheetShot(fields,"large-duration");
+        for(String unit:new String[]{"Hours","Minutes","Seconds"}){
+            NumberPicker wheel=(NumberPicker)description(fields,unit);
+            assertTrue(wheel.getWidth()>=48*dp);
+            assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,wheel.getDescendantFocusability());
+        }
+        ((NumberPicker)description(fields,"Minutes")).setValue(0);
+        ((NumberPicker)description(fields,"Hours")).setValue(24);
+        tap(fields,"Save");assertEquals(86400000,timer.duration());
+        tap(form,"Duration");fields=dialog();
+        assertEquals(24,((NumberPicker)description(fields,"Hours")).getValue());
+        ((NumberPicker)description(fields,"Hours")).setValue(0);
+        ((NumberPicker)description(fields,"Seconds")).setValue(1);
+        tap(fields,"Save");assertEquals(1000,timer.duration());
     }
     @Test public void soundsAndCameo()throws Exception{
         setup(1);View settings=page(7);tap(settings,"Study timer");
@@ -402,8 +420,38 @@ public class TimerTest {
         }
         save(contact,"quarters");
     }
+    @Test public void continuousProgress(){
+        for(int phase=48;phase<=55;phase++)TimerMoon.load(RuntimeEnvironment.getApplication().getAssets(),phase);
+        TimerArt art=new TimerArt();
+        Bitmap tile=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(tile);c.translate(4,4);c.scale(.88f,.88f);
+        int[] prev=new int[96*96],curr=prev.clone();
+        // Sample 1.5 seconds across the halfway point of a 30-second session.
+        // Repeated frames reveal stepping, and a large isolated delta reveals a pop.
+        for(Style style:Style.values())if(style!=Style.MATCH)for(int sign:new int[]{1,-1}){
+            int changed=0,peak=0;
+            for(int i=0;i<=90;i++){
+                int ms=Math.round(i*1000/60f);
+                tile.eraseColor(0xff15171a);
+                float p=(sign>0?16100-ms:14600+ms)/30000f;
+                art.draw(c,style,p,20000+ms,-1,false,sign*30000L);
+                tile.getPixels(curr,0,96,0,0,96,96);
+                if(i>0){
+                    int delta=0;
+                    for(int j=0;j<curr.length;j++)for(int shift=0;shift<24;shift+=8)
+                        delta+=Math.abs(((curr[j]>>shift)&255)-((prev[j]>>shift)&255));
+                    if(delta>0)changed++;
+                    peak=Math.max(peak,delta);
+                }
+                int[] temp=prev;prev=curr;curr=temp;
+            }
+            assertTrue(style+" changed steps "+changed,changed>=85);
+            assertTrue(style+" largest step "+peak,peak<10000);
+        }
+        tile.recycle();
+    }
     @Test public void endings()throws Exception{
-        for(int phase:new int[]{0,1,100})TimerMoon.load(RuntimeEnvironment.getApplication().getAssets(),phase);
+        for(int phase:new int[]{0,1,2,100})TimerMoon.load(RuntimeEnvironment.getApplication().getAssets(),phase);
         TimerArt art=new TimerArt();
         Files.createDirectories(output);
         Bitmap frame=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
@@ -418,7 +466,8 @@ public class TimerTest {
                 for(int i=0;i*1000<30*(length+1000);i++){
                     int ms=i*1000/30;
                     frame.eraseColor(0xff15171a);
-                    art.draw(c,style,ms<500?1/12f:0,15000+ms,ms<500||ms>=length+500?-1:(ms-500)/1000f,cameo,0);
+                    art.draw(c,style,Math.max(0,500-ms)/30000f,15000+ms,
+                        ms<500||ms>=length+500?-1:(ms-500)/1000f,cameo,ms<500?30000:0);
                     frame.getPixels(pixels,0,96,0,0,96,96);
                     samples.add(Arrays.hashCode(pixels));
                     java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer().put(pixels);

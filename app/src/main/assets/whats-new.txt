@@ -1,4 +1,4 @@
-Six new study timers
-Open Settings → Study timer to match the atmosphere, preview each ending and adjust the chime. Try the optional Moonlight bicycle ride.
-Pause when you leave
-Study time pauses outside SerenReader by default. Turn on Keep running in background to keep counting.
+Smoother study timers
+All six timers now move smoothly between ticks. If you used Hourglass, your timer now follows the atmosphere and keeps your progress.
+Set time with dials
+Scroll the hours, minutes and seconds to set a countdown or stopwatch goal.

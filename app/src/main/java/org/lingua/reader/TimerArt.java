@@ -8,7 +8,7 @@ import static org.lingua.reader.StudySession.Style;
 
 /** The approved 100-unit square. Paths, gradients and flight plans are reused across frames. */
 final class TimerArt {
-    private static final int[] LIGHT={0xffa4c4ef,0xffa4c4ef,0xffffdb8c,0xffc2bcff,0xffb1d2f0,0xffefbf88,0xffbad6f6,0xffa4c4ef};
+    private static final int[] LIGHT={0xffa4c4ef,0xffa4c4ef,0xffffdb8c,0xffc2bcff,0xffb1d2f0,0xffefbf88,0xffbad6f6};
     static int color(Style style){return LIGHT[style.ordinal()];}
     static int count(float p){return (int)ceil(max(0,p*12-1e-6));}
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
@@ -66,19 +66,33 @@ final class TimerArt {
     private void ring(Canvas c,float x,float y,float r,float w,int color,float a){
         ink(color,a,w);c.drawCircle(x,y,r,paint);
     }
+    // Signed duration distinguishes a running countdown (+) from a stopwatch (-).
     // t is seconds since the single completion event, negative outside an ending.
     void draw(Canvas c,Style style,float p,long clock,float t,boolean cameo,long duration){
         paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+        // The last drifting insect, live flame and lunar rim do not have fixed poses
+        // when time runs out. Dissolve them into the first movement of the finale.
+        boolean bridge=t>=0&&t<.18f&&(style==Style.FIREFLIES||style==Style.CANDLE||style==Style.MOON);
+        if(bridge){
+            int alpha=round(255*ease(t/.18));
+            c.saveLayerAlpha(-5,-5,105,105,255-alpha);
+            scene(c,style,.0001f,clock,-1,cameo,0);
+            c.restore();
+            c.saveLayerAlpha(-5,-5,105,105,alpha);
+        }
+        scene(c,style,p,clock,t,cameo,duration);
+        if(bridge)c.restore();
+    }
+    private void scene(Canvas c,Style style,float p,long clock,float t,boolean cameo,long duration){
         switch(style){
             case FIREFLIES:flies(c,p,clock,t,duration);break;
             case GALAXY:galaxy(c,p,t);break;
-            case STARLIGHT:stars(c,p,clock,t);break;
+            case STARLIGHT:stars(c,p,clock,t,duration);break;
             case CANDLE:candle(c,p,clock,t);break;
             case MOON:moon(c,p,t,cameo);break;
-            case HOURGLASS:glass(c,p);if(t>=0)breath(c,t);break;
             default:
                 line(c,15,50,85,50,4,0xff485360,1);
-                if(p>0)line(c,15,50,15+70*p,50,4,color(Style.LINE),1);
+                if(p>0)line(c,15,50,15+70*p,50,4,color(Style.LINE),unit(p*100));
                 for(int i=0;i<5;i++)line(c,15+i*17.5f,63,15+i*17.5f,67,1.25f,color(Style.LINE),.65f);
                 if(t>=0)breath(c,t);
         }
@@ -91,13 +105,6 @@ final class TimerArt {
         c.save();c.scale(s,1,50,50);
         line(c,15,50,85,50,4,0xffa4c4ef,.95f*a);line(c,22,50,78,50,1.4f,0xffeaf6ff,.83f*a);c.restore();
     }
-    private static final Path GLASS=shape("M28 15 H72 Q70 34 51 48 Q70 66 72 85 H28 Q30 66 49 48 Q30 34 28 15Z");
-    private void glass(Canvas c,float p){
-        ink(0xffa4c4ef,1,2);c.drawPath(GLASS,paint);
-        float k=(float)sqrt(p);
-        path.rewind();path.moveTo(50-18*k,47-28*k);path.lineTo(50+18*k,47-28*k);path.lineTo(50,47);path.close();
-        path.moveTo(32,81);path.lineTo(68,81);path.lineTo(50,81-30*(float)sqrt(1-p));path.close();fill(c,path,0xffa4c4ef,1);
-    }
     private static final float[] RADII={35,33,39,32,35,30,37,33,39,31,35,29},
         ANGLES={0,.06f,-.08f,.12f,-.065f,.08f,-.14f,.11f,-.04f,.13f,-.11f,.02f},
         SIZES={4.8f,2.35f,3.5f,2.8f,4,2.2f,4.5f,2.7f,3.7f,2.5f,4.2f,2.4f},
@@ -105,8 +112,17 @@ final class TimerArt {
         FT={0,.25f,.43f,.61f,1},FA={0,.85f,.54f,.95f,0},FS={.25f,1.08f,.76f,1.12f,.5f};
     private static final int[] STARS={0xffedf3ff,0xffbfdcff,0xfff8eee5,0xffc6d4ff},
         FIELD={49,48,29,29,69,34,40,66,62,69,15,47,84,52,50,17,53,84,22,75,77,19,11,23,87,76,17,91,83,12,34,13,67,13,34,89,68,92,10,64,90,35,59,29,38,43,63,50};
-    private void stars(Canvas c,float p,long clock,float t){
+    private float segment(float p,int index,long duration){
+        if(duration==0)return 1;
+        return ease((p-index/12.)*abs(duration)/min(500.,abs(duration)/12.));
+    }
+    private void stars(Canvas c,float p,long clock,float t,long duration){
         if(t>=0){
+            float marks=1-ease(t/.22)+ease((t-2.8)/.4);
+            if(marks>0)for(int i=0;i<12;i++){
+                double angle=i*PI/6+ANGLES[i];
+                dot(c,50+RADII[i]*(float)sin(angle),50-RADII[i]*(float)cos(angle),.86f,0xff40536e,.6f*marks);
+            }
             for(int i=0;i<FIELD.length/2;i++){
                 int x=FIELD[2*i],y=FIELD[2*i+1];
                 float u=(float)((t-.28-hypot(x-50,y-50)/70-(i%4)*.065)/(1.05+(i%5)*.11));
@@ -124,6 +140,10 @@ final class TimerArt {
             int period=2800+(i*17%21)*200;
             float u=(clock+i*810)%period/(float)period;
             float r=SIZES[i]*(clock<0?1:keys(u,TW,TS)),a=clock<0?1:keys(u,TW,TA);
+            if(clock>=0){
+                float glow=segment(p,i,duration);
+                a*=glow;r*=.7f+.3f*glow;
+            }
             haze(c,SKY,x,y,r*2.4f,r*2.4f,.78f*a);
             c.save();c.translate(x,y);c.scale(r,r);fill(c,LONG,STARS[i%4],a*.64f);c.restore();
             dot(c,x,y,r*.29f,0xfffaf8f1,.93f*a);
@@ -170,29 +190,33 @@ final class TimerArt {
     private void galaxy(Canvas c,float p,float t){
         float fade=1;
         if(t>=0){
-            p=1/12f;float a=ease(t/.845),b=ease((t-.845)/.455),s=1-.54f*a-.38f*b;
+            p=ease(t/.24)/12f;float a=ease(t/.845),b=ease((t-.845)/.455),s=1-.54f*a-.38f*b;
             fade=1-.35f*a-.65f*b;
             c.save();c.scale(s,s,50,50);c.rotate(18*a+17*b,50,50);
         }
+        float edge=fade*ease(p*40);
         if(fade>0)for(Grain g:BELT){
             if(g.kind==0){dot(c,g.x,g.y,g.r,0xff3b435c,.46f*fade);continue;}
-            if(p<=0||g.u>p+(g.kind>=3?.015f:0))continue;
-            if(g.kind==1)haze(c,DUST,g.x,g.y,g.r,g.r,g.a*fade);
-            else if(g.kind==2)dot(c,g.x,g.y,g.r,0xffc4c9ef,g.a*fade);
+            if(p<=0||g.u>p+.025f)continue;
+            // Let the leading edge travel through both belts, including faint dust.
+            float v=edge*ease((p-g.u)*20+.5);
+            if(g.kind==1)haze(c,DUST,g.x,g.y,g.r,g.r,g.a*v);
+            else if(g.kind==2)dot(c,g.x,g.y,g.r,0xffc4c9ef,g.a*v);
             else{
-                float v=unit((p-g.u)*26+.18)*fade;
                 dot(c,g.x,g.y,g.r,g.tint,g.a*v);
                 if(g.kind==4){
                     haze(c,DUST,g.x,g.y,3.25f,3.25f,.65f*v);star(c,g.x,g.y,1.65f,0xfff4edff,.68f*v);
                 }
             }
         }
-        if(p>0){
+        if(p>0||t>=0){
             float r=9+5*(float)sqrt(p);
             haze(c,CORE,50,50,r,r,(.42f+p*.58f)*fade);dot(c,50,50,1.4f+1.2f*p,0xfffff2dc,.79f*unit(p*4)*fade);
         }
         if(t<0)return;
         c.restore();
+        if(t>2.4f)for(Grain g:BELT)if(g.kind==0)
+            dot(c,g.x,g.y,g.r,0xff3b435c,.46f*ease((t-2.4)/.4));
         for(int i=0;i<18;i++){
             float v=(t-(i%5)*.048f)/1.18f;
             if(v<0||v>1)continue;
@@ -268,7 +292,7 @@ final class TimerArt {
         for(int i=0;i<12;i++){
             double angle=i*PI/6-PI/2;
             float x=(float)cos(angle),y=(float)sin(angle);
-            dot(c,50+34*x,50+34*y,t<0?1.15f:1,0xff56604a,t<0?.55f:.46f*(1-ease(t/1.25)));
+            dot(c,50+34*x,50+34*y,1.15f,0xff56604a,t<0?.55f:.55f*(1-ease(t/1.25)+ease((t-5.1)/.4)));
             if(t>=0){
                 Flight f=routes[i];float u=(t-f.delay)/f.length;
                 if(u<0||u>=1)continue;
@@ -277,10 +301,10 @@ final class TimerArt {
                 fly(c,i,i==0?1:unit(u/.18),.865f-.335f*(float)cos(PI*clock/210),true);c.restore();
                 continue;
             }
-            float alpha=1,dx=0,dy=0;
+            float alpha=duration<0&&clock>=0?segment(p,i,duration):1,dx=0,dy=0;
             if(i>=count(p)){
                 if(clock<0||duration<=0||p==0)continue;
-                double age=(i/12.-p)*duration/(1600+600*rng(i+100));
+                double age=(i/12.-p)*duration/min(duration/12.,1600+600*rng(i+100));
                 if(age>=1)continue;
                 float k=ease(age),bend=(float)(rng(i+60)-.5)*10*(float)sin(k*2*PI);
                 double out=angle+(rng(i+90)-.5)*.65;
@@ -319,10 +343,11 @@ final class TimerArt {
         CX={.88f,1.08f,.75f,1.05f,.65f,.2f},CY={1,.82f,1.14f,.78f,.7f,.08f},CR={0,-7,6,-4,0,0},
         ET={0,.25f,.45f,1},EA={.7f,1,.68f,0},ES={.85f,1.12f,1.18f,1.4f},
         PT={0,.12f,.35f,.67f,1},PA={0,.76f,.58f,.33f,0},PS={.26f,.47f,.88f,1.7f,2.9f},PY={0,-5,-14,-32,-53};
+    private static final float[] FLICK={0,.21f,.47f,.72f,1},LEAN={0,1,-1,0,0},DROP={0,0,1,0,0},
+        WIDTH={1,.91f,1.1f,.96f,1},HEIGHT={1,1.06f,.93f,1.03f,1},TILT={0,2,-3,1,0};
     private void candle(Canvas c,float p,long clock,float t){
-        float h=p>0?max(2.5f,round(52*p/2.5f)*2.5f):0,y=80-h;
+        float h=p>0?max(2.5f,52*p):0,y=80-h;
         if(h>0)haze(c,FIRE,50,y-7,22,22,1);
-        paint.setAntiAlias(false);
         rect(c,25,80,50,3,0xff654232);rect(c,29,83,43,3,0xff654232);
         rect(c,25,80,50,2.5f,0xff8a5c45);rect(c,33,86,34,3,0xff472c25);rect(c,36,81.5f,29,2.5f,0xffc39a67);
         if(h>0){
@@ -331,30 +356,28 @@ final class TimerArt {
             rect(c,57,y+2.5f,4,h-2.5f,0xffa98155);rect(c,38,y,18,2.5f,0xffedd1a1);
             rect(c,53,y+2.5f,7,min(2.5f,h-2.5f),0xffdfbd8c);
             rect(c,39,80-min(h,6),6,min(h,6),0xffdcb988);rect(c,57,80-min(h,9),5,min(h,9),0xffb68f60);
-            if(h>9){
-                rect(c,49,y+2.5f,3.5f,min(h-2.5f,10+h*.16f),0xffe5c896);
+            if(h>5){
+                rect(c,49,y+2.5f,3.5f,min(min(h-2.5f,(h-5)*2),10+h*.16f),0xffe5c896);
                 rect(c,53,y+5,3,min(h-5,4+h*.22f),0xffba925e);
             }
             rect(c,49,y-4,2,5,0xff3a251d);
             c.save();c.translate(50,y-3);
-            float f=clock%820/820f;
-            if(f>=.72f){c.scale(.96f,1.03f);c.rotate(1);}
-            else if(f>=.47f){c.translate(-1,1);c.scale(1.1f,.93f);c.rotate(-3);}
-            else if(f>=.21f){c.translate(1,0);c.scale(.91f,1.06f);c.rotate(2);}
+            float f=clock<0?0:clock%820/820f;
+            c.translate(keys(f,FLICK,LEAN),keys(f,FLICK,DROP));
+            c.scale(keys(f,FLICK,WIDTH),keys(f,FLICK,HEIGHT));c.rotate(keys(f,FLICK,TILT));
             fill(c,FLAME[0],0xffb8492c,1);fill(c,FLAME[1],0xfff18a36,1);fill(c,FLAME[2],0xffffe29a,1);
             rect(c,-1,-5,2,3,0xfffff0bc);c.restore();
         }else{
             rect(c,37,78,25,3,0xffcba474);rect(c,41,76,15,2,0xffe6c18f);rect(c,49,73,2,5,0xff483128);
         }
-        paint.setAntiAlias(true);
         if(t<0)return;
         float r=35*keys(t/5.2f,ET,ES);
         haze(c,EMBER,50,72,r,r,keys(t/5.2f,ET,EA));
         if(t<1.12f){
             float f=t/1.12f,a=keys(f,CT,CA);
             c.save();c.translate(50,73);c.scale(keys(f,CT,CX),keys(f,CT,CY));c.rotate(keys(f,CT,CR));
-            paint.setAntiAlias(false);fill(c,LAST[0],0xffb8492c,a);fill(c,LAST[1],0xffef8c3d,a);fill(c,LAST[2],0xffffe0a0,a);
-            paint.setAntiAlias(true);c.restore();
+            fill(c,LAST[0],0xffb8492c,a);fill(c,LAST[1],0xffef8c3d,a);fill(c,LAST[2],0xffffe0a0,a);
+            c.restore();
         }
         for(int i=0;i<9;i++){
             float u=(t-1.02f-i*.17f)/(4.25f+i%3*.28f);
@@ -394,20 +417,35 @@ final class TimerArt {
         for(int i=3;i<BIKE.length;i++)fill(c,BIKE[i],dark,1);
         c.restore();
     }
-    private void disc(Canvas c,int phase,float r,float a){
-        Bitmap image=TimerMoon.get(phase);
+    private static final PorterDuffXfermode ADD=new PorterDuffXfermode(PorterDuff.Mode.ADD);
+    private Bitmap lastMoon;
+    private void disc(Canvas c,Bitmap image,float r,float a){
         if(image==null||a<=0)return;
         box.set(50-r,50-r,50+r,50+r);ink(Color.WHITE,a,0);c.drawBitmap(image,null,box,paint);
     }
+    private void phase(Canvas c,float percent){
+        int index=(int)percent;
+        float weight=percent-index;
+        Bitmap lo=TimerMoon.get(index),hi=weight>0?TimerMoon.get(index+1):null;
+        if(lo!=null&&hi!=null){
+            // Interpolate premultiplied light and opacity together. Normal source-over
+            // blending would pulse the translucent dark side at every whole percent.
+            c.saveLayer(14,14,86,86,null);
+            disc(c,lo,35,1-weight);
+            paint.setXfermode(ADD);disc(c,hi,35,weight);paint.setXfermode(null);
+            c.restore();
+        }else disc(c,lo!=null?lo:hi!=null?hi:lastMoon,35,1);
+        if(lo!=null||hi!=null)lastMoon=lo==null||hi!=null&&weight>=.5f?hi:lo;
+    }
     private void moon(Canvas c,float p,float t,boolean cameo){
         if(p>0)haze(c,MOON,50,50,48,48,.32f+.68f*p);
-        disc(c,round(p*100),35,1);
+        phase(c,p*100);
         if(t<0)return;
         float r=45*keys(t/3.7f,MT,MS);
         haze(c,cameo?LIFT:SILVER,50,50,r,r,keys(t/3.7f,MT,MA));
-        disc(c,1,35,1-ease(t/.95));
+        disc(c,TimerMoon.get(1),35,1-ease(t/.95));
         if(cameo){
-            disc(c,100,37,ease(t/1.368)*(1-ease((t-3.876)/1.824)));bicycle(c,t);
+            disc(c,TimerMoon.get(100),37,ease(t/1.368)*(1-ease((t-3.876)/1.824)));bicycle(c,t);
         }else{
             float a=keys(t/3.5f,RT,RA),s=keys(t/3.5f,RT,RS);
             ring(c,50,50,34.3f*s,1.4f,0xffdaeaff,.66f*a);ring(c,50,50,35.6f*s,3.6f,0xffb9d4fa,.20f*a);
