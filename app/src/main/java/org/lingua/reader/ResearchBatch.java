@@ -102,6 +102,8 @@ final class ResearchBatch {
     }
     static final class Result {
         String delivery="";
+        ResearchReplies replies;
+        boolean fromSheets(){return replies!=null||!delivery.isEmpty();}
         final Set<Integer> related=new HashSet<>();
         final Set<Integer> clarified=new HashSet<>();
         final Set<Integer> imported=new LinkedHashSet<>();
@@ -153,7 +155,8 @@ final class ResearchBatch {
         final Map<Integer,JSONObject> rows=new TreeMap<>();
         final List<String> meanings=new ArrayList<>();
         String problem;
-        boolean base;
+        boolean base,multipleReplies;
+        ResearchReplies.Source source;
     }
     // Ignore surrounding chat text. Never infer missing fields or boundaries from spaces.
     static List<String> resultLines(String input)throws IOException{
@@ -186,7 +189,6 @@ final class ResearchBatch {
         List<JSONObject> extras=new ArrayList<>();
         List<String> lines=json?ResearchJson.lines(input,entries,extras):resultLines(input);
         Map<String,Integer> imported=new HashMap<>();
-        Map<String,Match> matching=new HashMap<>(),acceptedParents=new HashMap<>();
         // Releases before receipts: replay against the last undo snapshot in memory.
         // Accept a match only if the entire resulting research revision is still identical.
         if(previous!=null&&!json){
@@ -199,6 +201,12 @@ final class ResearchBatch {
                     for(String h:replay.receipts.get(change.index))imported.put(h,change.index);
             }
         }
+        return reviewRows(entries,lines,json?extras:null,null,imported);
+    }
+    static Result reviewRows(JSONArray entries,List<String> lines,List<JSONObject> extras,
+            List<ResearchReplies.Source> owners,Map<String,Integer> imported)throws Exception{
+        boolean json=extras!=null;
+        Map<String,Match> matching=new HashMap<>(),acceptedParents=new HashMap<>();
         Set<String> ids=new HashSet<>();
         for(int i=0;i<entries.length();i++){
             JSONObject e=entries.optJSONObject(i);
@@ -225,10 +233,14 @@ final class ResearchBatch {
         Map<Integer,Group> groups=new LinkedHashMap<>();
         int position=0;
         for(String line:lines){
+            ResearchReplies.Source owner=owners==null?null:owners.get(position);
             JSONObject notes=json?extras.get(position++):new JSONObject();
             String[] raw=line.split("\t",WIDTH+1);
             String hash=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest((line+(notes.length()==0?"":notes.toString())).getBytes(StandardCharsets.UTF_8)));
-            if(imported.containsKey(hash)){result.imported.add(imported.get(hash));continue;}
+            if(imported.containsKey(hash)){
+                if(owner!=null)owner.outstanding--;
+                result.imported.add(imported.get(hash));continue;
+            }
             String[] v=json?raw:ResearchLevel.expand(raw);
             if(v[0].length()!=21||json&&!v[0].matches("[QTD][a-f0-9]{20}")){
                 result.issues.add(new Issue(new JSONObject().put("word",v[1]),"Missing or invalid word key. Use the original prompt.",Collections.emptyList()));
@@ -263,6 +275,11 @@ final class ResearchBatch {
             result.receipts.computeIfAbsent(match.index,k->new ArrayList<>()).add(hash);
             result.retryKeys.computeIfAbsent(match.index,k->new ArrayList<>()).add(v[0]);
             Group group=groups.computeIfAbsent(match.index,i->new Group());
+            if(owner!=null){
+                owner.matched(match.index,v[0]);
+                if(group.source!=null&&group.source!=owner)group.multipleReplies=true;
+                group.source=owner;
+            }
             if(v.length>4&&v[4].length()<=180)group.meanings.add(v[4].trim());
             if(group.problem!=null)continue;
             try{
@@ -313,6 +330,8 @@ final class ResearchBatch {
             if(group.problem==null&&!group.base)group.problem="Include the original meaning alongside the added meaning.";
             if(group.problem==null){
                 int before=result.changes.size();
+                // Delivery time says nothing about preferred meaning order.
+                if(group.multipleReplies)for(JSONObject row:group.rows.values())row.remove("replyOrder");
                 result.compare(index,entry,group.rows);
                 if(result.changes.size()>before&&phrases.originals.containsKey(index)){
                     ResearchFile.Proposal p=result.changes.get(before);

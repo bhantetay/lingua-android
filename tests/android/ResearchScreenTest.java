@@ -258,6 +258,61 @@ public class ResearchScreenTest {
     }
     ctl.pause().stop().destroy();
  }
+ @Test public void combinedReplies()throws Exception{
+    Files.createDirectories(root);
+    var prefs=RuntimeEnvironment.getApplication().getSharedPreferences("lingua",0);
+    JSONArray all=new JSONArray(),history=new JSONArray();
+    String book="offline_combined_research_test";
+    java.util.Map<String,String> replies=new java.util.LinkedHashMap<>();
+    for(String w:new String[]{"อ่าน","ให้","ไป","มา","แล้ว"}){
+        JSONObject e=new JSONObject().put("source","th").put("target","en").put("word",w)
+            .put("meaning",all.length()<3?"read\nstudy":"read").put("researchId",java.util.UUID.randomUUID().toString());
+        all.put(e);
+        for(int slot=0;slot<ResearchFile.senses(e).size();slot++){
+            String id="000000000000000"+replies.size();
+            String key="Q"+ResearchBatch.key(e,ResearchFile.revision(e),slot).substring(1);
+            JSONObject m=new JSONObject().put("key",key).put("status","Ready").put("meaning",ResearchFile.senses(e).get(slot))
+                .put("definition","A sample definition.").put("reading","àan").put("partOfSpeech","Verb");
+            JSONObject row=new JSONObject().put("word",w).put("from","th").put("to","en").put("meanings",new JSONArray().put(m));
+            replies.put("reply."+id,new JSONObject().put("words",new JSONArray().put(row)).toString());
+            history.put(ScheduledResearch.delivery(book,id,key).put("received",true));
+        }
+    }
+    prefs.edit().putBoolean("settings:autoUpdates",false).putString("vocab",all.toString())
+        .putString("batchHistory",history.toString()).commit();
+    var ctl=Robolectric.buildActivity(MainActivity.class).setup();a=ctl.get();
+    var sync=(android.content.SharedPreferences)invoke("pilotPrefs",new Class[0]);
+    var edit=sync.edit().putString("id",book).putBoolean("auto",false);
+    replies.forEach(edit::putString);edit.commit();
+    invoke("showWords",new Class[0]);hit("Research •",false);
+    waitFor("8 replies for 5 words to review",false);
+    hit("Thai → English  ACTIVE",false);
+    waitFor("Check 8 replies for 5 words from Sheets before saving.",false);
+    snap("replies-overview");
+    hit("Review all replies",false);hit("Select all",true);waitFor("Apply (5)",true);
+    ShadowDialog.getLatestDialog().dismiss();spin();
+    assertEquals(all.toString(),prefs.getString("vocab",""));
+    for(String key:replies.keySet())assertTrue(sync.contains(key));
+    hit("Review all replies",false);waitFor("Review research",true);hit("Select all",true);
+    layout(dialog());dialog().jumpDrawablesToCurrentState();
+    save(dialog(),"replies-list");
+    CheckBox skip=(CheckBox)description(dialog(),"Include ให้");assertNotNull(skip);
+    assertTrue(skip.isChecked());skip.performClick();spin();assertFalse(skip.isChecked());
+    hit("Apply (4)",true);waitFor("Research imported",false);
+    JSONArray saved=new JSONArray(prefs.getString("vocab",""));
+    assertEquals(5,saved.length());
+    assertEquals("read\nstudy",saved.getJSONObject(0).getString("meaning"));
+    assertTrue(ResearchProgress.done(saved.getJSONObject(0),"study"));
+    assertFalse(ResearchProgress.done(saved.getJSONObject(1),"read"));
+    assertEquals(2,replies.keySet().stream().filter(sync::contains).count());
+    assertEquals(all.toString(),prefs.getString("researchUndo",""));
+    hit("Done",false);waitFor("Check 2 replies for 1 word from Sheets before saving.",false);
+    hit("Review all replies",false);hit("Select all",true);hit("Apply (1)",true);
+    waitFor("Research imported",false);
+    for(String key:replies.keySet())assertFalse(sync.contains(key));
+    hit("Done",false);waitFor("You’re up to date",false);
+    ctl.pause().stop().destroy();
+ }
  @Test public void exercise()throws Exception{
     Files.createDirectories(root);
     var prefs=RuntimeEnvironment.getApplication().getSharedPreferences("lingua",0);

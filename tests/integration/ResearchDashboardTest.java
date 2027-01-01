@@ -24,7 +24,7 @@ public class ResearchDashboardTest {
             ResearchDashboard.Card c=cards.get(i);
             if(i>0)assert String.CASE_INSENSITIVE_ORDER.compare(cards.get(i-1).pair.label(),c.pair.label())<=0;
             assert !c.unreadable;
-            if(c.pair.original())assert c.ready==1&&c.waiting==1&&c.pending==0&&c.progress().contains("2 changes");
+            if(c.pair.original())assert c.ready==1&&c.readyWords==1&&c.waiting==0&&c.pending==0&&c.progress().contains("2 changes");
             if(c.pair.sinhala())assert c.pending==1&&c.total==1;
             if(c.pair.from.equals("es"))assert c.progress().equals("All researched");
             if(c.pair.from.equals("ja"))assert c.progress().equals("No words yet");

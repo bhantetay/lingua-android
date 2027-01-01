@@ -37,6 +37,35 @@ final class ResearchSessions {
             return false;
         }
     }
+    /** Both screens count the same open deliveries, independently of the number of meanings. */
+    static final class Queue {
+        final List<Batch> replies=new ArrayList<>();
+        final Set<ResearchProgress.Word> ready=new HashSet<>(),waiting=new HashSet<>();
+        Batch next;
+        boolean stale;
+        Queue(ResearchIndex index,List<Batch> open){
+            Set<String> ids=new HashSet<>(),answered=new HashSet<>();
+            for(Batch batch:open)if(batch.ready&&ids.add(batch.event.optString("delivery"))){
+                replies.add(batch);
+                if(batch.keys.isEmpty())stale=true;
+                answered.addAll(batch.keys);
+                for(String key:batch.keys)ready.add(index.byKey.get(key));
+            }
+            for(Batch batch:open)if(!batch.ready)for(String key:batch.keys)if(!answered.contains(key)){
+                if(next==null)next=batch;
+                if(!ready.contains(index.byKey.get(key)))waiting.add(index.byKey.get(key));
+            }
+        }
+        int words(){return stale?0:ready.size();}
+        Map<Integer,Set<String>> readyMeanings(ResearchIndex index){
+            Map<Integer,Set<String>> result=new HashMap<>();
+            for(Batch b:replies)for(String key:b.keys){
+                ResearchBatch.Pending sense=index.sensesByKey.get(key);
+                result.computeIfAbsent(sense.index,i->new HashSet<>()).add(sense.meaning);
+            }
+            return result;
+        }
+    }
     static boolean available(JSONObject event,String workbook,Predicate<String> cached){
         String batch=event.optString("delivery");
         return !batch.isEmpty()&&!workbook.isEmpty()&&workbook.equals(event.optString("workbook"))

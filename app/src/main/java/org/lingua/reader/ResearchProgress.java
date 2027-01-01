@@ -90,7 +90,7 @@ final class ResearchProgress {
     static void closeAll(JSONArray history)throws JSONException{
         for(int i=0;i<history.length();i++){
             JSONObject event=history.optJSONObject(i);
-            if(event!=null&&event.optJSONArray("keys")!=null)event.put("closed",true);
+            if(event!=null&&!event.optBoolean("received")&&event.optJSONArray("keys")!=null)event.put("closed",true);
         }
     }
     static Set<String> pending(JSONArray history){

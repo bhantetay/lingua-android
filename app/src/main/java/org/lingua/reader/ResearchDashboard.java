@@ -14,7 +14,7 @@ final class ResearchDashboard {
     static final class Card {
         final StudyProfile pair;
         final State state;
-        int total,pending,waiting,ready,errors;
+        int total,pending,waiting,ready,readyWords,errors;
         boolean unreadable;
         Card(StudyProfile pair,State state,JSONArray entries,Function<JSONObject,String> identity)throws InterruptedException{
             this.pair=pair;this.state=state;errors=state.deliveryErrors;
@@ -22,17 +22,18 @@ final class ResearchDashboard {
                 ResearchIndex index=new ResearchIndex("",state.history,identity,pair,entries);
                 total=index.total;
                 pending=count(index,ResearchProgress.NEW)+count(index,ResearchProgress.PARTIAL);
-                waiting=count(index,ResearchProgress.WAITING);
-                for(ResearchSessions.Batch b:ResearchSessions.list(index.history,index.activeWords,index.receipts,state.book,state.replies::contains)){
-                    if(b.ready)ready++;
-                    else if(state.book.equals(b.event.optString("workbook"))&&state.warnings.contains(b.event.optString("delivery")))errors++;
+                List<ResearchSessions.Batch> open=ResearchSessions.list(index.history,index.activeWords,index.receipts,state.book,state.replies::contains);
+                ResearchSessions.Queue queue=new ResearchSessions.Queue(index,open);
+                waiting=queue.waiting.size();ready=queue.replies.size();readyWords=queue.words();
+                for(ResearchSessions.Batch b:open){
+                    if(!b.ready&&state.book.equals(b.event.optString("workbook"))&&state.warnings.contains(b.event.optString("delivery")))errors++;
                 }
             }catch(InterruptedException stop){throw stop;}
             catch(Exception malformed){unreadable=true;}
         }
         Card(Card old,State state){
             this.pair=old.pair;this.state=state;
-            total=old.total;pending=old.pending;waiting=old.waiting;ready=old.ready;errors=old.errors;unreadable=old.unreadable;
+            total=old.total;pending=old.pending;waiting=old.waiting;ready=old.ready;readyWords=old.readyWords;errors=old.errors;unreadable=old.unreadable;
         }
         private int count(ResearchIndex index,int status){return index.groups.getOrDefault(status,Collections.emptyList()).size();}
         boolean work(){return unreadable||pending+waiting+ready+errors+state.decisions>0;}
@@ -42,7 +43,7 @@ final class ResearchDashboard {
             List<String> parts=new ArrayList<>();
             if(!countBeside&&pending>0)parts.add(pending+" left");
             if(waiting>0)parts.add(waiting+" awaiting results");
-            if(ready>0)parts.add(ready+(ready==1?" reply":" replies")+" to review");
+            if(ready>0)parts.add(ResearchHome.replies(ready,readyWords)+" to review");
             if(errors>0)parts.add(errors+(errors==1?" delivery needs":" deliveries need")+" attention");
             if(state.decisions>0)parts.add(state.decisions+(state.decisions==1?" change":" changes")+" to review");
             if(parts.isEmpty())return countBeside?"":total==0?"No words yet":"All researched";

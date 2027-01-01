@@ -9,6 +9,8 @@ final class ResearchIndex {
     final String snapshot,events;
     final JSONArray history;
     final Set<String> pending,active=new HashSet<>(),receipts=new HashSet<>();
+    final Map<String,ResearchBatch.Pending> sensesByKey=new HashMap<>();
+    final Map<String,ResearchProgress.Word> byKey=new HashMap<>();
     final Map<String,String> activeWords=new LinkedHashMap<>();
     final List<Map<Integer,List<String>>> byScope=new ArrayList<>();
     final Map<Integer,List<ResearchProgress.Word>> groups=new HashMap<>();
@@ -49,7 +51,11 @@ final class ResearchIndex {
             for(int n=0;n<senses.size();n++){
                 String meaning=senses.get(n),key=rev==null?"":ResearchBatch.key(entry,rev,n);
                 boolean waiting=pending.contains(key),done=ResearchProgress.done(entry,meaning);
-                word.add(i,done,waiting);if(waiting){active.add(key);activeWords.put(key,entry.optString("word"));}
+                word.add(i,done,waiting);
+                if(waiting){
+                    byKey.put(key,word);sensesByKey.put(key,new ResearchBatch.Pending(i,meaning));
+                    active.add(key);activeWords.put(key,entry.optString("word"));
+                }
                 for(int k=0;k<4;k++)if(ResearchProgress.eligible(k,done,waiting)){
                     byScope.get(k).computeIfAbsent(i,x->new ArrayList<>()).add(meaning);
                 }

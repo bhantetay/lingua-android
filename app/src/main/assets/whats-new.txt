@@ -1,2 +1,2 @@
-Dictionary options in Research
-Touch and hold a dictionary to reorder or hide it. Tap once to open it.
+Review research replies together
+Open a dictionary in Research and tap Review all replies. Compare the results with your saved words, then select all or apply just the words you want. Unselected replies stay available for later.

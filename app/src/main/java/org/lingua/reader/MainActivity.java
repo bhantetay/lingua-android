@@ -3022,13 +3022,44 @@ public class MainActivity extends Activity {
     private String batchLabel(ResearchSessions.Batch batch){
         return unit(batch.words,"word","words")+(batch.level.isEmpty()?"":" · "+batch.level);
     }
-    private void reviewReply(ResearchSessions.Batch batch){
+    private boolean currentReplies(ResearchReplies replies,JSONArray history){
         SharedPreferences sync=pilotPrefs();
-        String delivery=batch.event.optString("delivery");
-        if(!batch.event.optString("workbook").equals(sync.getString("id",""))){showWords();return;}
-        String raw=sync.getString("reply."+delivery,"");
-        if(raw.isEmpty()){showWords();return;}
-        reviewBatch(raw,false,delivery);
+        return replies.current(study,sync.getString("id",""),history,id->sync.getString("reply."+id,null));
+    }
+    private void reviewReplies(ResearchSessions.Queue queue){
+        SharedPreferences sync=pilotPrefs();
+        ResearchReplies replies=new ResearchReplies(study,sync.getString("id",""),queue.replies,id->sync.getString("reply."+id,null));
+        String snapshot=prefs.getString("vocab","[]");
+        Dialog progress=bookBusy("Checking replies…");progress.setCancelable(true);
+        int token=generation;
+        io.execute(()->{
+            try{
+                ResearchBatch.Result result=replies.review(new JSONArray(snapshot));
+                runOnUiThread(()->{
+                    if(!activeImport(progress,token))return;
+                    if(!researchCurrent(snapshot)||!currentReplies(replies,batchHistory())){
+                        toast("Research changed. Review again.");return;
+                    }
+                    reviewResearch(snapshot,result);
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{if(activeImport(progress,token))toast("Could not combine replies. Check Recent batches.");});
+            }
+        });
+    }
+    // Persist progress in the same edit as the vocabulary. Never remove another delivery's cache.
+    private boolean saveReplies(ResearchBatch.Result result,Set<Integer> selected,SharedPreferences.Editor save){
+        JSONArray history=batchHistory();
+        if(!currentReplies(result.replies,history)){toast("Research changed. Review again.");return false;}
+        try{
+            Set<String> finished=result.replies.apply(history,result,selected);
+            if(!selected.isEmpty())ResearchReplies.recordImport(history,selected.size(),finished.size()<result.replies.count());
+            save.putString(study.key("batchHistory"),history.toString()).apply();
+            SharedPreferences.Editor cache=pilotPrefs().edit();
+            for(String id:finished)cache.remove("reply."+id);
+            cache.apply();
+            return true;
+        }catch(JSONException error){toast("Could not save research history.");return false;}
     }
     private void viewBatch(ResearchSessions.Batch batch){
         JSONObject event=batch.event;
@@ -3180,6 +3211,10 @@ public class MainActivity extends Activity {
     }
     private Set<String> currentResearchKeys=null,currentReceipts=Collections.emptySet();
     private Map<Integer,List<String>> waitingMeanings=Collections.emptyMap();
+    private Map<Integer,Set<String>> readyMeanings=Collections.emptyMap();
+    private ResearchSessions.Queue replyQueue(ResearchIndex index){
+        return new ResearchSessions.Queue(index,openBatches(index.history,index));
+    }
     private final ExecutorService statusIo=Executors.newSingleThreadExecutor();
     private ResearchIndex lastIndex;
     // Small LRU of complete global-index snapshots. Never reuse dashboard partitions for edits.
@@ -3243,7 +3278,7 @@ public class MainActivity extends Activity {
                             if(screen==2&&dictionaryTab==1&&visibleWordRows!=null&&waitingMeanings!=result.byScope.get(ResearchProgress.WAITING)){
                                 Map<Integer,List<String>> next=result.byScope.get(ResearchProgress.WAITING);
                                 if(!waitingMeanings.isEmpty()||!next.isEmpty()){
-                                    waitingMeanings=next;
+                                    waitingMeanings=next;readyMeanings=replyQueue(result).readyMeanings(result);
                                     visibleWordRows.notifyItemRangeChanged(1,visibleWordRows.indices.size());
                                 }
                             }
@@ -3273,6 +3308,7 @@ public class MainActivity extends Activity {
         prepareValley(index);
         waitingMeanings=index.byScope.get(ResearchProgress.WAITING);
         if(dictionaryTab==1){
+            readyMeanings=replyQueue(index).readyMeanings(index);
             showSaved();
         }else{
             currentResearchKeys=index.active;currentReceipts=index.receipts;
@@ -3699,20 +3735,21 @@ public class MainActivity extends Activity {
     private final class ResearchLead {
         final LinearLayout area=vertical();
         final int total,complete;
-        final ResearchSessions.Batch batch;
+        final ResearchSessions.Queue queue;
         int changes=-1,words=-1,conflicts=-1;
         ResearchLead(ResearchIndex index,LinearLayout parent){
             total=index.total;
             complete=index.groups.getOrDefault(ResearchProgress.DONE,Collections.emptyList()).size();
-            List<ResearchSessions.Batch> open=openBatches(index.history,index);
-            batch=open.isEmpty()?null:open.get(0);
+            queue=replyQueue(index);
             parent.addView(area,0,new LinearLayout.LayoutParams(-1,-2));
         }
         void render(int pending,int count,int clash){
             if(changes==pending&&words==count&&conflicts==clash)return;
             conflicts=clash;
             changes=pending;words=count;
-            ResearchHome cue=ResearchHome.next(total,complete,batch==null?0:batch.words,batch!=null&&batch.ready,pending,count,clash);
+            int replies=queue.replies.size();
+            int size=replies>0?queue.words():queue.next==null?0:queue.next.words;
+            ResearchHome cue=ResearchHome.next(total,complete,size,replies,pending,count,clash);
             area.removeAllViews();
             int highlight=clash>0?(0xffffbf80):accent;
             LinearLayout tag=horizontal();
@@ -3729,14 +3766,16 @@ public class MainActivity extends Activity {
             touch(button,accent,Design.RADIUS,()->{
                 switch(cue.action){
                     case CHANGES:openSheetReview();break;
-                    case RESULTS:reviewReply(batch);break;
-                    case WAIT:viewBatch(batch);break;
+                    case RESULTS:reviewReplies(queue);break;
+                    case WAIT:viewBatch(queue.next);break;
                     case CREATE:startResearch();break;
                     case PERSONAL:dictionaryTab=1;showWords(-1);break;
                     case READ:showReadShelf();break;
                 }
             });
             add(area,button);gap(area,5);
+            if(replies>0&&cue.action==ResearchHome.Action.CHANGES)
+                toolRow(area,"list-checks","Review "+ResearchHome.replies(replies,size),true,()->reviewReplies(queue));
         }
     }
     private void researchWords(ResearchIndex index){
@@ -3753,18 +3792,29 @@ public class MainActivity extends Activity {
         add(col,text(complete+" of "+index.total+" researched",13,muted,false));gap(col,10);
         progressLine(col,complete,index.total);gap(col,16);
         if(index.total>0){add(col,action("Create batch",true,this::startResearch));gap(col,12);}
+        ResearchSessions.Queue queue=replyQueue(index);
+        readyMeanings=queue.readyMeanings(index);
+        if(!queue.replies.isEmpty())toolRow(col,"list-checks","Review "+ResearchHome.replies(queue.replies.size(),queue.words()),true,()->reviewReplies(queue));
         for(int status:new int[]{ResearchProgress.NEW,ResearchProgress.PARTIAL,ResearchProgress.WAITING,ResearchProgress.DONE}){
             List<ResearchProgress.Word> list=groups.getOrDefault(status,Collections.emptyList());
             String label=status==ResearchProgress.DONE?"Fully researched":status==ResearchProgress.PARTIAL?"Partly researched":ResearchProgress.FILTERS[status];
             String icon=status==ResearchProgress.NEW?"circle-dashed":status==ResearchProgress.PARTIAL?"circle-dot":status==ResearchProgress.WAITING?"clock":"circle-check";
             if(list.isEmpty()&&status==ResearchProgress.PARTIAL)continue;
-            reportSection(col,label,list.size(),false,i->{
-                List<Integer> records=list.get(i).records;int first=records.get(0);
-                return vocabularyRow(first,vocab.optJSONObject(first),records,null);
-            },icon,status==ResearchProgress.WAITING?()->clearAwaiting(list.size(),events):null);
+            if(status==ResearchProgress.WAITING){
+                List<ResearchProgress.Word> ready=new ArrayList<>(),awaiting=new ArrayList<>();
+                for(ResearchProgress.Word word:list)(queue.ready.contains(word)?ready:awaiting).add(word);
+                if(!ready.isEmpty())researchGroup(col,"Ready for review",ready,"list-checks",null);
+                researchGroup(col,label,awaiting,icon,()->clearAwaiting(awaiting.size(),events));
+            }else researchGroup(col,label,list,icon,null);
         }
         gap(col,10);
         toolRow(col,"search","Shared translations",true,this::checkGlosses);
+    }
+    private void researchGroup(LinearLayout col,String label,List<ResearchProgress.Word> list,String icon,Runnable clear){
+        reportSection(col,label,list.size(),false,i->{
+            List<Integer> records=list.get(i).records;int first=records.get(0);
+            return vocabularyRow(first,vocab.optJSONObject(first),records,null);
+        },icon,clear);
     }
     private void researchSteps(LinearLayout parent,int step){researchSteps(parent,step,true);}
     private void researchSteps(LinearLayout parent,int step,boolean animate){researchSteps(parent,step,animate,false);}
@@ -5324,12 +5374,16 @@ public class MainActivity extends Activity {
             toast("Switch to the matching dictionary before importing these results.");return;
         }
         if(result.changes.isEmpty()){
-            if(result.issues.isEmpty()&&result.pending.isEmpty())finishDelivery(result.delivery,true);
+            if(result.replies!=null){
+                if(!saveReplies(result,Collections.emptySet(),prefs.edit()))return;
+            }else if(result.issues.isEmpty()&&result.pending.isEmpty())finishDelivery(result.delivery,true);
             researchReport(result,Collections.emptyList(),Collections.emptyList(),0);
         }
-        else{
+        else if(result.replies!=null&&result.replies.count()>1){
+            new ResearchReview(snapshot,result).show();
+        }else{
             LinearLayout col=studioForm();
-            researchSteps(col,3,false,!result.delivery.isEmpty());
+            researchSteps(col,3,false,result.fromSheets());
             int ready=result.changes.size();
             int green=Color.parseColor("#49C984");
             LinearLayout counts=horizontal();counts.setGravity(Gravity.TOP);
@@ -5367,8 +5421,8 @@ public class MainActivity extends Activity {
             }
             add(col,text("Only ready words will be saved. Review them to choose a smaller selection.",13,muted,false));
             if(!result.related.isEmpty()||!result.clarified.isEmpty())add(col,text(result.related.size()+" related entries · "+result.clarified.size()+" distinctions",13,muted,false));
-            String commit=(result.delivery.isEmpty()?"Import ":"Save ")+unit(ready,"word","words");
-            summary[0]=formSheet(result.delivery.isEmpty()?"Research received":"Research from Google Sheets",col,commit,dialog->{
+            String commit=(result.fromSheets()?"Save ":"Import ")+unit(ready,"word","words");
+            summary[0]=formSheet(result.fromSheets()?"Research from Google Sheets":"Research received",col,commit,dialog->{
                 if(!researchCurrent(snapshot))return;
                 Set<Integer> all=new HashSet<>();
                 for(ResearchFile.Proposal item:result.changes)all.add(item.index);
@@ -5737,7 +5791,14 @@ public class MainActivity extends Activity {
                 String encoded=updated.toString(),hash=researchHash(encoded);
                 runOnUiThread(()->{
                     if(body!=origin||!researchCurrent(snapshot)){toast("Dictionary changed. Review again.");return;}
-                    prefs.edit().putString("vocab",encoded).putString(study.key("researchUndo"),snapshot).putString(study.key("researchAfter"),hash).apply();
+                    SharedPreferences.Editor save=prefs.edit().putString("vocab",encoded).putString(study.key("researchUndo"),snapshot).putString(study.key("researchAfter"),hash);
+                    if(result.replies!=null){
+                        if(!saveReplies(result,selected,save))return;
+                        vocab=updated;
+                        researchReport(result,created,revised,result.changes.size()-selected.size());
+                        return;
+                    }
+                    save.apply();
                     vocab=updated;
                     if(selected.size()==result.changes.size()&&result.issues.isEmpty()&&result.pending.isEmpty())finishDelivery(result.delivery,true);
                     JSONObject event=new JSONObject();
@@ -14346,8 +14407,9 @@ public class MainActivity extends Activity {
                 LinearLayout status=horizontal();
                 boolean done=ResearchProgress.done(entry,meaning);
                 boolean waiting=waitingMeanings.getOrDefault(i,Collections.emptyList()).contains(meaning);
-                status.addView(new Glyph(waiting?"clock":done?"circle-check":"circle-dashed",waiting||done?accent:muted),d(15),d(15));
-                space(status,6);weight(status,text(waiting?"Awaiting results":researchState(entry,meaning),Design.LABEL,muted,false));add(form,status);
+                boolean ready=waiting&&readyMeanings.getOrDefault(i,Collections.emptySet()).contains(meaning);
+                status.addView(new Glyph(ready?"list-checks":waiting?"clock":done?"circle-check":"circle-dashed",waiting||done?accent:muted),d(15),d(15));
+                space(status,6);weight(status,text(ready?"Ready for review":waiting?"Awaiting results":researchState(entry,meaning),Design.LABEL,muted,false));add(form,status);
                 languageSection(form,entry,meaning,dialog);
                 if(first){
                     gap(form,14);divider(form);
@@ -14465,12 +14527,15 @@ public class MainActivity extends Activity {
             head.addView(thumbnail(photo),0,size);
         }
         String state=complete==0?researchState(entry,preferred(entry)):complete==count?"Researched":complete+" of "+count+" researched";
-        for(int i:records)if(waitingMeanings.containsKey(i)){state="Awaiting results";break;}
+        for(int i:records)if(waitingMeanings.containsKey(i)){
+            if(readyMeanings.containsKey(i)){state="Ready for review";break;}
+            state="Awaiting results";
+        }
         if(showingReport)head.addView(new Glyph("next",muted),d(16),d(16));
         space(head,6);
         String word=entry.optString("word"),source=entry.optString("source");
         if(!showingReport){
-            String icon=state.equals("Awaiting results")?"clock":state.equals("Marked for research")?"bookmark":
+            String icon=state.equals("Ready for review")?"list-checks":state.equals("Awaiting results")?"clock":state.equals("Marked for research")?"bookmark":
                 complete==0?"circle-dashed":complete==count?"circle-check":"circle-dot";
             Glyph badge=new Glyph(icon,state.equals("Not researched")?muted:accent);
             badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -14495,7 +14560,7 @@ public class MainActivity extends Activity {
             if(hidden>0)add(copy,text(hidden+(hidden==1?" grammatical use":" grammatical uses"),Design.LABEL,muted,false));
         }
         if(illustrated)illustratedRow(item,copy,photo,word);
-        if(!showingReport&&(state.equals("Awaiting results")||complete>0&&complete<count)){
+        if(!showingReport&&(state.equals("Ready for review")||state.equals("Awaiting results")||complete>0&&complete<count)){
             gap(item,8);add(item,text(state,Design.CAPTION,muted,false));
         }
         touch(item,Color.TRANSPARENT,Design.RADIUS,()->fullEntry(records,order));

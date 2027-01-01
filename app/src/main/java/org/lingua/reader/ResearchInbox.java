@@ -47,6 +47,7 @@ final class ResearchInbox {
             String key=keys.optString(i);
             if((applied!=null&&applied.has(key))||(!active.contains(key)&&receipts.contains(key)))matched++;
         }
+        if(event.optBoolean("reviewOpen")&&!event.optBoolean("closed")&&!event.optBoolean("imported"))return "Partially imported";
         if(event.optBoolean("imported")||matched>0&&matched==keys.length())return "Imported";
         if(event.optBoolean("closed"))return "Closed";
         if(matched>0)return "Partially imported";
