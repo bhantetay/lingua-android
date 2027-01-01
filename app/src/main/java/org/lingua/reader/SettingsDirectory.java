@@ -7,12 +7,12 @@ import java.util.function.Function;
 /** Routes use stable page numbers and untranslated labels. No private values are indexed. */
 final class SettingsDirectory {
     static final int ATMOSPHERE=1,READING=2,AUDIO=3,TRANSLATION=4,PANEL=5,ACTIONS=6,
-        ABOUT=7,LANGUAGES=8,LEARNING=9,RESEARCH=10,STORAGE=11;
-    static final int[] HOME={LANGUAGES,ATMOSPHERE,READING,AUDIO,TRANSLATION,LEARNING,RESEARCH,STORAGE,ABOUT};
+        ABOUT=7,LANGUAGES=8,LEARNING=9,RESEARCH=10,STORAGE=11,TIMER=12;
+    static final int[] HOME={LANGUAGES,ATMOSPHERE,READING,AUDIO,TRANSLATION,LEARNING,TIMER,RESEARCH,STORAGE,ABOUT};
     static final String[] TITLES={"Settings","Atmosphere","Reading","Audio","Translation","Word lookup","AI actions",
-        "About & updates","Languages","Learning","Research & sync","Storage & backup"};
+        "About & updates","Languages","Learning","Research & sync","Storage & backup","Study timer"};
     static final String[] ICONS={"settings","sliders-horizontal","book","headphones","languages","search","pencil",
-        "info","book-marked","list-checks","notebook-pen","hard-drive"};
+        "info","book-marked","list-checks","notebook-pen","hard-drive","clock"};
     static boolean hasAlphabet(String language){return "th".equals(language)||"si".equals(language)||"pi".equals(language);}
     static int parent(int page){return page==PANEL||page==ACTIONS?TRANSLATION:0;}
     static final class Item {
@@ -64,7 +64,7 @@ final class SettingsDirectory {
         }else rows(TRANSLATION,"Word action","Word service");
         rows(PANEL,"Panel height","Show saved meanings first","Show AI shortcut");
         rows(ACTIONS,"Create action","Edit custom actions","Meaning review model");
-        add(LEARNING,"Study timer","countdown stopwatch hourglass duration");
+        add(TIMER,"Study timer","countdown stopwatch hourglass duration keep running in background chime volume sound bicycle cameo");
         add(LEARNING,"Card style","practice flashcards listen first picture first");
         add(LEARNING,"Review batch size","schedule daily spaced repetition flashcards");
         add(LEARNING,"Suggest words to save","dictionary recommendations taps");

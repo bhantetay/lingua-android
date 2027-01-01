@@ -23,12 +23,12 @@ final class TimerSlot extends ViewGroup {
     private final int reserve;
     private int x,lead,originalWidth=-1,originalHeight,lineBudget;
 
-    TimerSlot(View title,TextView name,StudySession session,Supplier<Style> theme,int reserve){
+    TimerSlot(View title,TextView name,StudySession session,Supplier<Style> theme,int reserve,Runnable deadline){
         super(title.getContext());
         this.title=title;this.name=name;this.reserve=reserve;
         normalLines=name.getMaxLines();normalEnd=name.getEllipsize();
         addView(title);
-        clock=new Clock(getContext(),session,theme,name.getTypeface());
+        clock=new Clock(getContext(),session,theme,name.getTypeface(),deadline);
         addView(clock);
         refresh();
     }
@@ -90,8 +90,10 @@ final class TimerSlot extends ViewGroup {
         private final Paint.FontMetrics fm=new Paint.FontMetrics();
         private boolean inViewport;
         private boolean aggregated;
-        Clock(Context context,StudySession session,Supplier<Style> theme,Typeface face){
-            super(context);this.session=session;this.theme=theme;
+        private final Runnable deadline;
+        boolean preview;
+        Clock(Context context,StudySession session,Supplier<Style> theme,Typeface face,Runnable deadline){
+            super(context);this.session=session;this.theme=theme;this.deadline=deadline;
             digits.setTextAlign(Paint.Align.CENTER);digits.setTypeface(face);
             digits.setFontFeatureSettings("tnum");
         }
@@ -118,27 +120,42 @@ final class TimerSlot extends ViewGroup {
         @Override public void onScrollChanged(){
             if(inViewport!=runningVisible())sync();
         }
+        private boolean displayed(){
+            return preview?session.display!=Display.HIDDEN:session.visible();
+        }
         private boolean runningVisible(){
-            return aggregated&&session.visible()&&hasWindowFocus()&&getLocalVisibleRect(region);
+            return aggregated&&displayed()&&hasWindowFocus()&&getLocalVisibleRect(region);
         }
         void sync(){removeCallbacks(this);run();}
         @Override public void run(){
             inViewport=runningVisible();
             if(!inViewport)return;
             long now=SystemClock.elapsedRealtime();
+            if(session.untilGoal(now)==0)deadline.run();
             invalidate();
             if(session.status(now)==State.RUNNING)postDelayed(this,session.nextTick(now));
         }
+        private final TimerMoon moon=new TimerMoon();
+        private String label="";
+        private long lastSecond=-1;
+        private long demo=-1;
+        void previewEnding(){demo=SystemClock.elapsedRealtime();invalidate();}
+        void cancelDemo(){demo=-1;invalidate();}
         @Override protected void onDraw(Canvas c){
-            if(!session.visible())return;
+            if(!displayed())return;
             long now=SystemClock.elapsedRealtime();
-            Style sky=theme.get();
+            Style sky=theme.get(),style=session.resolved(sky);
+            boolean animate=android.animation.ValueAnimator.areAnimatorsEnabled();
+            if(demo>=0&&now-demo>=endingLength(style,session.cameo))demo=-1;
+            long age=!animate?-1:demo>=0?now-demo:session.endingAge(now,style);
+            float t=age<0?1:age/(float)endingLength(style,session.cameo);
             int w=getWidth(),h=getHeight();
             boolean both=session.display==Display.BOTH;
             float symbolHeight=h;
             if(session.display!=Display.GRAPHIC){
-                String label=session.clock(now);
-                digits.setColor(TimerArt.color(sky));
+                long second=(session.time(now)+(session.stopwatch?0:999))/1000;
+                if(second!=lastSecond){lastSecond=second;label=session.clock(now);}
+                digits.setColor(TimerArt.color(style));
                 digits.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,both?Design.CAPTION:Design.LABEL,getResources().getDisplayMetrics()));
                 // Fit a long stopwatch or a large font inside its existing action slot.
                 float ratio=Math.min(w*.96f/digits.measureText(label),(both?.4f:.8f)*h/digits.getFontSpacing());
@@ -146,12 +163,31 @@ final class TimerSlot extends ViewGroup {
                 digits.getFontMetrics(fm);
                 float center=both?h*.78f:h*.5f;
                 c.drawText(label,w*.5f,center-(fm.ascent+fm.descent)*.5f,digits);
+                if(!both&&t<1){
+                    float extent=Math.min(w*.43f,digits.measureText(label)*.5f);
+                    digits.setAlpha(Math.round(255*Math.min(1,(1-t)*2)));
+                    digits.setStrokeWidth(Math.max(1,h*.032f));
+                    c.drawLine(w*.5f-extent,h*.89f,w*.5f+extent*(Math.min(1,t*2)*2-1),h*.89f,digits);
+                }
                 symbolHeight=h*.60f;
             }
-            if(session.display!=Display.NUMBERS){
-                float scale=Math.min(w*.90f/48,symbolHeight*.94f/40);
-                c.save();c.translate(w*.5f-24*scale,symbolHeight*.5f-20*scale);
-                c.scale(scale,scale);art.draw(c,session.style,sky,(float)session.fraction(now));c.restore();
+            boolean graphic=session.display!=Display.NUMBERS;
+            float p=age>=0?0:(float)session.fraction(now);
+            if(graphic){
+                if(style==Style.MOON)moon.request(this,Math.round(p*100));
+                float side=Math.min(w,symbolHeight)*44/48;
+                c.save();c.translate((w-side)/2,(symbolHeight-side)/2);
+                c.scale(side/100,side/100);
+                art.draw(c,style,p,animate?now:-1,age<0?-1:age/1000f,session.cameo,
+                    !session.stopwatch&&session.status(now)==State.RUNNING?session.duration():0);
+                c.restore();
+            }
+            if(!animate||!inViewport)return;
+            if(age>=0)postInvalidateDelayed(33);
+            else if(graphic&&p>0){
+                if(style==Style.FIREFLIES)postInvalidateDelayed(42);
+                else if(style==Style.STARLIGHT)postInvalidateDelayed(90);
+                else if(style==Style.CANDLE)postInvalidateDelayed(125);
             }
         }
     }

@@ -7,6 +7,7 @@ import static java.lang.Math.*;
  * chapters 25 and 47). A visual estimate, not a rise/set or eclipse prediction. */
 final class LunarPhase {
     static final LunarPhase FULL=new LunarPhase(PI,1);
+    static LunarPhase waning(double fraction){return new LunarPhase(2*PI-acos(1-2*fraction),fraction);}
     final double angle,lit;
     private LunarPhase(double angle,double lit){this.angle=angle;this.lit=lit;}
     private static double rad(double degrees){return toRadians(degrees%360);}

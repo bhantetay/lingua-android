@@ -4,6 +4,37 @@ import static org.lingua.reader.StudySession.*;
 
 public class StudySessionTest {
     public static void main(String[] args){
+        for(boolean watch:new boolean[]{true,false}){
+            StudySession a=StudySession.restore("7|true|"+watch+"|BOTH|MOON|10000|0|0|RUNNING",7,100);
+            assert !a.background&&a.leave(1500)&&!a.leave(1600);
+            String away=a.save(7);
+            assert !StudySession.restore(away,8,0).enter(90000);
+            a=StudySession.restore(away,7,90000);
+            assert a.elapsed(90000)==1500&&a.enter(90000)&&!a.enter(90100);
+            assert a.elapsed(90700)==2200;
+            a.toggle(90800);assert !a.leave(91000)&&!a.enter(92000);
+            a.background=true;a.toggle(93000);assert !a.leave(94000);
+            a=StudySession.restore(a.save(7),7,96000);
+            assert a.background&&a.elapsed(96000)==5300;
+        }
+        for(boolean watch:new boolean[]{true,false}){
+            StudySession a=new StudySession();
+            a.enable(true,0);a.configure(watch,2000);a.toggle(5000);
+            assert !a.beginEnding(6999,true);
+            assert a.untilGoal(6999)==1;
+            a.display=Display.BOTH;assert a.beginEnding(9200,true);
+            assert a.endingAge(9200,Style.CANDLE)==0&&a.endingAge(10400,Style.CANDLE)==1200&&!a.beginEnding(10400,true);
+            assert a.endingAge(16100,Style.CANDLE)==-1;
+            assert !StudySession.restore(a.save(9),9,12000).beginEnding(12000,true);
+            assert a.time(12000)==(watch?7000:0);
+            a.reset();a.toggle(15000);
+            assert a.beginEnding(17000,false)&&a.endingAge(17000,Style.LINE)==-1;
+        }
+        StudySession hidden=new StudySession();
+        hidden.enable(true,0);hidden.display=Display.HIDDEN;hidden.configure(false,1000);hidden.toggle(0);
+        assert hidden.beginEnding(1000,true)&&!hidden.beginEnding(1100,true);
+        assert hidden.endingAge(1100,Style.MOON)==-1;
+        hidden.reset();assert hidden.untilGoal(1500)==-1;
         StudySession s=new StudySession();
         assert !s.visible()&&s.style==Style.MATCH&&s.clock(0).equals("25:00");
         s.toggle(100);assert s.status(100)==State.READY;

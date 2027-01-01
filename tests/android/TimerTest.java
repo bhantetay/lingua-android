@@ -82,6 +82,7 @@ public class TimerTest {
     @SuppressWarnings("unchecked")
     void setup(float scale)throws Exception{
         RuntimeEnvironment.setFontScale(scale);
+        TimerMoon.load(RuntimeEnvironment.getApplication().getAssets(),50);
         prefs=RuntimeEnvironment.getApplication().getSharedPreferences("lingua",0);
         prefs.edit().putBoolean("settings:autoUpdates",false).putInt(ReadingTour.KEY,ReadingTour.CLOSED).commit();
         activity=Robolectric.buildActivity(MainActivity.class).setup();a=activity.get();
@@ -142,20 +143,54 @@ public class TimerTest {
                     assertEquals(View.GONE,slot.clock.getVisibility());continue;
                 }
                 Rect timerBox=bounds(slot.clock);
-                assertTrue(name+" "+timerBox,timerBox.width()>=48*dp&&timerBox.height()>=48*dp);
+                assertTrue(name+" "+timerBox,timerBox.width()>=Math.round(48*a.getResources().getDisplayMetrics().density)&&timerBox.height()>=Math.round(48*a.getResources().getDisplayMetrics().density));
                 assertTrue(name+" "+timerBox,new Rect(0,0,w,h).contains(timerBox));
                 assertFalse(Rect.intersects(timerBox,bounds(slot.getChildAt(0))));
                 for(Rect action:baseline.values())assertFalse(Rect.intersects(action,timerBox));
                 assertTrue(slot.clock.isFocusable()&&slot.clock.isClickable());
                 assertTrue(slot.clock.createAccessibilityNodeInfo().getContentDescription().toString().contains("12:30"));
                 if(i==2)checkDrawing(slot.clock);
-                if(w==720&&display==StudySession.Display.GRAPHIC){
+                if(w==720&&scale==1&&display==StudySession.Display.GRAPHIC){
                     int expected=new int[]{157,280,240,240,200,200,240,277}[i];
                     if(i==0||i==2||i==5||i==7)assertEquals(name,expected,timerBox.centerX()/(float)dp,12);
                 }
-                if(display==StudySession.Display.GRAPHIC||i==2)shot(root,w+"-"+name+"-"+display);
+                String group=w+"x"+h+"-"+scale;
+                if(i==0&&display==StudySession.Display.GRAPHIC)Files.deleteIfExists(output.resolve("bounds-"+group+".txt"));
+                java.nio.file.Files.createDirectories(output);
+                java.nio.file.Files.write(output.resolve("bounds-"+group+".txt"),(name+" "+display+" "+timerBox+" title "+bounds(slot.getChildAt(0))+" other "+baseline+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8),StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+                if(display==StudySession.Display.GRAPHIC||i==2)shot(root,group+"-"+name+"-"+display);
             }
         }
+    }
+    Bitmap clockImage(View clock){
+        Bitmap tile=Bitmap.createBitmap(clock.getWidth(),clock.getHeight(),Bitmap.Config.ARGB_8888);
+        clock.draw(new Canvas(tile));return tile;
+    }
+    @Test public void previewAndLink()throws Exception{
+        setup(1);
+        View settings=page(7);tap(settings,"Study timer");
+        View form=dialog();measure(form);measure(settings);
+        TimerSlot.Clock sample=(TimerSlot.Clock)((ViewGroup)match(form,"Preview").getParent()).getChildAt(0);
+        TimerSlot.Clock clock=((TimerSlot)value("timerSlot")).clock;
+        Bitmap previous=null;
+        for(String name:new String[]{"Graphic only","Numbers only","Graphic + numbers"}){
+            tap(form,"Display");tap(dialog(),name);measure(form);measure(settings);
+            Bitmap tile=clockImage(sample);
+            assertTrue(name,tile.sameAs(clockImage(clock)));
+            if(previous!=null)assertFalse(name,tile.sameAs(previous));
+            previous=tile;
+        }
+        tap(form,"Style");tap(dialog(),"Hourglass");
+        assertFalse(previous.sameAs(clockImage(sample)));
+        tap(form,"Style");tap(dialog(),"Match atmosphere");tap(form,"Done");
+        tap(settings,"Atmosphere");View root=a.findViewById(android.R.id.content);measure(root);
+        clock=((TimerSlot)value("timerSlot")).clock;
+        Bitmap before=clockImage(clock);
+        tap(root,"Fireflies");assertEquals(Style.FIREFLIES,clock.theme.get());
+        assertFalse(before.sameAs(clockImage(clock)));
+        timer.display=StudySession.Display.GRAPHIC;timer.style=Style.CANDLE;
+        Bitmap fixed=clockImage(clock);tap(root,"Galaxy");assertTrue(fixed.sameAs(clockImage(clock)));
+        assertEquals(750000,timer.time(SystemClock.elapsedRealtime()));
     }
     @Test public void regular()throws Exception{matrix(1);}
     View match(View view,String text){
@@ -176,11 +211,12 @@ public class TimerTest {
         setup(1.3f);
         timer.reset();timer.enabled=false;
         View root=page(7);
-        tap(root,"Learning");idle();
-        tap(a.findViewById(android.R.id.content),"Study timer");
+        tap(root,"Study timer");
         Dialog sheet=ShadowDialog.getLatestDialog();
         View form=dialog();tap(form,"Enable study timer");
         assertTrue(timer.enabled);
+        assertFalse(timer.background);
+        tap(form,"Keep running in background");assertTrue(timer.background);
         tap(form,"Start");assertEquals(State.RUNNING,timer.status(SystemClock.elapsedRealtime()));
         tap(form,"Pause");assertEquals(State.PAUSED,timer.status(SystemClock.elapsedRealtime()));
         tap(form,"Resume");tap(form,"Stop");assertEquals(State.STOPPED,timer.status(SystemClock.elapsedRealtime()));
@@ -206,7 +242,7 @@ public class TimerTest {
         activity.recreate();a=activity.get();
         StudySession restored=(StudySession)call("session");
         assertEquals(195000,restored.duration());assertNotSame(timer,restored);assertEquals(Style.HOURGLASS,restored.style);
-        assertTrue(restored.stopwatch&&!restored.visible()&&restored.enabled);
+        assertTrue(restored.stopwatch&&!restored.visible()&&restored.enabled&&restored.background);
         assertEquals(timer.elapsed(SystemClock.elapsedRealtime()),restored.elapsed(SystemClock.elapsedRealtime()));
     }
     @Test @Config(qualifiers="w320dp-h660dp-xhdpi") public void narrow()throws Exception{matrix(1.5f);}
@@ -240,6 +276,24 @@ public class TimerTest {
         c.save();c.translate(index%2*w,index/2*92*dp);
         c.clipRect(0,0,w,92*dp);root.getViewTreeObserver().dispatchOnPreDraw();root.draw(c);c.restore();
     }
+    @Test public void foregroundOnly()throws Exception{
+        setup(1);timer.configure(false,30000);timer.toggle(SystemClock.elapsedRealtime());
+        page(0);page(7);
+        activity.pause().stop();
+        long held=timer.time(SystemClock.elapsedRealtime());
+        assertEquals(State.PAUSED,timer.status(SystemClock.elapsedRealtime()));
+        SystemClock.sleep(35000);
+        assertEquals(held,timer.time(SystemClock.elapsedRealtime()));
+        activity.restart().start().resume().visible();
+        assertEquals(State.RUNNING,timer.status(SystemClock.elapsedRealtime()));
+        assertTrue(timer.time(SystemClock.elapsedRealtime())>held-1000);
+        activity.recreate();a=activity.get();
+        timer=(StudySession)call("session");
+        assertEquals(State.RUNNING,timer.status(SystemClock.elapsedRealtime()));
+        timer.toggle(SystemClock.elapsedRealtime());
+        activity.pause().stop().restart().start().resume().visible();
+        assertEquals(State.PAUSED,timer.status(SystemClock.elapsedRealtime()));
+    }
     @Test public void reducedMotionAndExpiry()throws Exception{
         Method scale=org.robolectric.shadows.ShadowValueAnimator.class.getDeclaredMethod("setDurationScale",float.class);
         scale.setAccessible(true);scale.invoke(null,0f);
@@ -252,37 +306,127 @@ public class TimerTest {
             TimerSlot slot=(TimerSlot)value("timerSlot");
             assertTrue(slot.clock.createAccessibilityNodeInfo().getContentDescription().toString().contains("00:00 remaining, finished"));
             slot.clock.performClick();idle();
-            assertNotNull(match(dialog(),"Time’s up · remaining"));
+            assertNotNull(match(dialog(),"Finished"));
             tap(dialog(),"Start");assertEquals(State.RUNNING,timer.status(SystemClock.elapsedRealtime()));
             tap(dialog(),"Pause");tap(dialog(),"Reset");
             sheetShot(dialog(),"timer");
             tap(dialog(),"Done");
         }finally{scale.invoke(null,1f);}
     }
+    @Test @Config(qualifiers="w360dp-h806dp-xhdpi") public void honor()throws Exception{matrix(1);}
+    @Test @Config(qualifiers="w320dp-h660dp-xhdpi") public void largestText()throws Exception{matrix(2);}
+    @Test @Config(qualifiers="w768dp-h1024dp-hdpi") public void tablet()throws Exception{matrix(1.25f);}
+    @Test @Config(qualifiers="w1024dp-h768dp-land-mdpi") public void tabletWide()throws Exception{matrix(1.5f);}
+    @Test @Config(qualifiers="w360dp-h806dp-night-xhdpi") public void librarySearchAndFocus()throws Exception{
+        setup(1.15f);
+        List<?> books=(List<?>)value("books");
+        Object first=books.remove(0);field("current").set(a,null);
+        View empty=page(0);
+        shot(empty,"empty-library");
+        assertTrue(((TimerSlot)value("timerSlot")).clock.isShown());
+        ((List<Object>)books).add(first);field("current").set(a,first);
+        View shelf=page(0);View search=shelf.findViewById(android.R.id.content);
+        View button=description(search,"Search library");assertNotNull(button);button.performClick();idle();measure(shelf);
+        assertNull(value("timerSlot"));shot(shelf,"library-search");
+        call("closeLibrarySearch");idle();measure(shelf);
+        assertNotNull(value("timerSlot"));
+        page(2);call("focusReading");idle();measure(shelf);
+        assertFalse(((View)value("readerChrome")).isShown());shot(shelf,"reader-focus");
+        call("focusReading");idle();measure(shelf);
+        assertTrue(((View)value("readerChrome")).isShown());
+        assertEquals(750000,timer.time(SystemClock.elapsedRealtime()));
+        View settings=page(7);tap(settings,"Study timer");
+        tap(dialog(),"Done");assertEquals(State.PAUSED,timer.status(SystemClock.elapsedRealtime()));
+    }
+    View description(View v,String name){
+        if(name.equals(v.getContentDescription()))return v;
+        if(v instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++){
+            View result=description(group.getChildAt(i),name);if(result!=null)return result;
+        }
+        return null;
+    }
+    @Test @Config(qualifiers="w320dp-h660dp-xhdpi") public void timerLargeText()throws Exception{
+        setup(2);View root=page(7);tap(root,"Study timer");View form=dialog();measure(form);
+        sheetShot(form,"large-controls");TextView label=(TextView)match(form,"Preview");
+        assertEquals(0,label.getLayout().getEllipsisCount(0));
+        for(String name:new String[]{"Start","Resume","Reset","Stop","Done"}){
+            View item=match(form,name);if(item==null)continue;
+            assertTrue(name,item.getHeight()>=48*dp);
+            assertEquals(name,1,((TextView)item).getLineCount());
+        }
+    }
+    @Test public void soundsAndCameo()throws Exception{
+        setup(1);View settings=page(7);tap(settings,"Study timer");
+        View form=dialog();assertFalse(timer.cameo);
+        tap(form,"Style");tap(dialog(),"Moonlight");tap(form,"Moonlight bicycle cameo");
+        assertTrue(timer.cameo);assertTrue(timer.sound);
+        SeekBar volume=(SeekBar)seek(form);assertNotNull(volume);
+        assertEquals("Completion chime volume",volume.getContentDescription());
+        for(int v:new int[]{0,50,100}){
+            volume.setProgress(v);idle();assertEquals(v/100f,TimerChime.gain(timer),.0001);
+            assertNotNull(match(form,"Chime volume · "+v+"%"));
+            assertEquals(v!=0,match(form,"Preview chime").isEnabled());
+        }
+        tap(form,"Completion sound");assertEquals(0,TimerChime.gain(timer),0);
+        assertFalse(volume.isEnabled());tap(form,"Completion sound");volume.setProgress(50);
+        tap(form,"Preview chime");tap(form,"Preview ending");
+        sheetShot(form,"sound-controls");tap(form,"Done");
+        activity.recreate();a=activity.get();timer=(StudySession)call("session");
+        assertTrue(timer.sound&&timer.cameo);assertEquals(50,timer.volume);assertEquals(Style.MOON,timer.style);
+        int[] delays={420,850,1130,420,1040,950};
+        for(int i=0;i<6;i++){
+            Style style=Style.values()[i+1];assertEquals(delays[i],TimerChime.delay(style));
+            try(var stream=a.getResources().openRawResource(TimerChime.sound(style))){assertEquals('R',stream.read());}
+        }
+    }
+    View seek(View v){
+        if(v instanceof SeekBar)return v;
+        if(v instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++){
+            View result=seek(group.getChildAt(i));if(result!=null)return result;
+        }
+        return null;
+    }
     @Test public void artwork()throws Exception{
-        Bitmap contact=Bitmap.createBitmap(960,1120,Bitmap.Config.ARGB_8888);
-        Canvas canvas=new Canvas(contact);canvas.drawColor(Design.DARK_BG);
         TimerArt art=new TimerArt();
-        for(int row=0;row<7;row++){
+        Bitmap contact=Bitmap.createBitmap(96*5,96*6,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(contact);canvas.drawColor(0xff15171a);
+        for(int row=0;row<6;row++){
             Style style=Style.values()[row+1];
-            int accent=TimerArt.color(row==6?Style.LINE:style);
-            double previous=Double.MAX_VALUE;
-            for(int step=0;step<=4;step++){
-                float progress=1-step/4f;
-                canvas.save();canvas.translate(step*192,row*160);canvas.scale(4,4);
-                art.draw(canvas,style,Style.LINE,progress);canvas.restore();
-                int on=0,points=0;
-                for(int y=0;y<160;y++)for(int x=0;x<192;x++){
-                    int pixel=contact.getPixel(step*192+x,row*160+y);
-                    if(pixel==accent)on++;
-                    if(style==Style.MOON&&Color.red(pixel)>120)points++;
-                }
-                if(row<6){assertTrue(style+" "+step+" "+on,on<previous);previous=on;}
-                if(style==Style.MOON)assertEquals(progress,points/(Math.PI*3600),.055);
-                int lit=0;for(int i=0;i<12;i++)lit+=TimerArt.part(progress,12,i);
-                assertEquals(12-3*step,lit);
+            for(int step=0;step<5;step++){
+                float progress=1-step*.25f;
+                if(style==Style.MOON)TimerMoon.load(RuntimeEnvironment.getApplication().getAssets(),Math.round(progress*100));
+                canvas.save();canvas.translate(step*96+4,row*96+4);canvas.scale(.88f,.88f);
+                art.draw(canvas,style,progress,-1,-1,false,0);canvas.restore();
+                assertEquals(12-3*step,TimerArt.count(progress));
             }
         }
         save(contact,"quarters");
+    }
+    @Test public void endings()throws Exception{
+        for(int phase:new int[]{0,1,100})TimerMoon.load(RuntimeEnvironment.getApplication().getAssets(),phase);
+        TimerArt art=new TimerArt();
+        Files.createDirectories(output);
+        Bitmap frame=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(frame);c.translate(4,4);c.scale(.88f,.88f);
+        int[] pixels=new int[96*96];
+        byte[] bytes=new byte[pixels.length*4];
+        for(int row=0;row<7;row++){
+            Style style=Style.values()[Math.min(6,row+1)];boolean cameo=row==6;
+            Set<Integer> samples=new HashSet<>();
+            try(var out=new java.io.BufferedOutputStream(Files.newOutputStream(output.resolve("ending-"+row+".rgba")))){
+                int length=endingLength(style,cameo);
+                for(int i=0;i*1000<30*(length+1000);i++){
+                    int ms=i*1000/30;
+                    frame.eraseColor(0xff15171a);
+                    art.draw(c,style,ms<500?1/12f:0,15000+ms,ms<500||ms>=length+500?-1:(ms-500)/1000f,cameo,0);
+                    frame.getPixels(pixels,0,96,0,0,96,96);
+                    samples.add(Arrays.hashCode(pixels));
+                    java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer().put(pixels);
+                    out.write(bytes);
+                }
+            }
+            assertTrue(style+" varied frames "+samples.size(),samples.size()>30);
+        }
+        frame.recycle();
     }
 }

@@ -14,7 +14,9 @@ public class SettingsDirectoryTest {
             assert destinations.add(id)&&SettingsDirectory.parent(id)==0;
             assert !SettingsDirectory.ICONS[id].isEmpty();
         }
-        assert destinations.size()==9;
+        assert destinations.size()==10&&destinations.contains(SettingsDirectory.TIMER);
+        assert has(d,"stopwatch",SettingsDirectory.TIMER,"Study timer");
+        assert has(d,"keep running",SettingsDirectory.TIMER,"Study timer");
         assert SettingsDirectory.TITLES[SettingsDirectory.ATMOSPHERE].equals("Atmosphere");
         assert has(d,"appearance",1,"Atmosphere")&&has(d,"show wings",1,"Atmosphere");
         assert has(d,"follow between tabs",1,"Atmosphere")&&has(d,"catch up",1,"Atmosphere");

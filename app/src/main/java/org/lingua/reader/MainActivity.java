@@ -2622,9 +2622,13 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onStop(){mainHandler.removeCallbacks(valleyClock);flushDraft();mainHandler.removeCallbacks(releaseTimer);if(alphabet!=null)alphabet.stop();foreground=false;mainHandler.removeCallbacks(autoPilot);stopAuto();pauseAudio();
+        mainHandler.removeCallbacks(timerDeadline);
+        if(timerChime!=null)timerChime.stop();
+        if(!isChangingConfigurations()&&studyTimer!=null&&studyTimer.leave(SystemClock.elapsedRealtime()))saveTimer();
         try{getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(syncNetwork);}catch(RuntimeException ignored){}
         super.onStop();}
     @Override protected void onStart(){super.onStart();foreground=true;visit();optionalEngine();
+        if(session().enter(SystemClock.elapsedRealtime()))saveTimer();else checkTimer();
         UpdateJob.schedule(this,prefs.getBoolean("settings:autoUpdates",true));
         UpdateJob.announce(this,prefs,prefs.getLong("release:latest",0));
         if(updateDot!=null)updateDot.setVisibility(hasUpdate()?View.VISIBLE:View.GONE);
@@ -8021,6 +8025,7 @@ public class MainActivity extends Activity {
             case SettingsDirectory.READING:return ui(continuousReading()?"Scrolling":"Page by page")+" · "+ui("Reading tools");
             case SettingsDirectory.AUDIO:return ui("Voices and playback")+" · "+speedLabel(readingSpeed);
             case SettingsDirectory.TRANSLATION:return ui(geminiOnTap()?"Gemini on tap":"Word lookup")+" · "+ui("AI actions");
+            case SettingsDirectory.TIMER:return ui("Countdown or stopwatch");
             case SettingsDirectory.LEARNING:return ui(SettingsDirectory.hasAlphabet(study.from)?"Flashcards, alphabet and review":"Flashcards and review");
             case SettingsDirectory.RESEARCH:return "Google Sheets · "+syncLabel();
             case SettingsDirectory.STORAGE:return ui("Import, export and recovery");
@@ -8086,7 +8091,8 @@ public class MainActivity extends Activity {
         add(labels,text(title,Design.SECTION,ink,false));gap(labels,2);
         add(labels,text((update?"●  ":"")+detail,Design.LABEL,update?accent:muted,false));
         weight(row,labels);space(row,8);row.addView(new Glyph("next",muted),d(16),d(16));
-        touch(row,Color.TRANSPARENT,Design.RADIUS,open);add(col,row);
+        touch(row,Color.TRANSPARENT,Design.RADIUS,id==SettingsDirectory.TIMER?()->new TimerControls().open():open);
+        add(col,row);
     }
     private void openSetting(SettingsDirectory.Item item){
         fromSettingsSearch=true;
@@ -8252,6 +8258,7 @@ public class MainActivity extends Activity {
             for(AmbientMode option:ATMOSPHERES)if(option!=AmbientMode.STILLNESS)
                 edit.putBoolean(option.enabled,option==mode);
             edit.apply();
+            if(timerSlot!=null){timerSlot.clock.invalidate();timerSlot.clock.sync();}
             render();
         }
         void render(){
@@ -8470,6 +8477,33 @@ public class MainActivity extends Activity {
         }
         return studyTimer;
     }
+    private void persistTimer(){
+        getSharedPreferences("studyTimer",MODE_PRIVATE).edit().putString("session",studyTimer.save(timerBoot)).apply();
+    }
+    private TimerChime timerChime;
+    private TimerChime chime(){
+        if(timerChime==null)timerChime=new TimerChime(this);
+        return timerChime;
+    }
+    private final Runnable timerDeadline=this::checkTimer;
+    private void checkTimer(){
+        mainHandler.removeCallbacks(timerDeadline);
+        if(!foreground||isDestroyed())return;
+        long now=SystemClock.elapsedRealtime();
+        long delay=session().untilGoal(now);
+        if(delay>0)mainHandler.postDelayed(timerDeadline,delay);
+        if(delay!=0||!studyTimer.beginEnding(now,motion()))return;
+        persistTimer();
+        StudySession.Style style=studyTimer.resolved(timerTheme());
+        if(TimerChime.gain(studyTimer)>0)chime().play(studyTimer,style,TimerChime.delay(style));
+        View notice=timerWindow==null?root:timerWindow.getWindow().getDecorView();
+        if(notice!=null)notice.announceForAccessibility(studyTimer.stopwatch?"Study goal reached":"Study timer finished");
+        if(timerSlot!=null)timerSlot.clock.invalidate();
+    }
+    private void saveTimer(){
+        persistTimer();checkTimer();
+        if(timerSlot!=null)timerSlot.refresh();
+    }
     private StudySession.Style timerTheme(){
         return switch(atmosphereMode()){
             case STILLNESS -> StudySession.Style.LINE;
@@ -8485,7 +8519,7 @@ public class MainActivity extends Activity {
     }
     private void timerTitle(LinearLayout bar,View title,TextView label,int inset){
         if(!session().visible()&&screen!=3){weight(bar,title);if(title!=label)space(bar,8);return;}
-        timerSlot=new TimerSlot(title,label,session(),this::timerTheme,d(inset));
+        timerSlot=new TimerSlot(title,label,session(),this::timerTheme,d(inset),this::checkTimer);
         touch(timerSlot.clock,Color.TRANSPARENT,Design.RADIUS,()->new TimerControls().open());
         weight(bar,timerSlot);
     }
@@ -8495,16 +8529,38 @@ public class MainActivity extends Activity {
         final String[] styles={"Match atmosphere","Progress line","Fireflies","Galaxy","Starlight","The Old Library","Moonlight","Hourglass"};
         final LinearLayout form=studioForm();
         final TextView time=text("",30,ink,false),status=text("",Design.LABEL,muted,false);
-        TextView start,reset,stop,mode,duration,display,style;
+        final TimerSlot.Clock preview=new TimerSlot.Clock(MainActivity.this,timer,MainActivity.this::timerTheme,
+            time.getTypeface(),MainActivity.this::checkTimer);
+        final TextView previewLabel=text("Preview",Design.CAPTION,muted,false);
+        TextView start,reset,stop,mode,duration,display,style,listen,ending;
+        CheckBox cameo;
+        final TextView level=text("",Design.BODY,ink,false);
+        final SeekBar volume=new SeekBar(MainActivity.this);
         Dialog window;
         void open(){
-            time.setGravity(Gravity.CENTER);status.setGravity(Gravity.CENTER);
             time.setFontFeatureSettings("tnum");
-            add(form,time);add(form,status);gap(form,8);
+            time.setMaxLines(1);
+            time.setAutoSizeTextTypeUniformWithConfiguration(14,30,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            LinearLayout summary=horizontal(),details=vertical(),sample=vertical();
+            add(details,time);add(details,status);weight(summary,details);space(summary,12);
+            sample.setGravity(Gravity.CENTER_HORIZONTAL);
+            sample.setMinimumWidth(d(82));
+            previewLabel.setGravity(Gravity.CENTER);
+            previewLabel.setSingleLine(true);
+            preview.preview=true;
+            preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            sample.addView(preview,d(48),d(48));
+            sample.addView(previewLabel);summary.addView(sample);
+            add(form,summary);gap(form,12);
             start=action("Start",true,()->{timer.toggle(SystemClock.elapsedRealtime());save();});
             reset=link("Reset",()->{timer.reset();save();});
             stop=link("Stop",()->{timer.stop(SystemClock.elapsedRealtime());save();});
-            LinearLayout controls=horizontal();weight(controls,start);weight(controls,reset);weight(controls,stop);
+            LinearLayout controls=horizontal();
+            float needed=start.getPaint().measureText("Resume")+start.getPaddingLeft()+start.getPaddingRight();
+            if(needed*3>d(getResources().getConfiguration().screenWidthDp-48)){
+                add(form,start);gap(form,4);
+            }else weight(controls,start);
+            weight(controls,reset);weight(controls,stop);
             add(form,controls);gap(form,8);divider(form);
             mode=groupRow(form,"Mode","Countdown",()->sheetMenu("Mode",new String[]{"Countdown","Stopwatch"},timer.stopwatch?1:0,i->configure(i==1,timer.duration())));
             duration=groupRow(form,"Duration","25:00",this::duration);
@@ -8514,6 +8570,38 @@ public class MainActivity extends Activity {
             style=groupRow(form,"Style","Match atmosphere",()->sheetMenu("Style",styles,timer.style.ordinal(),i->{
                 timer.style=StudySession.Style.values()[i];save();
             }));
+            divider(form);
+            cameo=studyCheck("Moonlight bicycle cameo",timer.cameo);
+            add(form,cameo);cameo.setOnCheckedChangeListener((v,on)->{timer.cameo=on;save();});
+            ending=link("Preview ending",()->{
+                ((View)preview.getParent()).requestRectangleOnScreen(new android.graphics.Rect(0,0,preview.getWidth(),preview.getHeight()),true);
+                preview.previewEnding();
+                StudySession.Style chosen=timer.resolved(timerTheme());
+                chime().play(timer,chosen,TimerChime.delay(chosen));
+            });
+            add(form,ending);divider(form);
+            CheckBox sound=studyCheck("Completion sound",timer.sound);
+            add(form,sound);sound.setOnCheckedChangeListener((v,on)->{timer.sound=on;save();});
+            add(form,level);volume.setMax(100);volume.setProgress(timer.volume);
+            volume.setMinimumHeight(d(Design.TOUCH));volume.setContentDescription("Completion chime volume");
+            volume.setProgressTintList(ColorStateList.valueOf(accent));volume.setThumbTintList(ColorStateList.valueOf(accent));
+            form.addView(volume,new LinearLayout.LayoutParams(-1,d(Design.TOUCH)));
+            listen=link("Preview chime",()->chime().play(timer,timer.resolved(timerTheme()),0));
+            add(form,listen);divider(form);
+            volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar bar,int progress,boolean user){
+                    if(timer.volume==progress)return;
+                    if(timerChime!=null)timerChime.stop();
+                    timer.volume=progress;soundControls();persistTimer();
+                }
+                public void onStartTrackingTouch(SeekBar bar){}
+                public void onStopTrackingTouch(SeekBar bar){}
+            });
+            CheckBox background=studyCheck("Keep running in background",timer.background);
+            add(form,background);
+            TextView hint=text("When off, the timer pauses when you leave SerenReader and resumes when you return.",Design.LABEL,muted,false);
+            add(form,hint);gap(form,6);
+            background.setOnCheckedChangeListener((v,on)->{timer.background=on;save();});
             CheckBox enabled=studyCheck("Enable study timer",timer.enabled);
             enabled.setOnCheckedChangeListener((v,on)->{timer.enable(on,SystemClock.elapsedRealtime());save();});
             if(timer.enabled){divider(form);add(form,enabled);}
@@ -8521,7 +8609,14 @@ public class MainActivity extends Activity {
             refresh();
             window=formSheet("Study timer",form,"Done",Dialog::dismiss);
             timerWindow=window;
-            window.setOnDismissListener(d->{time.removeCallbacks(this);if(timerWindow==window)timerWindow=null;});
+            if(timerSlot!=null)timerSlot.clock.sync();
+            window.setOnDismissListener(d->{
+                time.removeCallbacks(this);
+                if(timerWindow==window){
+                    timerWindow=null;
+                    if(timerSlot!=null)timerSlot.clock.sync();
+                }
+            });
             time.getViewTreeObserver().addOnWindowFocusChangeListener(focused->{
                 time.removeCallbacks(this);if(focused)run();
             });
@@ -8548,9 +8643,15 @@ public class MainActivity extends Activity {
                 }catch(NumberFormatException invalid){minutes.setError("Choose 1 second to 24 hours");}
             });
         }
+        void soundControls(){
+            level.setText(getString(R.string.timer_volume,timer.volume));
+            volume.setEnabled(timer.sound);
+            listen.setEnabled(TimerChime.gain(timer)>0);listen.setAlpha(listen.isEnabled()?1:.45f);
+        }
         void save(){
-            getSharedPreferences("studyTimer",MODE_PRIVATE).edit().putString("session",timer.save(timerBoot)).apply();
-            if(timerSlot!=null)timerSlot.refresh();
+            if(timerChime!=null)timerChime.stop();
+            preview.cancelDemo();
+            saveTimer();
             refresh();run();
         }
         void refresh(){
@@ -8559,6 +8660,13 @@ public class MainActivity extends Activity {
             duration.setText(StudySession.format(timer.duration(),false));
             display.setText(displays[timer.display.ordinal()]);
             style.setText(styles[timer.style.ordinal()]);
+            boolean hidden=timer.display==StudySession.Display.HIDDEN;
+            preview.setVisibility(hidden?View.GONE:View.VISIBLE);
+            previewLabel.setText(hidden?"Hidden":"Preview");
+            soundControls();
+            cameo.setVisibility(timer.resolved(timerTheme())==StudySession.Style.MOON?View.VISIBLE:View.GONE);
+            ending.setVisibility(hidden||!motion()?View.GONE:View.VISIBLE);
+            preview.sync();
             start.setEnabled(timer.enabled);start.setAlpha(timer.enabled?1:.45f);
             update(SystemClock.elapsedRealtime());
         }
@@ -8576,10 +8684,10 @@ public class MainActivity extends Activity {
                 case READY -> "Ready";
                 case PAUSED -> "Paused";
                 case RUNNING -> "Running";
-                case FINISHED -> "Time’s up";
+                case FINISHED -> "Finished";
                 case STOPPED -> "Stopped";
             };
-            status.setText(timer.stopwatch?label+" · goal "+StudySession.format(timer.duration(),false):label+" · remaining");
+            status.setText(s==StudySession.State.FINISHED?label:timer.stopwatch?label+" · goal "+StudySession.format(timer.duration(),false):label+" · remaining");
         }
         public void run(){
             time.removeCallbacks(this);
@@ -8589,7 +8697,6 @@ public class MainActivity extends Activity {
         }
     }
     private void learningOptions(LinearLayout col){
-        option(col,"Study timer","Countdown or stopwatch",()->new TimerControls().open());
         category(col,"Flashcards");
         option(col,"Card style",CARD_STYLES[practiceStyle()],()->sheetMenu(ui("Card style"),CARD_STYLES,practiceStyle(),i->{
             prefs.edit().putInt(study.key("practiceStyle"),i).apply();showSettings();
