@@ -420,6 +420,29 @@ public class TimerTest {
         }
         save(contact,"quarters");
     }
+    @Test public void earthlightKeepsTerrainThroughBothEndings(){
+        var assets=RuntimeEnvironment.getApplication().getAssets();
+        for(int phase:new int[]{0,1,25,50,100})TimerMoon.load(assets,phase);
+        TimerArt art=new TimerArt();
+        Bitmap image=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(image);canvas.translate(4,4);canvas.scale(.88f,.88f);
+        // Compare neighbours well inside the right (shadowed) half of the disk.
+        // A flat disk or a radial haze has little local contrast in this region.
+        for(boolean cameo:new boolean[]{false,true})for(float t:new float[]{-1,0,.5f,1.4f,2.4f,3.8f,5.4f}){
+            if(!cameo&&t>4.4f)continue;
+            image.eraseColor(0xff15171a);
+            art.draw(canvas,Style.MOON,t<0?.5f:0,30000+Math.round(t*1000),t,cameo,0);
+            int variation=0,light=0,n=0;
+            for(int y=33;y<=63;y++)for(int x=52;x<=66;x++){
+                int green=Color.green(image.getPixel(x,y));
+                variation+=Math.abs(green-Color.green(image.getPixel(x+3,y)));
+                light+=green;n++;
+            }
+            assertTrue("terrain at "+t+" cameo "+cameo+" contrast "+variation/(float)n,variation>n*3);
+            if(!cameo||t<=0)assertTrue("shadow stays dark",light<n*90);
+        }
+        image.recycle();
+    }
     @Test public void continuousProgress(){
         for(int phase=48;phase<=55;phase++)TimerMoon.load(RuntimeEnvironment.getApplication().getAssets(),phase);
         TimerArt art=new TimerArt();

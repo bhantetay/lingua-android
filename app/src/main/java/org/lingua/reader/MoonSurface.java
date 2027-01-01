@@ -43,7 +43,9 @@ final class MoonSurface {
         }
         map.recycle();
     }
-    Bitmap render(LunarPhase phase){
+    Bitmap render(LunarPhase phase){return render(phase,false);}
+    Bitmap renderTimer(LunarPhase phase){return render(phase,true);}
+    private Bitmap render(LunarPhase phase,boolean timer){
         int[] out=new int[N*N];
         double sz=2*phase.lit-1,sx=copySign(sqrt(max(0,1-sz*sz)),PI-phase.angle);
         for(int j=0;j<N;j++)for(int i=0;i<N;i++){
@@ -60,8 +62,21 @@ final class MoonSurface {
             double rock=max(.39,min(1.08,((albedo[k]&255)-54)/153.));
             double silver=rock*(.31+.69*sqrt(incidence))*(.84+.16*z);
             double a=(.075+.925*day)*min(1,(1-r2)*N*.30);
-            out[k]=Color.argb((int)(a*255),min(255,(int)(69+day*(174*silver-2))),
-                min(255,(int)(86+day*(166*silver-9))),min(255,(int)(109+day*(145*silver-3))));
+            int red=min(255,(int)(69+day*(174*silver-2)));
+            int green=min(255,(int)(86+day*(166*silver-9)));
+            int blue=min(255,(int)(109+day*(145*silver-3)));
+            if(timer&&day<1){
+                // In a tiny dial the shadow needs its own earthlight. Keep the
+                // same maria and relief in register as the terminator passes.
+                double terrain=max(-1,min(1,((albedo[k]&255)-163)/55.+slope*2));
+                double shade=(.65+.35*z)*(25+19*terrain);
+                double dark=1-day;
+                a=(1-.08*dark)*min(1,(1-r2)*N*.30);
+                red=(int)(red*day+(13+shade)*dark);
+                green=(int)(green*day+(19+shade*1.06)*dark);
+                blue=(int)(blue*day+(29+shade*1.16)*dark);
+            }
+            out[k]=Color.argb((int)(a*255),red,green,blue);
         }
         Bitmap result=Bitmap.createBitmap(out,N,N,Bitmap.Config.ARGB_8888);
         result.prepareToDraw();

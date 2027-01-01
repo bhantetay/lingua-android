@@ -16,7 +16,7 @@ final class TimerMoon {
     static synchronized void load(AssetManager assets,int phase){
         if(get(phase)!=null)return;
         if(surface==null)surface=new MoonSurface(assets);
-        phases.put(phase,surface.render(LunarPhase.waning(phase/100.)));
+        phases.put(phase,surface.renderTimer(LunarPhase.waning(phase/100.)));
     }
     private volatile int latest=-1;
     private boolean busy;

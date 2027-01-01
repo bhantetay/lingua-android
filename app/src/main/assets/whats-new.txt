@@ -1,4 +1,2 @@
-Smoother study timers
-All six timers now move smoothly between ticks. If you used Hourglass, your timer now follows the atmosphere and keeps your progress.
-Set time with dials
-Scroll the hours, minutes and seconds to set a countdown or stopwatch goal.
+Moonlight study timer
+The moon keeps its craters and shaded plains as the countdown winds down, through the silver halo and the optional bicycle ending.

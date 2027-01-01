@@ -70,9 +70,9 @@ final class TimerArt {
     // t is seconds since the single completion event, negative outside an ending.
     void draw(Canvas c,Style style,float p,long clock,float t,boolean cameo,long duration){
         paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
-        // The last drifting insect, live flame and lunar rim do not have fixed poses
+        // The last drifting insect and live flame do not have fixed poses
         // when time runs out. Dissolve them into the first movement of the finale.
-        boolean bridge=t>=0&&t<.18f&&(style==Style.FIREFLIES||style==Style.CANDLE||style==Style.MOON);
+        boolean bridge=t>=0&&t<.18f&&(style==Style.FIREFLIES||style==Style.CANDLE);
         if(bridge){
             int alpha=round(255*ease(t/.18));
             c.saveLayerAlpha(-5,-5,105,105,255-alpha);
@@ -439,13 +439,17 @@ final class TimerArt {
     }
     private void moon(Canvas c,float p,float t,boolean cameo){
         if(p>0)haze(c,MOON,50,50,48,48,.32f+.68f*p);
-        phase(c,p*100);
-        if(t<0)return;
+        if(t<0){phase(c,p*100);return;}
         float r=45*keys(t/3.7f,MT,MS);
-        haze(c,cameo?LIFT:SILVER,50,50,r,r,keys(t/3.7f,MT,MA));
-        disc(c,TimerMoon.get(1),35,1-ease(t/.95));
+        float light=keys(t/3.7f,MT,MA)*ease(t/.32);
+        // At zero the last crescent has already receded. Keep the terrain
+        // steady and let its glow fade into the halo behind it.
+        haze(c,MOON,50,50,48,48,.32f*(1-ease(t/.95)));
+        haze(c,cameo?LIFT:SILVER,50,50,r,r,light);
+        phase(c,0);
+        haze(c,SILVER,50,50,35,35,.16f*light);
         if(cameo){
-            disc(c,TimerMoon.get(100),37,ease(t/1.368)*(1-ease((t-3.876)/1.824)));bicycle(c,t);
+            disc(c,TimerMoon.get(100),35,ease(t/1.368)*(1-ease((t-3.876)/1.824)));bicycle(c,t);
         }else{
             float a=keys(t/3.5f,RT,RA),s=keys(t/3.5f,RT,RS);
             ring(c,50,50,34.3f*s,1.4f,0xffdaeaff,.66f*a);ring(c,50,50,35.6f*s,3.6f,0xffb9d4fa,.20f*a);
