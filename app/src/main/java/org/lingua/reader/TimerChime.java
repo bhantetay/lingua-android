@@ -1,6 +1,7 @@
 package org.lingua.reader;
 
 import android.content.Context;
+import android.app.NotificationManager;
 import android.content.res.AssetFileDescriptor;
 import android.media.*;
 import android.os.*;
@@ -41,9 +42,22 @@ final class TimerChime {
     static float gain(StudySession timer){
         return timer.sound?Math.max(0,Math.min(100,timer.volume))*.01f:0;
     }
-    private boolean allowed(){
-        return audio!=null&&audio.getRingerMode()==AudioManager.RINGER_MODE_NORMAL&&
-            !audio.isStreamMute(AudioManager.STREAM_MUSIC)&&audio.getStreamVolume(AudioManager.STREAM_MUSIC)>0;
+    // Opting in only relaxes the ringer check. Never change device settings or
+    // route through the alarm stream. Check again after a delayed visual lead-in.
+    static int blocked(StudySession timer,int ringer,boolean quiet,boolean muted){
+        if(gain(timer)==0)return R.string.timer_sound_off;
+        if(quiet)return R.string.timer_dnd;
+        if(muted)return R.string.timer_media_muted;
+        if(ringer!=AudioManager.RINGER_MODE_NORMAL&&!timer.playInSilent)return R.string.timer_silent_block;
+        return 0;
+    }
+    int blocked(StudySession timer){
+        NotificationManager manager=app.getSystemService(NotificationManager.class);
+        int filter=manager==null?NotificationManager.INTERRUPTION_FILTER_UNKNOWN:manager.getCurrentInterruptionFilter();
+        boolean quiet=filter!=NotificationManager.INTERRUPTION_FILTER_ALL&&filter!=NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
+        if(audio==null)return R.string.timer_media_muted;
+        return blocked(timer,audio.getRingerMode(),quiet,
+            audio.isStreamMute(AudioManager.STREAM_MUSIC)||audio.getStreamVolume(AudioManager.STREAM_MUSIC)==0);
     }
     void stop(){
         handler.removeCallbacksAndMessages(null);
@@ -52,7 +66,7 @@ final class TimerChime {
     }
     void play(StudySession timer,Style style,int delay){
         stop();
-        if(gain(timer)==0||!allowed())return;
+        if(blocked(timer)!=0)return;
         long when=SystemClock.uptimeMillis()+delay;
         try(AssetFileDescriptor file=app.getResources().openRawResourceFd(sound(style))){
             MediaPlayer voice=player=new MediaPlayer();
@@ -67,7 +81,7 @@ final class TimerChime {
     private void start(MediaPlayer voice,StudySession timer){
         if(voice!=player)return;
         float v=gain(timer);
-        if(!allowed()||v==0){stop();return;}
+        if(blocked(timer)!=0){stop();return;}
         try{
             focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(attrs).setOnAudioFocusChangeListener(change->{

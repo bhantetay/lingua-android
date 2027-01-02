@@ -1,2 +1,4 @@
-Moonlight study timer
-The moon keeps its craters and shaded plains as the countdown winds down, through the silver halo and the optional bicycle ending.
+Chimes in silent mode
+Open Study timer and turn on Play in silent mode to hear chimes at your media volume. Muted media and Do Not Disturb still silence them.
+Select several books
+In Library options, choose Select books. Tap covers or rows, then confirm once to delete the selected copies from SerenReader.

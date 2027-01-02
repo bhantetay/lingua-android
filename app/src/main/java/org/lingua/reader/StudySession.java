@@ -9,7 +9,7 @@ final class StudySession {
     enum Style { MATCH, LINE, FIREFLIES, GALAXY, STARLIGHT, CANDLE, MOON }
     boolean enabled,stopwatch,background;
     private boolean away,played;
-    boolean sound=true,cameo;
+    boolean sound=true,cameo,playInSilent;
     int volume=65;
     Style resolved(Style sky){return style==Style.MATCH?sky:style;}
     static int endingLength(Style style,boolean cameo){
@@ -97,7 +97,7 @@ final class StudySession {
             String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60);
     }
     String save(int boot){
-        return boot+"|"+enabled+"|"+stopwatch+"|"+display+"|"+style+"|"+duration+"|"+bank+"|"+anchor+"|"+state+"|"+background+"|"+away+"|"+played+"|"+sound+"|"+volume+"|"+cameo+"|"+endingStart;
+        return boot+"|"+enabled+"|"+stopwatch+"|"+display+"|"+style+"|"+duration+"|"+bank+"|"+anchor+"|"+state+"|"+background+"|"+away+"|"+played+"|"+sound+"|"+volume+"|"+cameo+"|"+endingStart+"|"+playInSilent;
     }
     static StudySession restore(String saved,int boot,long now){
         StudySession s=new StudySession();
@@ -115,6 +115,7 @@ final class StudySession {
             if(a.length>=15){
                 s.sound=Boolean.parseBoolean(a[12]);s.volume=Math.max(0,Math.min(100,Integer.parseInt(a[13])));
                 s.cameo=Boolean.parseBoolean(a[14]);
+                s.playInSilent=a.length>16&&Boolean.parseBoolean(a[16]);
                 if(a.length>15&&s.played&&Integer.parseInt(a[0])==boot)s.endingStart=Long.parseLong(a[15]);
             }
             if(s.bank<0||s.anchor<0)return new StudySession();

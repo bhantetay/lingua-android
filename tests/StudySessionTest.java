@@ -6,6 +6,9 @@ public class StudySessionTest {
     public static void main(String[] args){
         StudySession legacy=StudySession.restore("7|true|false|BOTH|HOURGLASS|60000|9000|1000|RUNNING|true|false|false|true|48|false|-1",7,3000);
         assert legacy.style==Style.MATCH&&legacy.display==Display.BOTH&&legacy.volume==48;
+        assert !legacy.playInSilent;
+        legacy.playInSilent=true;
+        assert StudySession.restore(legacy.save(7),7,3000).playInSilent;
         assert legacy.time(3000)==49000&&legacy.background&&legacy.status(3000)==State.RUNNING;
         for(boolean watch:new boolean[]{true,false}){
             StudySession a=StudySession.restore("7|true|"+watch+"|BOTH|MOON|10000|0|0|RUNNING",7,100);

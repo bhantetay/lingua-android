@@ -1,4 +1,10 @@
 <resources>
     <string name="timer_volume">Chime volume · %1$d%%</string>
     <string name="timer_duration_range">Choose 1 second to 24 hours</string>
+    <string name="timer_play_silent">Play in silent mode</string>
+    <string name="timer_silent_hint">Use media volume even when the ringer is silent or on vibrate. Do Not Disturb still silences chimes.</string>
+    <string name="timer_silent_block">Your ringer is silent or on vibrate. Turn on “Play in silent mode” to hear chimes.</string>
+    <string name="timer_dnd">Do Not Disturb is silencing chimes.</string>
+    <string name="timer_media_muted">Turn up your phone’s media volume to hear chimes.</string>
+    <string name="timer_sound_off">Enable completion sound and raise the chime volume.</string>
 </resources>

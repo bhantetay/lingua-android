@@ -373,11 +373,87 @@ public class TimerTest {
         ((NumberPicker)description(fields,"Seconds")).setValue(1);
         tap(fields,"Save");assertEquals(1000,timer.duration());
     }
+    @SuppressWarnings("unchecked")
+    private Object localBook(String id,String title)throws Exception{
+        Class<?> type=field("current").getType();
+        Constructor<?> ctor=type.getDeclaredConstructors()[0];ctor.setAccessible(true);
+        Object book=ctor.newInstance(id,title,"th","en",List.of("ทดสอบ"));
+        Method save=MainActivity.class.getDeclaredMethod("saveBook",type);save.setAccessible(true);
+        save.invoke(a,book);((List<Object>)value("books")).add(book);
+        return book;
+    }
+    private View libraryRoot(){
+        View root=a.findViewById(android.R.id.content);
+        idle();measure(root);idle();measure(root);return root;
+    }
+    private void action(View root,String label){
+        View hit=description(root,label);assertNotNull(label,hit);assertTrue(hit.performClick());idle();
+    }
+    private void selectBooks(){
+        action(libraryRoot(),"Library options");tap(dialog(),"Select books");libraryRoot();
+    }
+    @Test @Config(qualifiers="w320dp-h660dp-xhdpi")
+    public void librarySelection()throws Exception{
+        setup(1.3f);
+        List<?> books=(List<?>)value("books");books.clear();
+        String x=UUID.randomUUID().toString(),y=UUID.randomUUID().toString(),z=UUID.randomUUID().toString();
+        Object one=localBook(x,"River"),two=localBook(y,"River walk"),keep=localBook(z,"Forest");
+        field("current").set(a,one);
+        java.nio.file.Path files=a.getFilesDir().toPath().resolve("books");
+        prefs.edit().putString("last",x).putInt("page:"+x,7).putInt("page:"+z,6)
+            .putString("boundary:"+y+":1","x").putString("boundary:"+z+":1","keep")
+            .putString("reading:marks","[{\"book\":\""+x+"\"},{\"book\":\""+z+"\"}]")
+            .putString("vocab","keep").putBoolean("library:grid",true).apply();
+        page(0);selectBooks();View root=libraryRoot();
+        assertFalse(description(root,"Delete selected books").isEnabled());
+        tap(root,"River");assertNotNull(match(root,"1 selected"));
+        tap(root,"River");assertNotNull(match(root,"0 selected"));
+        tap(root,"Select all");root=libraryRoot();assertNotNull(match(root,"3 selected"));
+        shot(root,"book-selection-grid");tap(root,"Clear selection");root=libraryRoot();
+        assertNotNull(match(root,"0 selected"));a.onBackPressed();
+        assertNull(value("bookSelection"));assertEquals(3,books.size());
+        prefs.edit().putBoolean("library:grid",false).apply();
+        field("libraryQuery").set(a,"River");page(0);selectBooks();
+        root=libraryRoot();tap(root,"Select all");root=libraryRoot();
+        assertNotNull(match(root,"2 selected"));shot(root,"book-selection-list");
+        action(root,"Delete selected books");tap(dialog(),"Cancel");
+        assertEquals(3,books.size());assertTrue(Files.exists(files.resolve(x+".json")));
+        action(root,"Delete selected books");tap(dialog(),"Delete");libraryRoot();
+        assertEquals(List.of(keep),books);assertSame(keep,value("current"));
+        assertFalse(Files.exists(files.resolve(x+".json")));assertFalse(Files.exists(files.resolve(y+".json")));
+        assertTrue(Files.exists(files.resolve(z+".json")));
+        assertFalse(prefs.contains("last"));assertFalse(prefs.contains("page:"+x));
+        assertFalse(prefs.contains("boundary:"+y+":1"));assertEquals(6,prefs.getInt("page:"+z,-1));
+        assertTrue(prefs.getString("reading:marks","").contains(z));assertFalse(prefs.getString("reading:marks","").contains(x));
+        assertEquals("keep",prefs.getString("vocab",""));assertNull(value("bookSelection"));
+    }
+    @Test public void libraryRejectsAmbiguousDeletion()throws Exception{
+        setup(1);List<?> books=(List<?>)value("books");books.clear();
+        String id=UUID.randomUUID().toString(),other=UUID.randomUUID().toString();
+        localBook(other,"Safe");localBook(id,"Duplicate");localBook(id,"Other duplicate");
+        page(0);selectBooks();tap(libraryRoot(),"Select all");
+        action(libraryRoot(),"Delete selected books");tap(dialog(),"Delete");
+        assertEquals(3,books.size());assertTrue(Files.exists(a.getFilesDir().toPath().resolve("books/"+other+".json")));
+    }
+    @Test public void ringerOptInDoesNotOverrideOtherMutes(){
+        StudySession s=new StudySession();
+        for(int ringer:new int[]{android.media.AudioManager.RINGER_MODE_NORMAL,android.media.AudioManager.RINGER_MODE_SILENT,android.media.AudioManager.RINGER_MODE_VIBRATE}){
+            for(boolean optIn:new boolean[]{false,true}){
+                s.playInSilent=optIn;
+                assertEquals(optIn||ringer==android.media.AudioManager.RINGER_MODE_NORMAL,TimerChime.blocked(s,ringer,false,false)==0);
+                assertEquals(R.string.timer_dnd,TimerChime.blocked(s,ringer,true,false));
+                assertEquals(R.string.timer_media_muted,TimerChime.blocked(s,ringer,false,true));
+                s.volume=0;assertNotEquals(0,TimerChime.blocked(s,ringer,false,false));s.volume=48;
+                s.sound=false;assertNotEquals(0,TimerChime.blocked(s,ringer,false,false));s.sound=true;
+            }
+        }
+    }
     @Test public void soundsAndCameo()throws Exception{
         setup(1);View settings=page(7);tap(settings,"Study timer");
         View form=dialog();assertFalse(timer.cameo);
         tap(form,"Style");tap(dialog(),"Moonlight");tap(form,"Moonlight bicycle cameo");
         assertTrue(timer.cameo);assertTrue(timer.sound);
+        assertFalse(timer.playInSilent);tap(form,"Play in silent mode");assertTrue(timer.playInSilent);
         SeekBar volume=(SeekBar)seek(form);assertNotNull(volume);
         assertEquals("Completion chime volume",volume.getContentDescription());
         for(int v:new int[]{0,50,100}){
@@ -386,11 +462,11 @@ public class TimerTest {
             assertEquals(v!=0,match(form,"Preview chime").isEnabled());
         }
         tap(form,"Completion sound");assertEquals(0,TimerChime.gain(timer),0);
-        assertFalse(volume.isEnabled());tap(form,"Completion sound");volume.setProgress(50);
+        assertFalse(volume.isEnabled());assertFalse(match(form,"Play in silent mode").isEnabled());tap(form,"Completion sound");volume.setProgress(50);
         tap(form,"Preview chime");tap(form,"Preview ending");
         sheetShot(form,"sound-controls");tap(form,"Done");
         activity.recreate();a=activity.get();timer=(StudySession)call("session");
-        assertTrue(timer.sound&&timer.cameo);assertEquals(50,timer.volume);assertEquals(Style.MOON,timer.style);
+        assertTrue(timer.sound&&timer.cameo&&timer.playInSilent);assertEquals(50,timer.volume);assertEquals(Style.MOON,timer.style);
         int[] delays={420,850,1130,420,1040,950};
         for(int i=0;i<6;i++){
             Style style=Style.values()[i+1];assertEquals(delays[i],TimerChime.delay(style));

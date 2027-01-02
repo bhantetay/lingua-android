@@ -475,6 +475,7 @@ public class MainActivity extends Activity {
         return tab==READ_SHELF?1:tab==0||tab==2||tab==3?tab:-1;
     }
     private void base(int tab){
+        if(tab!=0)bookSelection=null;
         timerSlot=null;
         retireDictionary();
         if(tab!=2){researchDetail=false;scheduleOpen=false;researchTarget="";batchScope=-1;}
@@ -550,6 +551,7 @@ public class MainActivity extends Activity {
             strip.setLayerType(View.LAYER_TYPE_HARDWARE,null);
     }
     @Override public void onBackPressed(){
+        if(screen==0&&bookSelection!=null){endBookSelection();return;}
         if(screen==0&&searchingLibrary&&!browseFolders){closeLibrarySearch();return;}
         if(screen==0&&browseFolders){browseFolders=false;showLibrary();return;}
         if(screen==0&&shelfFiltered()){resetShelf();return;}
@@ -641,6 +643,9 @@ public class MainActivity extends Activity {
     private int shelfSort(){return Math.min(LibraryShelf.SORT.length-1,Math.max(0,prefs.getInt("library:sort",0)));}
     private void libraryFilters(){
         ToolMenu menu=new ToolMenu("Library options");
+        if(!shelfBooks().isEmpty())menu.item("list-checks","Select books",false,()->{
+            bookSelection=new BookSelection();showLibrary();
+        });
         menu.group("View");
         menu.item("library",(prefs.getBoolean("library:grid",true)?"Grid":"List")+" · Cover size",true,this::shelfLayout);
         menu.item("arrow-up-down","Sort by · "+LibraryShelf.SORT[shelfSort()],true,()->
@@ -733,12 +738,74 @@ public class MainActivity extends Activity {
             if(bounds!=null)ShelfMotion.play(target,previous,ShelfMotion.capture(cover),bounds,false);
         });
     }
+    private BookSelection bookSelection;
+    private void endBookSelection(){bookSelection=null;showLibrary();}
+    private final class BookSelection {
+        final Set<Book> chosen=new LinkedHashSet<>();
+        TextView count,all;
+        View remove;
+        List<Book> scope;
+        void header(LinearLayout head,LinearLayout header,List<Book> visible){
+            scope=visible;chosen.retainAll(scope);
+            count=text("",Design.SECTION,ink,true);
+            remove=iconButton("trash-2","Delete selected books",this::confirm);
+            all=link(getString(R.string.shelf_all),this::toggleAll);
+            head.addView(iconButton("close","Cancel selection",MainActivity.this::endBookSelection));
+            count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            timerTitle(head,count,0);head.addView(remove);add(header,head);
+            LinearLayout tools=horizontal();
+            weight(tools,text(bookCount(scope.size()),Design.LABEL,muted,false));tools.addView(all);add(header,tools);
+            update();
+        }
+        void update(){
+            int n=chosen.size();
+            count.setText(getString(R.string.shelf_selected,n));
+            remove.setEnabled(n>0);remove.setAlpha(n>0?1:.4f);
+            all.setText(n==scope.size()?R.string.shelf_clear:R.string.shelf_all);
+        }
+        void toggleAll(){
+            if(chosen.size()==scope.size())chosen.clear();else chosen.addAll(scope);
+            // The adapter rebuilds from the current filter, keeping its scroll anchor.
+            showLibrary();
+        }
+        void bind(View row,Book book){
+            CheckBox box=row.findViewWithTag(this);
+            row.setSelected(chosen.contains(book));box.setChecked(row.isSelected());
+            touch(row,Color.TRANSPARENT,Design.RADIUS,()->{
+                if(bookSelection!=this)return;
+                if(!chosen.add(book))chosen.remove(book);
+                box.setChecked(chosen.contains(book));row.setSelected(box.isChecked());update();
+            });
+            row.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+                @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo info){
+                    super.onInitializeAccessibilityNodeInfo(v,info);
+                    info.setClassName(CheckBox.class.getName());info.setCheckable(true);info.setChecked(box.isChecked());
+                }
+            });
+        }
+        void confirm(){
+            List<Book> selected=new ArrayList<>(chosen);
+            if(selected.isEmpty())return;
+            String names=selected.size()==1?"“"+selected.get(0).title+"”":bookCount(selected.size());
+            confirmSheet("Delete "+bookCount(selected.size())+"?",
+                "Remove "+names+" from Library and Read on this device? Reading progress, bookmarks and highlights for the selected books will be deleted. Your personal dictionary and original files will stay intact.",
+                "Delete",()->{if(bookSelection==this)deleteLibraryBooks(selected);});
+        }
+    }
     private FrameLayout bookArt(Book book,boolean menu,boolean preview){
         FrameLayout frame=new FrameLayout(this);
         View jacket=cover(book,!preview);
         if(!preview)jacket.setTag(book);
         frame.addView(jacket,-1,-1);
-        if(menu&&!preview){
+        if(bookSelection!=null&&!preview){
+            CheckBox check=studyCheck("",bookSelection.chosen.contains(book));
+            check.setMinHeight(0);check.setMinimumHeight(0);check.setTag(bookSelection);check.setClickable(false);check.setFocusable(false);
+            check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            check.setBackground(shape(0xe0212429,Design.RADIUS));
+            check.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{accent,Color.WHITE}));
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+            lp.setMargins(d(4),d(4),d(4),d(4));frame.addView(check,lp);
+        }else if(menu&&!preview){
             FrameLayout button=new FrameLayout(this);
             FrameLayout badge=new FrameLayout(this);badge.setBackground(shape(0xd0212429,16));
             badge.addView(new Glyph("more",Color.WHITE),new FrameLayout.LayoutParams(d(18),d(18),Gravity.CENTER));
@@ -753,6 +820,7 @@ public class MainActivity extends Activity {
     private void shelfActions(View row,Book book){
         row.setContentDescription(book.title+(book.author.isEmpty()?"":", "+book.author)+", "+book.source+
             ", "+bookProgress(book)+", "+progressOf(book)+"%");
+        if(bookSelection!=null){bookSelection.bind(row,book);return;}
         touch(row,Color.TRANSPARENT,Design.RADIUS,()->openShelfBook(book));
         row.setOnLongClickListener(v->{bookMenu(book);return true;});
     }
@@ -766,7 +834,7 @@ public class MainActivity extends Activity {
         gap(info,4);add(info,text(book.source+" · "+bookProgress(book),Design.CAPTION,muted,false));
         gap(info,5);shelfProgress(info,book);weight(row,info);
         if(!preview){
-            row.addView(iconButton("more","Options for "+book.title,()->bookMenu(book)));
+            if(bookSelection==null)row.addView(iconButton("more","Options for "+book.title,()->bookMenu(book)));
             shelfActions(row,book);
         }
         return row;
@@ -1108,13 +1176,18 @@ public class MainActivity extends Activity {
         base(0);
         if(browseFolders){LinearLayout col=scroll();rememberScroll(col,"folders");folderShelf(col);return;}
         if(books.isEmpty()&&(showAllFolders||libraryFolder.isEmpty())){
-            searchingLibrary=false;libraryQuery=shelfLanguage=shelfAuthor="";shelfStatus=0;
+            bookSelection=null;searchingLibrary=false;libraryQuery=shelfLanguage=shelfAuthor="";shelfStatus=0;
             firstBook();return;
         }
         LinearLayout header=vertical();header.setPadding(d(20),d(8),d(20),0);
         LinearLayout head=horizontal();
         EditText search;
-        if(searchingLibrary||!libraryQuery.isEmpty()){
+        if(bookSelection!=null){
+            List<Book> visible=shelfBooks();
+            if(visible.isEmpty()){endBookSelection();return;}
+            search=null;
+            bookSelection.header(head,header,visible);
+        }else if(searchingLibrary||!libraryQuery.isEmpty()){
             searchingLibrary=true;
             head.addView(iconButton("back","Close search",this::closeLibrarySearch));
             search=shelfSearch("Books or authors",libraryQuery);weight(head,clearableSearch(search));
@@ -1126,7 +1199,9 @@ public class MainActivity extends Activity {
             }));
             head.addView(addBookButton());
         }
-        head.addView(iconButton("more","Library options",this::libraryFilters));add(header,head);
+        if(bookSelection==null){
+            head.addView(iconButton("more","Library options",this::libraryFilters));add(header,head);
+        }
         LinearLayout tools=horizontal(),choose=horizontal();
         String name=shelfStatus==0?"All books":SHELVES[shelfStatus];
         if(!showAllFolders)name=folderLabel()+(shelfStatus==0?"":" · "+name);
@@ -1143,8 +1218,8 @@ public class MainActivity extends Activity {
         tools.addView(streakArt(),d(17),d(17));space(tools,2);
         TextView days=text(String.valueOf(streak),Design.LABEL,muted,true);
         days.setContentDescription(streak+" day streak, active today");tools.addView(days);
-        add(header,tools);
-        if(!shelfLanguage.isEmpty()||!shelfAuthor.isEmpty()){
+        if(bookSelection==null)add(header,tools);
+        if(bookSelection==null&&(!shelfLanguage.isEmpty()||!shelfAuthor.isEmpty())){
             LinearLayout filters=horizontal();
             weight(filters,text(shelfLanguage+(!shelfAuthor.isEmpty()&&!shelfLanguage.isEmpty()?" · ":"")+shelfAuthor,Design.LABEL,accent,false));
             filters.addView(link("Reset",this::resetShelf));add(header,filters);
@@ -8533,7 +8608,7 @@ public class MainActivity extends Activity {
             time.getTypeface(),MainActivity.this::checkTimer);
         final TextView previewLabel=text("Preview",Design.CAPTION,muted,false);
         TextView start,reset,stop,mode,duration,display,style,listen,ending;
-        CheckBox cameo;
+        CheckBox cameo,silentPlayback;
         final TextView level=text("",Design.BODY,ink,false);
         final SeekBar volume=new SeekBar(MainActivity.this);
         Dialog window;
@@ -8582,11 +8657,19 @@ public class MainActivity extends Activity {
             add(form,ending);divider(form);
             CheckBox sound=studyCheck("Completion sound",timer.sound);
             add(form,sound);sound.setOnCheckedChangeListener((v,on)->{timer.sound=on;save();});
+            silentPlayback=studyCheck(getString(R.string.timer_play_silent),timer.playInSilent);
+            add(form,silentPlayback);
+            silentPlayback.setOnCheckedChangeListener((v,on)->{timer.playInSilent=on;save();});
+            add(form,text(getString(R.string.timer_silent_hint),Design.LABEL,muted,false));
             add(form,level);volume.setMax(100);volume.setProgress(timer.volume);
             volume.setMinimumHeight(d(Design.TOUCH));volume.setContentDescription("Completion chime volume");
             volume.setProgressTintList(ColorStateList.valueOf(accent));volume.setThumbTintList(ColorStateList.valueOf(accent));
             form.addView(volume,new LinearLayout.LayoutParams(-1,d(Design.TOUCH)));
-            listen=link("Preview chime",()->chime().play(timer,timer.resolved(timerTheme()),0));
+            listen=link("Preview chime",()->{
+                int reason=chime().blocked(timer);
+                if(reason!=0){toast(getString(reason));return;}
+                chime().play(timer,timer.resolved(timerTheme()),0);
+            });
             add(form,listen);divider(form);
             volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                 public void onProgressChanged(SeekBar bar,int progress,boolean user){
@@ -8664,6 +8747,7 @@ public class MainActivity extends Activity {
         }
         void soundControls(){
             level.setText(getString(R.string.timer_volume,timer.volume));
+            silentPlayback.setEnabled(timer.sound);
             volume.setEnabled(timer.sound);
             listen.setEnabled(TimerChime.gain(timer)>0);listen.setAlpha(listen.isEnabled()?1:.45f);
         }
@@ -10552,40 +10636,53 @@ public class MainActivity extends Activity {
         gap(menu.rows,8);divider(menu.rows);gap(menu.rows,4);
         menu.item("trash-2","Delete book",false,()->confirmSheet("Delete book?",
             "Remove “"+book.title+"” from Library and Read on this device? Its progress, bookmarks and highlights will be deleted. Your personal dictionary and the original file will stay intact.",
-            "Delete",()->deleteLibraryBook(book)));
+            "Delete",()->deleteLibraryBooks(Collections.singletonList(book))));
     }
-    private void deleteLibraryBook(Book book){
-        if(!books.contains(book))return;
-        for(Book other:books)if(other!=book&&other.id.equals(book.id)){
-            toast("Two books share this ID. Neither was deleted.");return;
+    private void deleteLibraryBooks(List<Book> requested){
+        // Preflight every identity before removing even the first private copy.
+        Map<String,Integer> counts=new HashMap<>();
+        for(Book book:books)counts.merge(book.id,1,Integer::sum);
+        Set<Book> library=new HashSet<>(books);
+        for(Book book:requested)if(!library.contains(book)||counts.get(book.id)!=1){
+            toast("A book is missing or has a duplicate ID. Nothing was deleted.");return;
         }
-        if(!BookRemoval.remove(getFilesDir(),book.id)){toast("Could not delete this book");return;}
-        if(audioBook==book)closeAudio();
-        books.remove(book);
+        Set<String> removed=new HashSet<>(),coversToCheck=new HashSet<>();
+        for(Book book:requested){
+            if(!BookRemoval.remove(getFilesDir(),book.id))continue;
+            if(audioBook==book)closeAudio();
+            removed.add(book.id);coversToCheck.add(book.cover);
+            coversToCheck.add(prefs.getString("firstCover:"+book.id,""));
+        }
+        if(removed.isEmpty()){toast("Could not delete the selected books");return;}
+        books.removeIf(book->removed.contains(book.id));
         SharedPreferences.Editor edit=prefs.edit();
         JSONArray marks=readingMarks();
         for(int i=marks.length()-1;i>=0;i--){
             JSONObject mark=marks.optJSONObject(i);
-            if(mark!=null&&book.id.equals(mark.optString("book")))marks.remove(i);
+            if(mark!=null&&removed.contains(mark.optString("book")))marks.remove(i);
         }
         edit.putString("reading:marks",marks.toString());
-        for(String prefix:new String[]{"page:","paragraph:","visited:","opened:","finished:","book:folder:","firstCover:"})
-            edit.remove(prefix+book.id);
-        for(String key:prefs.getAll().keySet())if(key.startsWith("boundary:"+book.id+":"))edit.remove(key);
-        if(visitedBook.equals(book.id))visitedBook="";
-        String last=prefs.getString("last","");
-        if(last.equals(book.id))edit.remove("last");
-        if(current==book)selectCurrentBook();
+        for(String id:removed)for(String prefix:new String[]{"page:","paragraph:","visited:","opened:","finished:","book:folder:","firstCover:"})
+            edit.remove(prefix+id);
+        for(String key:prefs.getAll().keySet())if(key.startsWith("boundary:")){
+            int end=key.indexOf(':',9);
+            if(end>9&&removed.contains(key.substring(9,end)))edit.remove(key);
+        }
+        if(removed.contains(visitedBook))visitedBook="";
+        if(removed.contains(prefs.getString("last","")))edit.remove("last");
         Set<String> retained=new HashSet<>();
         if(draft!=null)retained.add(draft.cover);
         for(Book other:books){
             retained.add(other.cover);retained.add(prefs.getString("firstCover:"+other.id,""));
         }
-        for(String cover:new String[]{book.cover,prefs.getString("firstCover:"+book.id,"")})
+        for(String cover:coversToCheck)
             if(BookRemoval.removeCover(getFilesDir(),cover,retained))edit.remove("coverSource:"+cover).remove("jacketHue:"+cover);
         edit.apply();
+        if(current!=null&&removed.contains(current.id))selectCurrentBook();
+        bookSelection=null;
         if(screen==READ_SHELF)showReadShelf();else showLibrary();
-        acknowledge("Book deleted");
+        if(removed.size()!=requested.size())toast("Deleted "+removed.size()+" of "+requested.size()+". The others remain in your library.");
+        else acknowledge(removed.size()==1?"Book deleted":bookCount(removed.size())+" deleted");
     }
     private void watchField(EditText e,java.util.function.Consumer<String> change){e.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){change.accept(s.toString());}public void afterTextChanged(Editable e){}});}
     private void formField(LinearLayout col,String title,String value,java.util.function.Consumer<String> change){add(col,text(title,Design.LABEL,muted,true));gap(col,Design.X1);EditText e=field(title,value);watchField(e,change);add(col,e);gap(col,12);}
