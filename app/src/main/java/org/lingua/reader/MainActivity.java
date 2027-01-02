@@ -8333,7 +8333,7 @@ public class MainActivity extends Activity {
             for(AmbientMode option:ATMOSPHERES)if(option!=AmbientMode.STILLNESS)
                 edit.putBoolean(option.enabled,option==mode);
             edit.apply();
-            if(timerSlot!=null){timerSlot.clock.invalidate();timerSlot.clock.sync();}
+            if(timerSlot!=null&&session().style==StudySession.Style.MATCH)timerSlot.clock.sync();
             render();
         }
         void render(){
@@ -8692,15 +8692,17 @@ public class MainActivity extends Activity {
             refresh();
             window=formSheet("Study timer",form,"Done",Dialog::dismiss);
             timerWindow=window;
-            if(timerSlot!=null)timerSlot.clock.sync();
+            if(timerSlot!=null)timerSlot.clock.controlsFocused(time.hasWindowFocus());
             window.setOnDismissListener(d->{
                 time.removeCallbacks(this);
                 if(timerWindow==window){
                     timerWindow=null;
-                    if(timerSlot!=null)timerSlot.clock.sync();
+                    if(timerSlot!=null)timerSlot.clock.controlsFocused(false);
                 }
             });
             time.getViewTreeObserver().addOnWindowFocusChangeListener(focused->{
+                if(timerWindow!=window)return;
+                if(timerSlot!=null)timerSlot.clock.controlsFocused(focused);
                 time.removeCallbacks(this);if(focused)run();
             });
             run();

@@ -89,7 +89,7 @@ final class TimerSlot extends ViewGroup {
         private final Rect region=new Rect();
         private final Paint.FontMetrics fm=new Paint.FontMetrics();
         private boolean inViewport;
-        private boolean aggregated;
+        private boolean aggregated,controlsFocused;
         private final Runnable deadline;
         boolean preview;
         Clock(Context context,StudySession session,Supplier<Style> theme,Typeface face,Runnable deadline){
@@ -114,7 +114,7 @@ final class TimerSlot extends ViewGroup {
         @Override protected void onDetachedFromWindow(){
             removeCallbacks(this);removeCallbacks(frame);
             if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnScrollChangedListener(this);
-            aggregated=false;super.onDetachedFromWindow();
+            aggregated=controlsFocused=inViewport=false;super.onDetachedFromWindow();
         }
         @Override protected void onLayout(boolean changed,int l,int t,int r,int b){if(changed)sync();}
         @Override public void onScrollChanged(){
@@ -123,11 +123,22 @@ final class TimerSlot extends ViewGroup {
         private boolean displayed(){
             return preview?session.display!=Display.HIDDEN:session.visible();
         }
+        // The timer sheet takes focus, but leaves the toolbar visible above it.
+        void controlsFocused(boolean focused){
+            controlsFocused=focused;
+            sync();
+        }
         private boolean runningVisible(){
-            return aggregated&&displayed()&&hasWindowFocus()&&getLocalVisibleRect(region);
+            return aggregated&&displayed()&&(hasWindowFocus()||controlsFocused)&&getLocalVisibleRect(region);
         }
         private final Runnable frame=()->{if(inViewport)invalidate();};
-        void sync(){removeCallbacks(this);removeCallbacks(frame);run();}
+        void sync(){
+            removeCallbacks(this);removeCallbacks(frame);
+            run();
+            // A tap can precede the next window focus callback. Paint the new
+            // state once even then, without scheduling any background ticks.
+            if(!inViewport&&aggregated&&displayed())invalidate();
+        }
         @Override public void run(){
             inViewport=runningVisible();
             if(!inViewport)return;
@@ -185,7 +196,7 @@ final class TimerSlot extends ViewGroup {
                     float edge=Math.min(age,endingLength(style,session.cameo)-age)/280f;
                     if(edge<1)blend=edge*edge*(3-2*edge);
                 }
-                if(style==Style.MOON)moon.request(this,progress,age>=0,session.cameo);
+                if(style==Style.MOON)moon.request(this,progress,age>=0);
                 float side=Math.min(w,symbolHeight)*44/48;
                 c.save();c.translate((w-side)/2,(symbolHeight-side)/2);
                 c.scale(side/100,side/100);

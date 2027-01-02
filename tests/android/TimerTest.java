@@ -186,11 +186,53 @@ public class TimerTest {
         tap(settings,"Atmosphere");View root=a.findViewById(android.R.id.content);measure(root);
         clock=((TimerSlot)value("timerSlot")).clock;
         Bitmap before=clockImage(clock);
-        tap(root,"Fireflies");assertEquals(Style.FIREFLIES,clock.theme.get());
-        assertFalse(before.sameAs(clockImage(clock)));
+        for(String name:new String[]{"Fireflies","Galaxy","Starlight","The Old Library","Moonlight","Stillness"}){
+            Shadows.shadowOf(clock).clearWasInvalidated();
+            tap(root,name);
+            assertTrue(name+" refreshed the toolbar",Shadows.shadowOf(clock).wasInvalidated());
+            assertSame(clock,((TimerSlot)value("timerSlot")).clock);
+            Bitmap current=clockImage(clock);
+            assertFalse(name,before.sameAs(current));before=current;
+        }
         timer.display=StudySession.Display.GRAPHIC;timer.style=Style.LINE; // Compare static artwork, independent of the advancing flame clock.
         Bitmap fixed=clockImage(clock);tap(root,"Galaxy");assertTrue(fixed.sameAs(clockImage(clock)));
         assertEquals(750000,timer.time(SystemClock.elapsedRealtime()));
+    }
+    @Test public void liveToolbarUnderControls()throws Exception{
+        setup(1);timer.configure(false,15000);timer.style=Style.LINE;timer.display=StudySession.Display.BOTH;
+        View root=page(0);TimerSlot.Clock clock=((TimerSlot)value("timerSlot")).clock;
+        Bitmap ready=clockImage(clock);
+        assertTrue(clock.performClick());idle();
+        View form=dialog();measure(form);
+        activity.windowFocusChanged(false);
+        assertFalse(clock.hasWindowFocus());
+        Method focus=ViewTreeObserver.class.getDeclaredMethod("dispatchOnWindowFocusChange",boolean.class);
+        focus.setAccessible(true);focus.invoke(form.getViewTreeObserver(),true);
+        var toolbar=Shadows.shadowOf(clock);
+        toolbar.clearWasInvalidated();tap(form,"Start");
+        assertTrue("Start redraws the toolbar",toolbar.wasInvalidated());
+        toolbar.clearWasInvalidated();
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1050));
+        assertTrue("Still ticking with sheet open",toolbar.wasInvalidated());
+        assertEquals("00:14",timer.clock(SystemClock.elapsedRealtime()));
+        assertFalse(ready.sameAs(clockImage(clock)));
+        toolbar.clearWasInvalidated();tap(form,"Reset");
+        assertTrue("Reset redraws the toolbar",toolbar.wasInvalidated());
+        assertTrue(ready.sameAs(clockImage(clock)));
+        assertNotNull(match(form,"00:15"));
+        tap(form,"Start");focus.invoke(form.getViewTreeObserver(),false);
+        toolbar.clearWasInvalidated();
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1100));
+        assertFalse("No background ticks",toolbar.wasInvalidated());
+        tap(form,"Done");
+    }
+    @Test public void moonEndpointsSurvivePhaseEviction(){
+        var assets=RuntimeEnvironment.getApplication().getAssets();
+        TimerMoon.load(assets,0);TimerMoon.load(assets,100);
+        Bitmap dark=TimerMoon.get(0),full=TimerMoon.get(100);
+        assertFalse(dark.sameAs(full));
+        for(int phase=8;phase<96;phase+=6)TimerMoon.load(assets,phase);
+        assertSame(full,TimerMoon.get(100));assertSame(dark,TimerMoon.get(0));
     }
     @Test public void regular()throws Exception{matrix(1);}
     View match(View view,String text){

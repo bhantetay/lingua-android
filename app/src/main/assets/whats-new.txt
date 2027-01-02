@@ -1,4 +1,2 @@
-Chimes in silent mode
-Open Study timer and turn on Play in silent mode to hear chimes at your media volume. Muted media and Do Not Disturb still silence them.
-Select several books
-In Library options, choose Select books. Tap covers or rows, then confirm once to delete the selected copies from SerenReader.
+Live study timer
+Start and Reset update the toolbar while the timer controls are open. Choose Match atmosphere to switch timer artwork as soon as you change the atmosphere.

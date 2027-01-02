@@ -419,6 +419,7 @@ final class TimerArt {
     }
     private static final PorterDuffXfermode ADD=new PorterDuffXfermode(PorterDuff.Mode.ADD);
     private Bitmap lastMoon;
+    private float lastPhase;
     private void disc(Canvas c,Bitmap image,float r,float a){
         if(image==null||a<=0)return;
         box.set(50-r,50-r,50+r,50+r);ink(Color.WHITE,a,0);c.drawBitmap(image,null,box,paint);
@@ -434,8 +435,17 @@ final class TimerArt {
             disc(c,lo,35,1-weight);
             paint.setXfermode(ADD);disc(c,hi,35,weight);paint.setXfermode(null);
             c.restore();
-        }else disc(c,lo!=null?lo:hi!=null?hi:lastMoon,35,1);
-        if(lo!=null||hi!=null)lastMoon=lo==null||hi!=null&&weight>=.5f?hi:lo;
+        }else if(lo!=null||hi!=null)disc(c,lo!=null?lo:hi,35,1);
+        else if(lastMoon!=null&&abs(lastPhase-percent)<3)disc(c,lastMoon,35,1);
+        else{
+            // On first use, show the correct phase while the worker prepares the terrain.
+            dot(c,50,50,35,0xff354052,1);
+            MoonSurface.miniature(c,paint,LunarPhase.waning(percent/100.),50,50,35);
+        }
+        if(lo!=null||hi!=null){
+            lastMoon=lo==null||hi!=null&&weight>=.5f?hi:lo;
+            lastPhase=percent;
+        }
     }
     private void moon(Canvas c,float p,float t,boolean cameo){
         if(p>0)haze(c,MOON,50,50,48,48,.32f+.68f*p);
